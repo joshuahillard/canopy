@@ -34,6 +34,11 @@ The chart takes no secret values. It only names Secrets that already exist, and 
    # One Secret per enabled agent, in the sandbox namespace. Every key becomes an env var in that agent's pods.
    kubectl -n canopy-sandboxes create secret generic canopy-claude \
      --from-literal=ANTHROPIC_API_KEY='<key>'
+   # Pull Secrets named in imagePullSecrets must exist in both namespaces, since session pods pull in the sandbox namespace.
+   kubectl -n canopy create secret docker-registry registry-pull --docker-server=registry.example.internal \
+     --docker-username='<user>' --docker-password='<password>'
+   kubectl -n canopy-sandboxes create secret docker-registry registry-pull --docker-server=registry.example.internal \
+     --docker-username='<user>' --docker-password='<password>'
    ```
 
 4. Copy `canopy/examples/values-example.yaml`, set your values, and install.
@@ -106,7 +111,7 @@ Sandbox pods have no outbound network by default. Two layers enforce it. The egr
 
 ### Where secrets live
 
-Only in existing Kubernetes Secrets that the organization creates. The chart reads these keys by name: `DATABASE_URL`, `BUS_URL` and `SESSION_SECRET` (names set by `secretKeys`) from `existingSecret`; the OIDC client secret from `oidc.existingSecret`; optional OTLP headers from `otel.headers.existingSecret`; agent credentials from each agent's `credentials.existingSecret`. Nothing secret is in values files or rendered manifests. The per-session runner token is derived from `SESSION_SECRET` and the session id, and reaches the session pod as a file from a Secret the pod owns, so it is deleted with the pod and never appears in the pod spec. The team server may create Secrets in the sandbox namespace but not read them.
+Only in existing Kubernetes Secrets that the organization creates. The chart reads these keys by name: `DATABASE_URL`, `BUS_URL` and `SESSION_SECRET` (names set by `secretKeys`) from `existingSecret`; the OIDC client secret from `oidc.existingSecret`; optional OTLP headers from `otel.headers.existingSecret`; agent credentials from each agent's `credentials.existingSecret`. Nothing secret is in values files or rendered manifests. The per-session runner token is derived from `SESSION_SECRET` and the session id, and reaches the session pod as a file from a Secret the pod owns, so it is deleted with the pod and never appears in the pod spec. The team server may create Secrets in the sandbox namespace but cannot read them through the Secret API. It can create pods there, and a pod can mount a Secret, so treat the team server's service account as able to reach every Secret in the sandbox namespace and keep only sandbox Secrets there.
 
 ### How roles map
 

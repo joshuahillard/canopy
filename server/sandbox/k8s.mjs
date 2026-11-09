@@ -43,6 +43,7 @@ export function createK8sClient({ env = process.env, readFile = fs.readFileSync,
           reject(err);
         });
       });
+      req.setTimeout(30_000, () => req.destroy(new Error("kubernetes API request timed out")));
       req.on("error", reject);
       if (payload) req.write(payload);
       req.end();

@@ -374,7 +374,8 @@ export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, au
 
   async function handler(req, res) {
     const t0 = now();
-    const url = new URL(req.url, config.publicUrl);
+    let url;
+    try { url = new URL(req.url, config.publicUrl); } catch { res.writeHead(400, { "content-type": "text/plain; charset=utf-8" }); return res.end("Bad request"); }
     let route = "unmatched", params = [];
     for (const r of ROUTES) {
       const m = r.method === req.method && r.re.exec(url.pathname);

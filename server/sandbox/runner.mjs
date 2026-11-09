@@ -73,6 +73,7 @@ export function createRunner({ env = process.env } = {}) {
 
   function lineReader(child, onLine) {
     let buf = "";
+    child.stdout.setEncoding("utf8");
     child.stdout.on("data", (d) => {
       buf += d;
       let i;
@@ -140,6 +141,7 @@ export function createRunner({ env = process.env } = {}) {
     if (!authed(req)) { res.writeHead(401); return res.end(); }
     if (req.method === "POST" && url.pathname === "/prompt") {
       let body = "";
+      req.setEncoding("utf8");
       req.on("data", (d) => { body += d; if (body.length > 1e6) req.destroy(); });
       req.on("end", () => {
         let text;

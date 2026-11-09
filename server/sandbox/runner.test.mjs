@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import http from "node:http";
 import { createRunner, normalizeClaudeLine } from "./runner.mjs";
 
 test("normalizer maps claude stream-json lines", () => {
@@ -74,4 +75,19 @@ test("prompt runs the agent; events stream live and replay after seq", async (t)
   assert.deepEqual(live.map((e) => e.seq), [1, 2, 3, 4, 5]);
   const replay = await readEvents(base, 3, 2);
   assert.deepEqual(replay.map((e) => e.seq), [4, 5]);
+});
+
+test("multi-byte characters split across /prompt body chunks survive", async (t) => {
+  const { base } = await setup(t);
+  const u = new URL(base);
+  const body = Buffer.from(JSON.stringify({ text: "héllo €" }));
+  const cut = body.indexOf(0xc3) + 1;
+  await new Promise((resolve, reject) => {
+    const r = http.request({ host: u.hostname, port: u.port, path: "/prompt", method: "POST", headers: { ...auth, "content-type": "application/json" } }, (res) => { res.resume(); res.on("end", resolve); });
+    r.on("error", reject);
+    r.write(body.subarray(0, cut));
+    setTimeout(() => r.end(body.subarray(cut)), 30);
+  });
+  const evs = await readEvents(base, 0, 3);
+  assert.equal(evs[0].text, "héllo €");
 });

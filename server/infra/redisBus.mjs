@@ -224,7 +224,8 @@ export async function createBus(url, { connect } = {}) {
       const first = !set;
       if (first) handlers.set(channel, (set = new Set()));
       set.add(handler);
-      if (first) {
+      // reconnect() subscribes every key in handlers; dialing here would open a second socket.
+      if (first && !retrying) {
         getSub()
           .then((c) => c.write("SUBSCRIBE", channel))
           .catch(() => reconnect());

@@ -28,7 +28,7 @@ From the 2026-11-08 options chat (option 3 table and the "what this PC can build
 | S16 | Fail-fast validation of required values (schema plus template checks plus server startup checks) | request 1 |
 | S17 | README with the organization overlay and a security review checklist | request 8 |
 
-Not in this build: the web UI on the team server (the API is complete; the existing web app still targets the local server), per-user agent credentials (credentials are per agent, set by the organization), answering agent permission prompts from the UI (sandbox sessions run in the permission mode set per agent), and Forest's plans and comments on the team server.
+Not in this build: per-user agent credentials (credentials are per agent, set by the organization), answering agent permission prompts from the UI (sandbox sessions run in the permission mode set per agent), and Forest's plans and comments on the team server.
 
 ## Pieces
 

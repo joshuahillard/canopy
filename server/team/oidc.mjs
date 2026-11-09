@@ -30,7 +30,7 @@ export function createOidc({ issuer, clientId, clientSecret, scopes, groupsClaim
 
   async function discover() {
     if (discovery) return discovery;
-    const doc = await getJson(`${issuer}/.well-known/openid-configuration`);
+    const doc = await getJson(`${issuer.replace(/\/$/, "")}/.well-known/openid-configuration`);
     if (doc.issuer !== issuer) throw new Error("discovery issuer mismatch");
     discovery = doc;
     return doc;

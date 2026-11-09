@@ -845,15 +845,14 @@ test("a terminal input frame sent in the same write as the upgrade is not lost",
   } finally { s.destroy(); await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("an event stream whose backlog passes the bound is dropped on the next send", async () => {
+test("an event stream is dropped as soon as its backlog passes the bound", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-bp-"));
   const server = createServer({ dataDir: dir, maxStreamBacklog: -1 });
   const port = await listen(server);
   const s = net.connect(port, "127.0.0.1", () => s.write(`GET /api/stream HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n\r\n`));
+  s.on("error", () => {});
   const closed = new Promise((r) => s.on("close", r));
   try {
-    await new Promise((r) => setTimeout(r, 200));
-    await fetch(`http://127.0.0.1:${port}/hooks/Stop`, { method: "POST", body: JSON.stringify({ session_id: "s1" }) });
     await Promise.race([closed, new Promise((_, rej) => setTimeout(() => rej(new Error("stream not dropped")), 3000))]);
   } finally { s.destroy(); await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
 });

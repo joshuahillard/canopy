@@ -173,3 +173,32 @@ test("custom connect override is used", async () => {
   await bus.close();
   await srv.close();
 });
+
+test("subscribe during a subscriber outage does not dial a second connection", async () => {
+  const srv = await fakeRedis();
+  let used = 0;
+  let down = false;
+  const bus = await createBus("redis://ignored:1", {
+    connect: () => {
+      used++;
+      return net.connect({ host: "127.0.0.1", port: down ? 1 : srv.port });
+    },
+  });
+  const got = [];
+  bus.subscribe("x", (m) => got.push(m));
+  await until(() => srv.log.some((c) => c[0] === "SUBSCRIBE"));
+  down = true;
+  srv.dropAll();
+  await until(() => used === 2);
+  bus.subscribe("z", (m) => got.push(m));
+  assert.equal(used, 2);
+  down = false;
+  await until(() => srv.log.some((c) => c[0] === "SUBSCRIBE" && c.includes("z")));
+  await new Promise((r) => setTimeout(r, 50));
+  await bus.publish("z", "once");
+  await until(() => got.length >= 1);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(got, ["once"]);
+  await bus.close();
+  await srv.close();
+});

@@ -1,4 +1,5 @@
 import test from "node:test";
+import net from "node:net";
 import assert from "node:assert/strict";
 import http from "node:http";
 import fs from "node:fs";
@@ -498,5 +499,20 @@ test("a repo URL carrying credentials is rejected before anything starts", async
     assert.equal((await start("http://github.com/o/r")).status, 400);
     assert.equal(ctx.calls.start.length, 0);
     assert.equal((await start("https://github.com/o/r")).status, 201);
+  });
+});
+
+test("an unparseable request target gets 400 and the server survives", async () => {
+  const ctx = setup();
+  await serve(ctx, async ({ req }) => {
+    const port = new URL((await req("/healthz")).url).port;
+    const raw = await new Promise((resolve) => {
+      const s = net.connect(Number(port), "127.0.0.1", () => s.write("GET http://%/ HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"));
+      let d = "";
+      s.on("data", (c) => (d += c));
+      s.on("close", () => resolve(d));
+    });
+    assert.match(raw, /^HTTP\/1\.1 400/);
+    assert.ok((await req("/healthz")).status < 500);
   });
 });

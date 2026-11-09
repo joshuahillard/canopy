@@ -150,3 +150,10 @@ test("refresh posts a refresh_token grant with client auth; a refreshed ID token
   assert.equal((await p.oidc.verifyIdToken(p.token(noNonce), null)).sub, "u1");
   await assert.rejects(p.oidc.verifyIdToken(p.token(noNonce), undefined), /nonce/);
 });
+
+test("issuer with a trailing slash discovers at a single-slash URL", async () => {
+  const urls = [];
+  const oidc = createOidc({ issuer: `${ISS}/`, clientId: "c", clientSecret: "s", scopes: [], redirectUri: "x", fetch: async (u) => { urls.push(u); return { ok: true, json: async () => ({ issuer: `${ISS}/`, authorization_endpoint: `${ISS}/auth` }) }; } });
+  await oidc.authorizeUrl({ state: "s", nonce: "n", codeChallenge: "c" });
+  assert.equal(urls[0], `${ISS}/.well-known/openid-configuration`);
+});
