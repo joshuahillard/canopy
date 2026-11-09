@@ -115,7 +115,7 @@ export function killTree(child) {
   if (!platform.win) {
     try { process.kill(-child.pid, "SIGTERM"); } catch { return void child.kill(); }
     // A child that ignores SIGTERM would outlive stop, delete and shutdown.
-    setTimeout(() => { try { process.kill(-child.pid, 0); process.kill(-child.pid, "SIGKILL"); } catch { /* group is gone */ } }, KILL_GRACE_MS);
+    setTimeout(() => { try { process.kill(-child.pid, "SIGKILL"); } catch { /* group is gone */ } }, KILL_GRACE_MS);
     return;
   }
   const k = spawn(cmd, args, { windowsHide: true, stdio: "ignore" });

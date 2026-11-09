@@ -360,7 +360,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       s.queue = [];
       try { for (const t of queued) api.send(s.meta.id, t); } catch { s.meta.note = "Could not resume after the earlier process stopped."; save(dir, s); }
     }, 100);
-    poll.unref?.();
+    poll.unref();
     return { queued: true };
   }
 

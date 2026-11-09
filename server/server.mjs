@@ -310,7 +310,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   // The state is megabytes; encode its frame once per version, not once per open stream.
   const send = (res, type, data) => {
     // A stream whose reader stopped would make the server buffer without limit: drop it.
-    if ((res.sock?.writableLength ?? 0) + (res.writableLength ?? 0) + (res.readableLength ?? 0) > maxStreamBacklog) return res.sock.destroy();
+    if (res.sock.writableLength + res.writableLength + (res.readableLength ?? 0) > maxStreamBacklog) return res.sock.destroy();
     if (type !== "state" || data !== state) return res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
     const body = stateBody().body;
     return res.write(body.frame ??= Buffer.from(`event: state\ndata: ${body.text}\n\n`));
