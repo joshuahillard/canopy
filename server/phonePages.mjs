@@ -97,13 +97,14 @@ document.getElementById('retry').addEventListener('click', function () { show('l
 fetchChallenge().then(function (c) { ask(c, false); }, oops);
 `;
 
+// An opaque status bar: with black-translucent, iOS 26 and later cut the Home Screen app short by the status bar height (WebKit bug 301994).
 function page({ machine, title, body, script }) {
   const app = appName(machine);
   return `<!doctype html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="${esc(app)}"><meta name="theme-color" content="#131714">
 <link rel="manifest" href="/phone/manifest.webmanifest"><link rel="apple-touch-icon" href="/phone-icon.png">
 <title>${esc(title)}</title><link rel="stylesheet" href="/app.css"><style>${CSS}</style></head>

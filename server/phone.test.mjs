@@ -270,7 +270,7 @@ test("server: pairing starts only at the PC, then the phone pairs and reaches th
 });
 
 // ---- Review fixes ----
-import { unlockPage } from "./phonePages.mjs";
+import { pairPage, unlockPage } from "./phonePages.mjs";
 
 test("cbor refuses lengths past the end instead of looping", () => {
   const huge = Buffer.from([0xbb, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]);
@@ -498,4 +498,8 @@ test("one Tailscale login cannot lock another out of claiming, unlocking or chal
     assert.throws(() => t.phone.challenge("evil@x"), { status: 429 });
     assert.ok(t.phone.challenge(LOGIN).challenge);
   } finally { t.done(); }
+});
+
+test("the pages a phone installs from keep an opaque status bar, so iOS does not cut the app short", () => {
+  for (const html of [pairPage("JOSH-PC"), unlockPage("JOSH-PC")]) assert.match(html, /status-bar-style" content="black">/);
 });
