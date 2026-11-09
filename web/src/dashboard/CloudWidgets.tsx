@@ -7,7 +7,8 @@ type CloudRun = { id: string; name: string; source: string; status: 'running' | 
 type CloudAgents = { sources: { source: string; label: string; reachable: boolean; note?: string }[]; runs: CloudRun[] };
 export type LocalRun = { id: string; name: string; status: string; startedAt: number; durationMs: number };
 
-const COLORS = ['#3b82f6', '#f59e0b', '#10b981', '#ec4899', '#8b5cf6', '#14b8a6'];
+// The dashboard's series colors, so a theme can recolor this chart like the others.
+const COLORS = ['var(--cc-1)', 'var(--cc-4)', 'var(--cc-3)', 'var(--cc-5)', 'var(--cc-7)', 'var(--cc-2)'];
 const fmtDur = (ms: number | null) => (ms == null ? '' : ms < 60_000 ? `${Math.round(ms / 1000)}s` : `${Math.round(ms / 60_000)} min`);
 const fmtStart = (t: number | null) => (t ? new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
 
