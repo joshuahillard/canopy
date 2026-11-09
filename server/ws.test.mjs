@@ -64,3 +64,14 @@ test("an unmasked client frame closes with 1002 and is never delivered", () => {
   assert.equal(closeCode(out), 1002);
   assert.equal(ws.open, false);
 });
+
+test("a client that stops reading is dropped once the write backlog passes 4 MiB", () => {
+  const { ws, socket, out } = open();
+  let closed = false;
+  ws.on("close", () => { closed = true; });
+  Object.defineProperty(socket, "writableLength", { value: 5 << 20 });
+  ws.send("x");
+  assert.equal(out.length, 1); // only the 101 handshake
+  assert.equal(socket.destroyed, true);
+  assert.equal(closed, true);
+});
