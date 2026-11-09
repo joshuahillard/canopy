@@ -342,31 +342,39 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     endInput(s, force);
   }
 
-  // A child from before a restart is not ours to attach to; end it, then resume with what was sent meanwhile.
-  // The OS reuses pids, so a saved pid is still ours only if that process started when we spawned it.
+  // The OS reuses pids, so a saved pid is still ours only if that process started when we spawned it. null: cannot tell.
   function startedAt(meta) {
-    if (platform.win || !meta.pidAt) return false;
+    if (!meta.pidAt) return null;
     try {
-      const out = execFileSync("ps", ["-o", "lstart=", "-p", String(meta.pid)], { encoding: "utf8", timeout: 2000, env: { ...process.env, LC_ALL: "C" } });
-      return Math.abs(Date.parse(out.trim()) - meta.pidAt) < 5000;
-    } catch { return false; }
+      const out = platform.win
+        ? execFileSync("powershell", ["-NoProfile", "-Command", `(Get-Process -Id ${meta.pid}).StartTime.ToUniversalTime().ToString('o')`], { encoding: "utf8", timeout: 5000, windowsHide: true })
+        : execFileSync("ps", ["-o", "lstart=", "-p", String(meta.pid)], { encoding: "utf8", timeout: 2000, env: { ...process.env, LC_ALL: "C" } });
+      const at = Date.parse(out.trim());
+      return Number.isNaN(at) ? null : Math.abs(at - meta.pidAt) < 5000;
+    } catch { return null; }
   }
 
-  function waitForOrphan(s, text) {
+  // A child from before a restart is not ours to attach to. End it when it is provably ours, otherwise wait for it to
+  // exit, then resume with what was sent meanwhile.
+  function waitForOrphan(s, text, kill) {
     s.queue.push(text);
     emit(s, { type: "queued", text });
     save(dir, s);
     if (s.reaping) return { queued: true };
     s.reaping = true;
     const pid = s.meta.pid;
-    killTree({ pid, kill: () => { try { process.kill(pid, "SIGTERM"); } catch { /* already gone */ } } });
+    if (kill) killTree({ pid, kill: () => { try { process.kill(pid, "SIGTERM"); } catch { /* already gone */ } } });
     const end = Date.now() + 10_000;
     const poll = setInterval(() => {
       if (pidAlive(s.meta.pid) && Date.now() < end) return;
       clearInterval(poll);
       s.reaping = false;
       if (s.removed) return;
-      if (pidAlive(s.meta.pid)) { s.meta.note = "The earlier process would not stop; try again."; save(dir, s); return; }
+      if (pidAlive(s.meta.pid)) {
+        s.meta.note = kill ? "The earlier process would not stop; try again." : "The earlier process is still running; try again when it stops.";
+        save(dir, s);
+        return;
+      }
       delete s.meta.pid;
       const queued = s.queue;
       s.queue = [];
@@ -490,7 +498,8 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         return { queued: false, steered: true };
       }
       if (!s.child && pidAlive(s.meta.pid)) {
-        if (s.reaping || startedAt(s.meta)) return waitForOrphan(s, text);
+        const ours = s.reaping || startedAt(s.meta);
+        if (ours !== false) return waitForOrphan(s, text, ours);
         delete s.meta.pid;
       }
       if (s.busy || s.restarting || (turnEngine(s) ? alive(s) : alive(s) && (s.child.stopped || s.child.inputClosed))) {

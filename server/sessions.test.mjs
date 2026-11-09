@@ -955,8 +955,7 @@ test("get with tail 0 returns an empty transcript", async () => {
   }
 });
 
-// Windows has no ps start time to prove the pid is ours, so there the orphan is left running.
-test("a send to a chat whose old process is still running ends it first, then resumes once", { skip: process.platform === "win32" }, async () => {
+test("a send to a chat whose old process is still running ends it first, then resumes once", async () => {
   const t = direct();
   const helper = spawn(process.execPath, ["-e", "setTimeout(()=>{},60000)"], { stdio: "ignore", detached: true });
   let m;
@@ -977,7 +976,7 @@ test("a send to a chat whose old process is still running ends it first, then re
   }
 });
 
-test("a send never kills a saved pid that started at another time, since the OS may have reused it", { skip: process.platform === "win32" }, async () => {
+test("a send never kills a saved pid that started at another time, since the OS may have reused it", async () => {
   const t = direct();
   const helper = spawn(process.execPath, ["-e", "setTimeout(()=>{},60000)"], { stdio: "ignore", detached: true });
   let m;
@@ -988,6 +987,27 @@ test("a send never kills a saved pid that started at another time, since the OS 
     m.send("orph", "hello");
     await until(() => m.get("orph").transcript.some((e) => e.type === "user" && e.text === "hello"));
     assert.equal(pidDead(helper.pid), false);
+  } finally {
+    helper.kill();
+    await m?.shutdown();
+    rmBestEffort(t.root);
+  }
+});
+
+test("a send to a chat whose old pid cannot be checked waits for that process to exit, then resumes", async () => {
+  const t = direct();
+  const helper = spawn(process.execPath, ["-e", "setTimeout(()=>{},60000)"], { stdio: "ignore", detached: true });
+  let m;
+  try {
+    fs.mkdirSync(t.dir, { recursive: true });
+    fs.writeFileSync(path.join(t.dir, "orph.json"), JSON.stringify({ id: "orph", cwd: t.cwd, model: null, mode: "default", title: "orph", archived: false, status: "running", claudeSessionId: "sess-9", pid: helper.pid }));
+    m = createSessionManager({ dir: t.dir, command: [process.execPath, FAKE], env: { FAKE_CLAUDE_ARGV_FILE: t.argvFile } });
+    assert.deepEqual(m.send("orph", "hello"), { queued: true });
+    await sleep(500);
+    assert.equal(pidDead(helper.pid), false);
+    assert.equal(fs.existsSync(t.argvFile + ".jsonl"), false);
+    helper.kill();
+    await until(() => m.get("orph").transcript.some((e) => e.type === "user" && e.text === "hello"));
   } finally {
     helper.kill();
     await m?.shutdown();
