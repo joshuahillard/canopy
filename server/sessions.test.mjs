@@ -955,7 +955,8 @@ test("get with tail 0 returns an empty transcript", async () => {
   }
 });
 
-test("a send to a chat whose old process is still running ends it first, then resumes once", async () => {
+// Windows has no ps start time to prove the pid is ours, so there the orphan is left running.
+test("a send to a chat whose old process is still running ends it first, then resumes once", { skip: process.platform === "win32" }, async () => {
   const t = direct();
   const helper = spawn(process.execPath, ["-e", "setTimeout(()=>{},60000)"], { stdio: "ignore", detached: true });
   let m;
