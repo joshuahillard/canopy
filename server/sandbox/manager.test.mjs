@@ -115,3 +115,26 @@ test("prompt looks the pod up by name", async () => {
   assert.equal(seen.init.headers.authorization, `Bearer ${createHmac("sha256", config.sessionSecret).update("runner:S5").digest("hex")}`);
   await assert.rejects(m.prompt("missing", "x"), /not found/);
 });
+
+test("a failed event write is retried from the last persisted seq and warns", async () => {
+  const k8s = fakeK8s({ readyAfter: 1 });
+  await k8s.createPod("sb", { metadata: { name: podNameFor("S3") } });
+  const urls = [], got = [], warned = [];
+  let failed = false;
+  const m = createSandboxManager({
+    config, namespace: "ns", k8s, backoffMs: 5, log: { warn: (w) => warned.push(w) },
+    onEvent: async (id, ev) => { if (ev.seq === 2 && !failed) { failed = true; throw new Error("db down"); } got.push(ev.seq); },
+    fetch: async (url) => {
+      urls.push(url);
+      if (urls.length === 1) return ndjson([{ seq: 1, kind: "text" }, { seq: 2, kind: "text" }]);
+      if (urls.length === 2) return ndjson([{ seq: 2, kind: "text" }]);
+      return new Response(new ReadableStream({ start() {} }), { status: 200 });
+    },
+  });
+  m.follow("S3", 0);
+  await until(() => got.includes(2));
+  assert.deepEqual(got, [1, 2]);
+  assert.match(urls[1], /after=1$/);
+  assert.match(warned[0], /db down/);
+  await m.stop("S3");
+});

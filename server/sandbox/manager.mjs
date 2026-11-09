@@ -41,8 +41,8 @@ export function createSandboxManager({ config, namespace, k8s, fetch = globalThi
         if (!line) continue;
         let ev;
         try { ev = JSON.parse(line); } catch { continue; }
-        if (typeof ev.seq === "number") f.after = Math.max(f.after, ev.seq);
         await onEvent(sessionId, ev);
+        if (typeof ev.seq === "number") f.after = Math.max(f.after, ev.seq);
       }
     }
     return true;
@@ -66,7 +66,9 @@ export function createSandboxManager({ config, namespace, k8s, fetch = globalThi
     if (!f.abort.signal.aborted) {
       followers.delete(sessionId);
       await k8s.deletePod(ns, podNameFor(sessionId)).catch(() => {});
-      await onEvent(sessionId, { seq: f.after + 1, ts: new Date().toISOString(), kind: "status", status: "ended" });
+      // A failed write leaves the row running; adopt re-follows it and emits this again.
+      try { await onEvent(sessionId, { seq: f.after + 1, ts: new Date().toISOString(), kind: "status", status: "ended" }); }
+      catch (err) { log.warn?.(`sandbox follow ${sessionId}: ${err.message}`); }
     }
   }
 

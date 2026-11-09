@@ -456,3 +456,40 @@ test("a session row keeps its repo and a title from the first prompt line", asyn
     assert.equal(row.repo, "https://git.test/acme/app");
   });
 });
+
+test("concurrent starts from one user cannot exceed the session limit", async () => {
+  const ctx = setup({ maxPerUser: 2 });
+  await serve(ctx, async ({ req, login }) => {
+    const bob = await login("bob");
+    const post = () => req("/api/sessions", { method: "POST", cookie: bob.cookie, body: { agent: "claude", prompt: "hi" } });
+    const codes = (await Promise.all([post(), post(), post(), post()])).map((r) => r.status).sort();
+    assert.deepEqual(codes, [201, 201, 429, 429]);
+  });
+});
+
+test("adopt ends sessions a dead server left in starting", async () => {
+  const ctx = setup();
+  await ctx.store.createSession({ id: "old", ownerSub: "s", agent: "claude", status: "starting" });
+  ctx.clock.t += 301_000;
+  await ctx.store.createSession({ id: "new", ownerSub: "s", agent: "claude", status: "starting" });
+  await ctx.app.adopt();
+  assert.equal((await ctx.store.getSession("old")).status, "ended");
+  assert.equal((await ctx.store.getSession("new")).status, "starting");
+  assert.deepEqual(ctx.calls.stop, ["old"]);
+});
+
+test("a repo URL carrying credentials is rejected before anything starts", async () => {
+  const ctx = setup();
+  await serve(ctx, async ({ req, login }) => {
+    const bob = await login("bob");
+    const start = (repo) => req("/api/sessions", { method: "POST", cookie: bob.cookie, body: { agent: "claude", prompt: "hi", repo } });
+    for (const repo of ["https://user:tok@github.com/o/r", "https://tok@github.com/o/r"]) {
+      const r = await start(repo);
+      assert.equal(r.status, 400);
+      assert.equal((await r.json()).error, "repo must not contain credentials");
+    }
+    assert.equal((await start("http://github.com/o/r")).status, 400);
+    assert.equal(ctx.calls.start.length, 0);
+    assert.equal((await start("https://github.com/o/r")).status, 201);
+  });
+});

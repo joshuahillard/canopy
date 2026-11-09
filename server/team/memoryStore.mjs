@@ -17,9 +17,15 @@ export function memoryStore(clock) {
     async deleteWebSession(t) { s.web.delete(t); },
     async latestGroups(sub) { return [...s.web.values()].reverse().find((w) => w.sub === sub)?.groups ?? null; },
     async createSession(r) { s.sessions.set(r.id, { ...r, podName: null, createdAt: new Date(clock.t).toISOString() }); },
+    // No await between count and insert, so concurrent callers cannot both pass the limit.
+    async createSessionIfUnderLimit(r, limit) {
+      if ([...s.sessions.values()].filter((x) => x.ownerSub === r.ownerSub && x.status !== "ended").length >= limit) return false;
+      await this.createSession(r);
+      return true;
+    },
+    async listStaleStarting(sec) { return [...s.sessions.values()].filter((x) => x.status === "starting" && clock.t - Date.parse(x.createdAt) > sec * 1000); },
     async getSession(id) { return s.sessions.get(id) ?? null; },
     async listSessions({ ownerSub } = {}) { return [...s.sessions.values()].filter((x) => !ownerSub || x.ownerSub === ownerSub).reverse(); },
-    async countActive(sub) { return [...s.sessions.values()].filter((x) => x.ownerSub === sub && x.status !== "ended").length; },
     async setStatus(id, status, podName) { Object.assign(s.sessions.get(id), { status, podName }); },
     async end(id) { Object.assign(s.sessions.get(id), { status: "ended", endedAt: new Date(clock.t).toISOString() }); },
     async listActive() { return [...s.sessions.values()].filter((x) => x.status !== "ended"); },
