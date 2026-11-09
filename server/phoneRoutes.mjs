@@ -2,7 +2,7 @@ import { pairPage, unlockPage, phoneManifest } from "./phonePages.mjs";
 import { fromBrowserElsewhere, crossSite, cspFor, proxied } from "./httpGuard.mjs";
 import { fail, json, readBody } from "./http.mjs";
 
-// Files a phone may load before Face ID: the pages' font, icon and stylesheet.
+// Files a phone may load before unlock: the pages' font, icon and stylesheet.
 const PHONE_PUBLIC = new Set(["/fonts/ibm-plex-sans.woff2", "/phone-icon.png", "/app.css"]);
 
 export function createPhoneRoutes({ phone, isLocal, tsHost, refreshTailscale, tsLogin, phoneToken, serveStatic, localName }) {

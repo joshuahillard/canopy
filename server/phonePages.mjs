@@ -1,4 +1,4 @@
-// The two pages a phone sees before it is signed in: /pair (after scanning the QR code) and /unlock (Face ID).
+// The two pages a phone sees before it is signed in: /pair (after scanning the QR code) and /unlock (the phone's own lock).
 // Self-contained so they load with no session; styled with Canopy's dark tokens and glass.
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -39,7 +39,7 @@ var b64 = function (buf) { var s = '', a = new Uint8Array(buf); for (var i = 0; 
 var bytes = function (s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var b = atob(s), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; };
 var post = function (url, body) { return fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || 'Something went wrong.'); return j; }); }); };
 var show = function (id) { document.querySelectorAll('[data-step]').forEach(function (el) { el.hidden = el.id !== id; }); };
-var oops = function (e) { document.getElementById('err-text').textContent = (e && e.name === 'NotAllowedError') ? 'Face ID was cancelled.' : (e && e.message) || String(e); show('err'); };
+var oops = function (e) { document.getElementById('err-text').textContent = (e && e.name === 'NotAllowedError') ? 'Unlock was cancelled.' : (e && e.message) || String(e); show('err'); };
 `;
 
 const PAIR_JS = `
@@ -61,7 +61,7 @@ document.getElementById('setup').addEventListener('click', function () {
     user: { id: crypto.getRandomValues(new Uint8Array(16)), name: document.body.dataset.app, displayName: document.body.dataset.app },
     pubKeyCredParams: [{ type: 'public-key', alg: -7 }], attestation: 'none', timeout: 60000,
     authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'preferred', userVerification: 'required' } } })
-  .then(function (c) { return post('/phone/register', { ticket: ticket, remember: document.getElementById('remember').checked, name: 'iPhone',
+  .then(function (c) { return post('/phone/register', { ticket: ticket, remember: document.getElementById('remember').checked, name: /Android/.test(navigator.userAgent) ? 'Android phone' : 'iPhone',
       clientDataJSON: b64(c.response.clientDataJSON), attestationObject: b64(c.response.attestationObject) }); })
   .then(function () { sessionStorage.setItem('canopy.unlocked', '1'); show('done'); }, function (e) { btn.disabled = false; oops(e); });
 });
@@ -73,7 +73,7 @@ const UNLOCK_JS = `
 var next = new URLSearchParams(location.search).get('next') || '/';
 if (next.charAt(0) !== '/' || next.charAt(1) === '/' || next.indexOf('\\\\') !== -1) next = '/';
 var btn = document.getElementById('unlock'), ready = null;
-// The challenge is fetched ahead, so a tap goes straight to Face ID: WebKit can drop the tap if a fetch runs first.
+// The challenge is fetched ahead, so a tap goes straight to the phone's unlock: WebKit can drop the tap if a fetch runs first.
 var fetchChallenge = function () {
   return post('/phone/challenge').then(function (c) {
     if (!c.allow.length) throw new Error('This phone is not paired with ' + document.body.dataset.pc + '. On the PC open Settings, Phone access, Add phone.');
@@ -88,7 +88,7 @@ var ask = function (c, tapped) {
   .then(function (a) { return post('/phone/unlock', { id: a.id, clientDataJSON: b64(a.response.clientDataJSON), authenticatorData: b64(a.response.authenticatorData), signature: b64(a.response.signature) }); })
   .then(function () { sessionStorage.setItem('canopy.unlocked', '1'); location.replace(next); }, function (e) {
     btn.disabled = false; fetchChallenge().catch(function () {});
-    // Face ID on open can be refused before any tap; the button is the way in then, so only a tapped attempt reports it.
+    // Unlock on open can be refused before any tap; the button is the way in then, so only a tapped attempt reports it.
     if (tapped || !e || e.name !== 'NotAllowedError') oops(e);
   });
 };
@@ -119,12 +119,13 @@ export const pairPage = (machine) => page({ machine, title: `Pair with ${machine
 <section id="wait" data-step><h1>Pairing with ${esc(machine)}</h1><p class="muted">Checking the code.</p></section>
 <section id="match" data-step hidden><h1>Check the number</h1><p>${esc(machine)} shows a number too. Tap Approve on the PC only if it matches this one.</p>
 <div class="number" id="number" aria-live="polite"></div><p class="muted">Waiting for the PC.</p></section>
-<section id="faceid" data-step hidden><h1>Set up Face ID</h1><p>Canopy will ask for Face ID every time it opens on this phone.</p>
+<section id="faceid" data-step hidden><h1>Set up phone unlock</h1><p>Canopy will ask for your Face ID, Touch ID, fingerprint or passcode every time it opens on this phone.</p>
 <label class="row" for="remember"><span>Remember this phone<small>Off: it signs out when Canopy closes, and pairing starts over.</small></span><input type="checkbox" id="remember" checked></label>
-<button id="setup" type="button" class="nk-btn nk-btn-primary">Set up Face ID</button></section>
-<section id="done" data-step hidden><h1>Paired</h1><p>To open Canopy like an app, tap Share, then Add to Home Screen. It will be called ${esc(appName(machine))}.</p>
+<button id="setup" type="button" class="nk-btn nk-btn-primary">Set up phone unlock</button></section>
+<section id="done" data-step hidden><h1>Paired</h1><p>To open Canopy like an app, add it to your home screen. It will be called ${esc(appName(machine))}.</p>
+<p class="muted">iPhone: tap Share, then Add to Home Screen. Android: tap the menu, then Add to Home screen or Install app.</p>
 <button id="open" type="button" class="nk-btn nk-btn-primary">Open Canopy</button></section>` });
 
 export const unlockPage = (machine) => page({ machine, title: `Unlock ${appName(machine)}`, script: UNLOCK_JS, body: `
 <section id="lock" data-step><h1>${esc(machine)}</h1><p class="muted">Canopy on this PC is locked.</p>
-<button id="unlock" type="button" class="nk-btn nk-btn-primary">Unlock with Face ID</button></section>` });
+<button id="unlock" type="button" class="nk-btn nk-btn-primary">Unlock</button></section>` });

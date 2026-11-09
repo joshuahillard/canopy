@@ -22,7 +22,7 @@ Hook POST to `/hooks/*` -> appended to the UTC day file in `events/` -> `shared/
 | server.mjs | `createServer` (hook intake, live state, `/api/stream`, replay, route order); `main` (listen on PORT) |
 | http.mjs | `json`, `readBody`, `cachedJson`, `pack` and `fail(status, message)` for every route module |
 | static.mjs | Serves `web/dist` with CSP and a gzip cache |
-| phoneRoutes.mjs | Phone pairing pages, Face ID unlock and Settings > Phone access routes |
+| phoneRoutes.mjs | Phone pairing pages, phone unlock and Settings > Phone access routes |
 | dashboardRoutes.mjs | `/api/metrics`, `/api/usage`, `/api/usage/facts`, `/api/repos`, `/api/pulls` |
 | sessionRoutes.mjs | `/api/sessions`, `/api/config/*` and the chat menu's `/api/chats/*` |
 | jsonFile.mjs | `readJson` and `writeAtomic` (temp file, rename, retry on a Windows lock) |

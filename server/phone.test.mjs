@@ -133,7 +133,7 @@ test("passkeys for another site, without Face ID, or with a bad signature are re
   const t = paired();
   try {
     const forged = fakePhone().get(t.phone.challenge(LOGIN).challenge);
-    assert.throws(() => t.phone.unlock({ ...forged, id: t.device.id }, ctx), /Face ID check failed/);
+    assert.throws(() => t.phone.unlock({ ...forged, id: t.device.id }, ctx), /Unlock check failed/);
   } finally { t.done(); }
 });
 
@@ -225,7 +225,7 @@ test("server: a tailnet request needs a Face ID session; the old access token do
     assert.notEqual((await req(port, "GET", `/?token=${access}`, { headers: serve() })).headers["set-cookie"]?.[0]?.startsWith("canopy_access"), true);
     const unlock = await req(port, "GET", "/unlock", { headers: serve() });
     assert.equal(unlock.status, 200);
-    assert.match(unlock.text, /Unlock with Face ID/);
+    assert.match(unlock.text, />Unlock</);
     assert.match(unlock.headers["content-security-policy"], /script-src 'self' 'sha256-/);
     const bad = await req(port, "GET", "/", { headers: { host: "elsewhere.example" } });
     assert.equal(bad.status, 403);
@@ -286,7 +286,7 @@ test("an unlock reply with a key flag and a giant map is refused without parsing
     const good = t.device.get(challenge);
     const authData = Buffer.concat([sha(HOST), Buffer.from([0x45]), Buffer.alloc(4), Buffer.alloc(16), Buffer.from([0, 1, 0]), Buffer.from([0xbb, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff])]);
     const started = Date.now();
-    assert.throws(() => t.phone.unlock({ ...good, authenticatorData: b64u(authData) }, ctx), /Face ID check failed/);
+    assert.throws(() => t.phone.unlock({ ...good, authenticatorData: b64u(authData) }, ctx), /Unlock check failed/);
     assert.ok(Date.now() - started < 1000);
   } finally { t.done(); }
 });
@@ -354,7 +354,7 @@ test("the sign-in log records pairing, unlocks, failures and removal, newest fir
     assert.throws(() => t.phone.unlock(fakePhone().get(t.phone.challenge(LOGIN).challenge), { ...ctx }), { status: 403 });
     t.phone.remove(t.phone.list()[0].id);
     assert.deepEqual(t.phone.log().map((e) => e.event), ["removed", "unlock failed", "unlocked", "paired"]);
-    assert.equal(t.phone.log()[1].reason, "Face ID check failed.");
+    assert.equal(t.phone.log()[1].reason, "Unlock check failed.");
     assert.equal(fs.statSync(path.join(t.dir, "phone-log.jsonl")).isFile(), true);
   } finally { t.done(); }
 });

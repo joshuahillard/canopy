@@ -494,7 +494,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       if (phoneRoute(req, res, pathname, url)) return;
       if (!phoneOf(req)) {
         if (req.method === "GET" && /text\/html/.test(req.headers.accept ?? "")) { res.writeHead(303, { location: `/unlock?next=${encodeURIComponent(pathname + url.search)}` }); return res.end(); }
-        return json(res, 401, { error: "Unlock Canopy with Face ID." });
+        return json(res, 401, { error: "Unlock Canopy on the phone." });
       }
     } else if (!isLocal(remote) || proxied(req)) {
       const hook = req.method === "POST" && pathname.startsWith("/hooks/");
