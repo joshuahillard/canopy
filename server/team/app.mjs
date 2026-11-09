@@ -230,11 +230,12 @@ export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, au
     };
     if (!can(a.role, "startSession")) await denied("role too low", 403, "forbidden");
     if (typeof agent !== "string" || !AGENT_NAMES.includes(agent)) throw httpError(400, "unknown agent");
-    if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 32_000) throw httpError(400, "prompt is required");
+    if (typeof prompt !== "string" || !prompt.trim()) throw httpError(400, "prompt is required");
+    if (prompt.length > 32_000) throw httpError(400, "prompt too long (max 32000)");
     if (model !== undefined && (typeof model !== "string" || model.length > 200)) throw httpError(400, "bad model");
     if (repo !== undefined) {
       let u;
-      try { u = typeof repo === "string" ? new URL(repo) : null; } catch { /* invalid */ }
+      try { u = typeof repo === "string" && repo.length <= 300 && /^[A-Za-z0-9\-._~:/?#@!$&'()*+,=%[\]]+$/.test(repo) ? new URL(repo) : null; } catch { /* invalid */ }
       if (u?.protocol !== "https:") throw httpError(400, "repo must be an https URL");
       if (u.username || u.password) throw httpError(400, "repo must not contain credentials");
     }
@@ -245,7 +246,7 @@ export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, au
     const title = prompt.trim().split("\n")[0].slice(0, 120);
     if (!(await store.createSessionIfUnderLimit({ id, ownerSub: a.user.sub, ownerEmail: a.user.email, agent, model, status: "starting", repo: repo ?? null, title }, config.sandbox.maxSessionsPerUser))) {
       child.end();
-      await denied("over limit", 429, "too many active sessions");
+      await denied("over limit", 429, `You have ${config.sandbox.maxSessionsPerUser} active chats. End one to start another.`);
     }
     let podName;
     try {
@@ -272,7 +273,8 @@ export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, au
     if (!s) throw httpError(404, "not found");
     if (s.ownerSub !== a.user.sub || !can(a.role, "startSession")) throw httpError(403, "forbidden");
     const { text } = await readJson(req);
-    if (typeof text !== "string" || !text.trim() || text.length > 32_000) throw httpError(400, "text is required");
+    if (typeof text !== "string" || !text.trim()) throw httpError(400, "text is required");
+    if (text.length > 32_000) throw httpError(400, "text too long (max 32000)");
     if (s.status === "ended") throw httpError(409, "session ended");
     await sandbox.prompt(id, text);
     await audit.record({ action: "session.prompt", user: a.user, role: a.role, target: id, detail: audit.promptDetail(text), span });

@@ -61,7 +61,7 @@ const MessageRow = memo(function MessageRow({ id, ts, text, mine, streaming, cap
 const POD: Partial<Record<LiveStatus, string>> = { starting: 'Pod starting', ended: 'Pod ended', error: 'Pod failed' };
 /** Team chats: agent, repo, pod state and start time under the title. */
 const teamMeta = (info: LiveSessionInfo) => [
-  ENGINES.find((e) => e.id === engineOf(info.model))?.label, info.cwd || 'No repository', POD[info.status] ?? 'Pod running',
+  ENGINES.find((e) => e.id === engineOf(info.model))?.label, (info.cwd.length > 60 ? `${info.cwd.slice(0, 57)}...` : info.cwd) || 'No repository', POD[info.status] ?? 'Pod running',
   `Started ${new Date(info.created).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`,
 ].filter(Boolean).join(' · ');
 
@@ -98,8 +98,8 @@ function Header({ title, loading, liveId, chatKey, canopyOpen, onToggleCanopy, o
         <Button type="submit" disabled={saving || !draft.trim()}>Save</Button><Button disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
       </form> : <h1 title={savedTitle} className="!shrink min-w-[min(12rem,45%)] flex-1 basis-0 truncate text-[17px] leading-[24px] font-medium tracking-[-0.01em] text-text">{savedTitle}</h1>}
       {!TEAM && (liveId || chatKey) && !editing && <IconButton className="@max-[34rem]:!hidden" icon={Pencil} label="Rename chat" onClick={() => { setDraft(savedTitle); setEditing(true); }} />}
-      {chatKey && !editing && <IconButton icon={Star} label={mark.starred ? 'Remove star' : 'Star chat'} active={!!mark.starred} className={`@max-[34rem]:!hidden${mark.starred ? ' aw-starred' : ''}`} onClick={() => setMark(chatKey, { starred: !mark.starred })} />}
-      {chatKey && !editing && <IconButton className="@max-[34rem]:!hidden" icon={Pin} label={mark.pinned ? 'Unpin chat' : 'Pin chat to top'} active={!!mark.pinned} onClick={() => setMark(chatKey, { pinned: !mark.pinned })} />}
+      {!TEAM && chatKey && !editing && <IconButton icon={Star} label={mark.starred ? 'Remove star' : 'Star chat'} active={!!mark.starred} className={`@max-[34rem]:!hidden${mark.starred ? ' aw-starred' : ''}`} onClick={() => setMark(chatKey, { starred: !mark.starred })} />}
+      {!TEAM && chatKey && !editing && <IconButton className="@max-[34rem]:!hidden" icon={Pin} label={mark.pinned ? 'Unpin chat' : 'Pin chat to top'} active={!!mark.pinned} onClick={() => setMark(chatKey, { pinned: !mark.pinned })} />}
       {!editing && onFiles && <Button variant="ghost" icon={FileDiff} aria-label="Files changed" title="Files changed" onClick={onFiles}><span className="aw-hdr-label">Files</span></Button>}
       {/* Kept mounted while loading or renaming so palette export commands always have a listener. */}
       <ExportMenu data={exportData} hidden={editing} waiting={loading} />
@@ -107,7 +107,7 @@ function Header({ title, loading, liveId, chatKey, canopyOpen, onToggleCanopy, o
       {onToggleCanopy && <IconButton icon={Network} label="Canopy" className="aw-canopy-opener" aria-expanded={!!canopyOpen} aria-controls="aw-canopy-panel"
         title={canopyOpen ? 'Hide Canopy panel' : 'Show Canopy panel'} onClick={onToggleCanopy} />}
     </div>
-    {meta && <p className="mt-0.5 truncate text-[length:var(--fs-meta)] text-text-2">{meta}</p>}
+    {meta && <p title={meta} className="mt-0.5 truncate text-[length:var(--fs-meta)] text-text-2">{meta}</p>}
     {error && <p role="alert" className="mt-2 text-[13px] text-stale">{error}</p>}
   </header>;
 }

@@ -167,6 +167,11 @@ test("bad input gets 400", async () => {
     assert.equal((await post({ agent: "nope", prompt: "x" })).status, 400);
     assert.equal((await post({ agent: "claude", prompt: "x", repo: "git@host:a/b.git" })).status, 400);
     assert.equal((await post({ agent: "claude", prompt: "x", repo: "http://host/a.git" })).status, 400);
+    for (const repo of ["https://github.com/a/b; rm -rf /", "https://github.com/a/b c", "https://github.com/a/b`id`", `https://github.com/${"a".repeat(300)}`]) {
+      assert.equal((await post({ agent: "claude", prompt: "x", repo })).status, 400, repo.slice(0, 40));
+    }
+    const long = await post({ agent: "claude", prompt: "x".repeat(32_001) });
+    assert.equal((await long.json()).error, "prompt too long (max 32000)");
     assert.equal((await req("/api/sessions", { method: "POST", cookie: bob.cookie, body: { prompt: "x".repeat(70_000) } })).status, 413);
   });
 });
@@ -178,7 +183,9 @@ test("per-user limit gives 429", async () => {
     const carol = await login("carol");
     const post = (c) => req("/api/sessions", { method: "POST", cookie: c, body: { agent: "claude", prompt: "hi" } });
     assert.equal((await post(bob.cookie)).status, 201);
-    assert.equal((await post(bob.cookie)).status, 429);
+    const over = await post(bob.cookie);
+    assert.equal(over.status, 429);
+    assert.equal((await over.json()).error, "You have 1 active chats. End one to start another.");
     assert.equal((await post(carol.cookie)).status, 201);
     assert.equal(ctx.calls.start.length, 2);
   });

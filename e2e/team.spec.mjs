@@ -61,3 +61,37 @@ test('the phone bar leaves out Inbox and Board', async ({ browser }) => {
     await expect(bar.getByRole('button', { name: /^(Inbox|Board)/ })).toHaveCount(0);
   } finally { await page.close(); }
 });
+
+test('reloading a chat reopens it, and another user chat says not found', async ({ browser }) => {
+  h.user = 'alice';
+  const page = await browser.newPage();
+  try {
+    await page.goto(h.base);
+    await page.getByLabel('First prompt').fill('Fix the login cookie');
+    await page.getByLabel('First prompt').press('Enter');
+    await expect(page.getByText(/^Claude · No repository · Pod running/)).toBeVisible();
+    const link = page.url();
+    await page.reload();
+    await expect(page.getByText(/^Claude · No repository · Pod running/)).toBeVisible();
+    await expect(page.getByLabel('First prompt')).toHaveCount(0);
+    h.user = 'bob';
+    await page.context().clearCookies();
+    await page.goto(link);
+    await expect(page.getByText('Chat not found.')).toBeVisible();
+  } finally { await page.close(); }
+});
+
+test('mid-turn the stop button ends the chat and the composer is then disabled', async ({ browser }) => {
+  const slow = await startTeamHarness({ delayMs: 400 });
+  const page = await browser.newPage();
+  try {
+    await page.goto(slow.base);
+    await page.getByLabel('First prompt').fill('Fix the login cookie');
+    await page.getByLabel('First prompt').press('Enter');
+    await expect(page.getByRole('button', { name: 'Steer' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Queue' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'End chat' }).click();
+    await expect(page.getByLabel('Message Canopy')).toBeDisabled();
+    await expect(page.getByText('This chat has ended.', { exact: false }).first()).toBeVisible();
+  } finally { await page.close(); await slow.close(); }
+});

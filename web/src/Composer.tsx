@@ -48,6 +48,7 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
     if (handle.busy && steerDefault !== other) handle.steer(text); else handle.send(text);
     setText('');
   };
+  const ended = TEAM && info?.status === 'ended';
   const lastResult = [...handle.items].reverse().find((i) => i.kind === 'result' && i.contextTokens);
   const actions = useRef({ submit, handle });
   actions.current = { submit, handle };
@@ -101,7 +102,7 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
         {slash.menu}{mentions.menu}
         {duckEl}
         <div className="absolute right-2 top-2"><ContextMeter used={lastResult?.kind === 'result' ? lastResult.contextTokens ?? 0 : 0} window={(lastResult?.kind === 'result' && lastResult.contextWindow) || contextWindowOf(model)} /></div>
-        <textarea ref={textarea} data-composer {...mentions.props} {...mentions.aria} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder="Message Canopy. / prompts, @ files" {...slash.aria}
+        <textarea ref={textarea} data-composer {...mentions.props} {...mentions.aria} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" disabled={ended} placeholder={ended ? 'This chat has ended.' : 'Message Canopy. / prompts, @ files'} {...slash.aria}
           onKeyDown={(e) => {
             if (composing(e.nativeEvent) || slash.onKeyDown(e) || mentions.onKeyDown(e)) return;
             // Up in an empty box brings back your last message to edit and send again, like a terminal.
@@ -117,13 +118,14 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
             onAccount={(account) => { if (account !== (info?.account ?? engineOf(model))) void handOff({ model, account }); }} />
           <div className="ml-auto flex items-center gap-2">
             {!TEAM && slash.saveButton}
-            {handle.busy && <Button icon={Square} onClick={() => void handle.stop()}>Stop</Button>}
-            {handle.busy && <Button disabled={!text.trim() || saving} onClick={() => submit(true)}>{steerDefault ? 'Queue' : 'Steer'}</Button>}
-            <Button icon={Send} variant="primary" disabled={!text.trim() || saving} onClick={() => submit()}>{handle.busy ? (steerDefault ? 'Steer' : 'Queue') : 'Send'}</Button>
+            {handle.busy && <Button icon={Square} onClick={() => void handle.stop()}>{TEAM ? 'End chat' : 'Stop'}</Button>}
+            {handle.busy && !TEAM && <Button disabled={!text.trim() || saving} onClick={() => submit(true)}>{steerDefault ? 'Queue' : 'Steer'}</Button>}
+            <Button icon={Send} variant="primary" disabled={!text.trim() || saving || ended} onClick={() => submit()}>{handle.busy && !TEAM ? (steerDefault ? 'Steer' : 'Queue') : 'Send'}</Button>
           </div>
         </div>
       </div>
       {slash.dialog}
+      {ended && <p role="status" className="mt-2 text-xs text-text-2">This chat has ended. Start a new chat to keep going.</p>}
       {(saving || saved) && <p role="status" className="mt-2 text-xs text-text-2">{saving ? 'Saving choice…' : 'Applies to the next turn.'}</p>}
       {(error || handle.error) && <p role="alert" className="mt-2 text-[13px] text-stale">{error || handle.error}</p>}
     </div>
