@@ -653,8 +653,8 @@ function App() {
             onNewChat={openNewChat}
             onDashboard={goHome}
             onChats={() => setPhoneNav((o) => !o)}
-            onInbox={() => { setNewChatPage(null); openInbox(); }}
-            onBoard={() => { setNewChatPage(null); openBoard(); }} />
+            onInbox={TEAM ? undefined : () => { setNewChatPage(null); openInbox(); }}
+            onBoard={TEAM ? undefined : () => { setNewChatPage(null); openBoard(); }} />
         ) : !TEAM && <StatusBar session={session} state={state} account={lives.find((s) => s.id === liveIdFromKey(active) || (!!session && s.host === session.host && s.claudeSessionId === session.session_id))?.account}
           mask={settings.providers?.maskEmails} termOpen={termOpen} onToggleTerminal={() => setTermOpen(o => !o)} />}
       </div>

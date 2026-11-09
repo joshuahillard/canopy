@@ -483,7 +483,7 @@ export function Sidebar(p: {
           onFocus={() => setRovingKey(r.key)}
           onContextMenu={(e) => {
           e.preventDefault();
-          setMenuKey(r.key);
+          if (!TEAM) setMenuKey(r.key);
         }}
       >
         {renaming === r.key ? (
@@ -546,7 +546,7 @@ ${projectTip(r)}` : r.title}
             <span className="aw-chat-time">{ago(r.last, p.now)}</span>
           </button>
         )}
-        {renaming !== r.key && (
+        {!TEAM && renaming !== r.key && (
           <div className="aw-chat-actions absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
             <IconButton
               icon={MoreHorizontal}

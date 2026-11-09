@@ -23,7 +23,7 @@ function normalizeEvents(evs) {
     switch (ev.type) {
       case "assistant_text": if (ev.text) out.push({ kind: "text", text: ev.text }); break;
       case "tool_use": { const input = capInput(ev.input); out.push({ kind: "tool", name: ev.name, ...(input && { input }) }); break; }
-      case "result": out.push({ kind: "result", ...(ev.text ? { text: ev.text } : {}) }); break;
+      case "result": out.push({ kind: "result", ...(ev.text ? { text: ev.text } : {}), ...(ev.isError && { isError: true }) }); break;
       case "error": out.push({ kind: "error", message: ev.message }); break;
     }
   }

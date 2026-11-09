@@ -8,7 +8,7 @@ import { LeafBreeze } from './LeafBreeze';
 import type { MenuEntry } from './ui';
 import { EFFORTS, MODELS, PERMISSION_MODES, choosableModel, engineOf } from './models';
 import { ModelPicker, projectPrefs, useEngines } from './ModelPicker';
-import { TEAM, agentModes } from './team';
+import { TEAM, agentModes, useTeamMe } from './team';
 import type { State } from './shared';
 import { createSession, liveKey } from './api';
 import type { Effort, PermissionMode } from './api';
@@ -142,10 +142,17 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
   // The chosen folder's project can set its own model for this engine in Settings > Providers; other folders get the model chosen here.
   const chosen = useRef(first.model);
   useEffect(() => { setModel(folderModel(readSettings().providers, cwd.trim(), chosen.current)); }, [cwd]);
+  // Team: the remembered model's agent may be turned off by the admin; fall back to the first enabled agent.
+  const { engines } = useEngines();
+  useEffect(() => {
+    if (TEAM && engines.length && !engines.some((e) => e.id === engineOf(model))) setModel(engines[0].models[0]?.id ?? model);
+  }, [engines, model]);
+  const me = useTeamMe();
+  const readOnly = TEAM && me?.can.startSession === false;
   const observed = useMemo(() => Object.values(state?.sessions ?? {}).sort((a, b) => b.last_seen.localeCompare(a.last_seen)), [state]);
   const [recent] = useState(readRecent);
   const cwds = useMemo(() => [...new Set([...recent, ...[...observed, ...sessions].filter(s => s.host === host && s.cwd).map(s => s.cwd!)])], [recent, observed, sessions, host]);
-  const canStart = (TEAM || cwd.trim() !== '') && prompt.trim() !== '' && !busy;
+  const canStart = (TEAM || cwd.trim() !== '') && prompt.trim() !== '' && !busy && !readOnly;
   const start = async () => {
     if (!canStart || starting.current) return;
     starting.current = true;
@@ -198,6 +205,7 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
       {mode === 'bypassPermissions' && <p className="mt-2 px-1 text-[12px] text-amber">Full access: the agent can run any command and edit any file in this folder without asking.</p>}
       {initialHost && initialHost !== host && <p className="mt-2 px-1 text-[12px] text-text-2">{remoteNote(initialHost)}</p>}
       {!TEAM && !cwd.trim() && prompt.trim() && <p className="mt-2 px-1 text-[12px] text-amber">Choose a folder to start the chat.</p>}
+      {readOnly && <p className="mt-2 px-1 text-[length:var(--fs-meta)] text-text-2">Your role can read chats but not start them.</p>}
       {error && <p role="alert" className="mt-2 px-1 text-[13px] text-stale">{error}</p>}
     </div>
   </section>;

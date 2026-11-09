@@ -10,9 +10,10 @@ import { memoryStore } from "../server/team/memoryStore.mjs";
 export const USERS = {
   alice: { sub: "s-alice", email: "alice@team.test", name: "Alice Admin", groups: ["canopy-admins"] },
   bob: { sub: "s-bob", email: "bob@team.test", name: "Bob Member", groups: ["canopy-devs"] },
+  vic: { sub: "s-vic", email: "vic@team.test", name: "Vic Viewer", groups: ["canopy-viewers"] },
 };
 
-export async function startTeamHarness({ port = 0, user = "alice", delayMs = 150 } = {}) {
+export async function startTeamHarness({ port = 0, user = "alice", delayMs = 150, agents = { claude: { enabled: true }, codex: { enabled: true }, cursor: { enabled: false } } } = {}) {
   const clock = { get t() { return Date.now(); } };
   const store = memoryStore(clock);
   const subs = [];
@@ -52,8 +53,8 @@ export async function startTeamHarness({ port = 0, user = "alice", delayMs = 150
   };
   const config = {
     publicUrl: "http://127.0.0.1", sessionSecret: "h".repeat(40),
-    auth: { roleMap: { "canopy-admins": "admin", "canopy-devs": "member" }, noGroupFallback: false, sessionHours: 8, groupsRefreshMinutes: 15 },
-    agents: { claude: { enabled: true }, codex: { enabled: true }, cursor: { enabled: false } },
+    auth: { roleMap: { "canopy-admins": "admin", "canopy-devs": "member", "canopy-viewers": "viewer" }, noGroupFallback: false, sessionHours: 8, groupsRefreshMinutes: 15 },
+    agents,
     sandbox: { maxSessionsPerUser: 5 },
   };
   const server = http.createServer((req, res) => app.handler(req, res));

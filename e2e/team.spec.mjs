@@ -18,6 +18,7 @@ test('an admin starts a chat on a repo and sees it in the audit log', async ({ p
   await expect(page.getByText('Claude · https://github.com/acme/payments-api · Pod running')).toBeVisible();
   await expect(page.getByText('The session cookie was set without Secure. I fixed it and the auth tests pass.', { exact: true })).toBeVisible();
   await expect(page.getByText('Alice Admin')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Chat actions' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Audit' }).click();
   await expect(page.getByText('session.start').first()).toBeVisible();
 });
@@ -29,4 +30,34 @@ test('a member gets no audit button and the audit page says admins only', async 
   await expect(page.getByRole('button', { name: 'Audit' })).toHaveCount(0);
   await page.goto(`${h.base}/?view=audit`);
   await expect(page.getByText('Only admins can read the audit log.')).toBeVisible();
+});
+
+test('a viewer can open the app but cannot start a chat', async ({ page }) => {
+  h.user = 'vic';
+  await page.goto(h.base);
+  await page.getByLabel('First prompt').fill('Fix the login cookie');
+  await expect(page.getByText('Your role can read chats but not start them.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled();
+});
+
+test('with only Codex enabled a new chat starts on a Codex model', async ({ browser }) => {
+  const codexOnly = await startTeamHarness({ delayMs: 20, agents: { claude: { enabled: false }, codex: { enabled: true } } });
+  const page = await browser.newPage();
+  try {
+    await page.goto(codexOnly.base);
+    await page.getByLabel('First prompt').fill('Fix the login cookie');
+    await page.getByLabel('First prompt').press('Enter');
+    await expect(page.getByText(/^Codex · No repository · Pod running/)).toBeVisible();
+  } finally { await page.close(); await codexOnly.close(); }
+});
+
+test('the phone bar leaves out Inbox and Board', async ({ browser }) => {
+  h.user = 'bob';
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await page.goto(h.base);
+    const bar = page.getByRole('navigation', { name: 'Phone' });
+    await expect(bar.getByRole('button', { name: 'New chat' })).toBeVisible();
+    await expect(bar.getByRole('button', { name: /^(Inbox|Board)/ })).toHaveCount(0);
+  } finally { await page.close(); }
 });

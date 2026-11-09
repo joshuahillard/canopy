@@ -15,7 +15,9 @@ test('team events become the local events the chat view reads, and unknown kinds
   assert.deepEqual(toLocalEvent({ seq: 1, ts: 't', kind: 'user', text: 'hi' }), { seq: 1, ts: 't', type: 'user', text: 'hi' });
   assert.deepEqual(toLocalEvent({ seq: 2, ts: 't', kind: 'tool', name: 'Bash', input: { command: 'ls' } }), { seq: 2, ts: 't', type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'ls' } });
   assert.equal(toLocalEvent({ seq: 3, kind: 'status', status: 'running' }).busy, true);
-  assert.deepEqual(toLocalEvent({ seq: 4, ts: 't', kind: 'exit', code: 0 }), { seq: 4, ts: 't', type: 'team_exit' });
+  assert.equal(toLocalEvent({ seq: 4, kind: 'result', text: 'x', isError: true }).isError, true);
+  assert.equal(toLocalEvent({ seq: 5, kind: 'result', text: 'done' }).isError, false);
+  assert.deepEqual(toLocalEvent({ seq: 6, ts: 't', kind: 'exit', code: 0 }), { seq: 6, ts: 't', type: 'team_exit' });
 });
 
 test('a team session row maps repo to cwd and a running pod to idle', () => {

@@ -17,7 +17,7 @@ export function toLocalEvent(e: Rec): Rec {
     case 'user': return { ...base, type: 'user', text: e.text };
     case 'text': return { ...base, type: 'assistant_text', text: e.text, messageId: `m${e.seq}` };
     case 'tool': return { ...base, type: 'tool_use', id: `t${e.seq}`, name: e.name, input: e.input ?? {} };
-    case 'result': return { ...base, type: 'result', text: e.text };
+    case 'result': return { ...base, type: 'result', text: e.text, isError: e.isError === true };
     case 'error': return { ...base, type: 'error', message: e.message };
     case 'status': return { ...base, type: 'status', status: e.status, busy: e.status === 'running' };
     // exit is one agent process closing (codex and cursor close after every turn), not the chat ending.

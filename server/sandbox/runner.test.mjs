@@ -11,6 +11,7 @@ test("normalizer maps claude stream-json lines", () => {
   const big = JSON.stringify({ type: "assistant", message: { id: "m", content: [{ type: "tool_use", id: "t2", name: "Write", input: { file_path: "a.txt", content: "x".repeat(9000), n: 1 } }] } });
   assert.deepEqual(normalizeClaudeLine(big)[0].input, { file_path: "a.txt", content: "x".repeat(500) });
   assert.deepEqual(normalizeClaudeLine(JSON.stringify({ type: "result", subtype: "success", result: "done" })), [{ kind: "result", text: "done" }]);
+  assert.deepEqual(normalizeClaudeLine(JSON.stringify({ type: "result", subtype: "error_during_execution", is_error: true, result: "x" })), [{ kind: "result", text: "x", isError: true }]);
   assert.deepEqual(normalizeClaudeLine("not json"), []);
 });
 
