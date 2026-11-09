@@ -1,6 +1,8 @@
 node_modules
-web
+web/node_modules
+web/dist
 src-tauri
+!src-tauri/icons/128x128@2x.png
 e2e
 test-results
 docs

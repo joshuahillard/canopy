@@ -1,4 +1,5 @@
 import http from "node:http";
+import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.mjs";
 import { createOidc } from "./oidc.mjs";
 import { createStore } from "./store.mjs";
@@ -32,7 +33,8 @@ const sandbox = createSandboxManager({
   onEvent: (sessionId, event) => app.onSandboxEvent(sessionId, event),
   log: { warn: (body) => telemetry.log("WARN", body) },
 });
-app = createTeamApp({ config, store, bus, sandbox, telemetry, oidc, audit });
+const distDir = fileURLToPath(new URL("../../web/dist", import.meta.url));
+app = createTeamApp({ config, store, bus, sandbox, telemetry, oidc, audit, distDir });
 
 const server = http.createServer((req, res) => app.handler(req, res));
 server.listen(config.port, () => console.log(`canopy team listening on ${config.port}`));

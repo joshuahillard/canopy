@@ -1,3 +1,5 @@
+// First import: in team mode it routes fetch before any other module makes a request.
+import { TEAM, closeAudit, useAuditRoute } from './team';
 import { openTabFor } from './chatKeys';
 import { startPhoneLock } from './phone/lock';
 import { addTab, chatLabel, pruneTabs, rowKeyOf, tabsToClose } from './shell';
@@ -30,7 +32,7 @@ import { Tour } from './qol/Tour';
 import { BudgetWatch } from './qol/BudgetWatch';
 import { AwayDigest } from './qol/AwayDigest';
 import { useLive } from './useLive';
-import { useLiveSessions, useTitles } from './useSession';
+import { useListSettled, useLiveSessions, useTitles } from './useSession';
 import { liveIdFromKey } from './api';
 import { MODELS } from './models';
 import { LIMITS, ReopenRail, Splitter, BP_NAV, BP_LIST, BP_PHONE, FOLLOW_CHAT, shellGeometry, useFollowWorkers, useLayout, usePageLayout, useViewportWidth, centerColumnMin } from './layout';
@@ -72,11 +74,14 @@ import {
   windowTitle,
 } from './appRoute';
 import { FILTER_KEY } from './sidebarRows';
+import { TeamAudit } from './TeamAudit';
 import { Home, NewChatPage, Settings, ForestPage, BreezePage, AutomationsPage, InboxPage, Board, pageFallback, chatFallback } from './appPages';
 
 const MOCK = new URLSearchParams(location.search).get('mock') === '1';
 // ?setup=1 forces setup; e2e browsers skip it otherwise so scratch servers are not blocked.
 const FORCE_SETUP = new URLSearchParams(location.search).get('setup') === '1';
+
+const LOCAL_ONLY = new Set(['board', 'health', 'github', 'linear', 'automations', 'breeze', 'forest', 'panel']);
 
 function App() {
   useBuildReload();
@@ -123,6 +128,7 @@ function App() {
   const vw = useViewportWidth();
   const titles = useTitles();
   const { sessions: lives } = useLiveSessions();
+  const listSettled = useListSettled();
   // A hook event stamped after the last one-second tick would read as from the future, and its chat as not working, until the next tick.
   const dataAt = useMemo(() => Date.now(), [state, lives]);
   // Below the docked width the panel is a sheet that starts closed on every load and every chat visit; the remembered choice is for docked widths only.
@@ -186,6 +192,7 @@ function App() {
   useEffect(() => { if (board.open) closeInbox(); }, [board.open]);
   const autoOpen = useAutomationsRoute();
   const breezeOpen = useBreezeRoute();
+  const auditOpen = useAuditRoute();
   const forestOpen = useForestRoute();
   const canopyId = useCanopyRoute();
   const [canopyList] = useCanopies();
@@ -197,7 +204,7 @@ function App() {
   useEffect(() => { if (board.open || inbox.open || autoOpen || canopyId) closeBreeze(); }, [board.open, inbox.open, autoOpen, canopyId]);
   useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen || canopyId) closeForest(); }, [board.open, inbox.open, autoOpen, breezeOpen, canopyId]);
   // A page opened from the nav replaces the new-chat screen; it is the default on a bare load and otherwise wins over pages.
-  useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen || forestOpen || canopyId) setNewChatPage(null); }, [board.open, inbox.open, autoOpen, breezeOpen, forestOpen, canopyId]);
+  useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen || forestOpen || canopyId || auditOpen) setNewChatPage(null); }, [board.open, inbox.open, autoOpen, breezeOpen, forestOpen, canopyId, auditOpen]);
   const machines = useMachines();
   const [forceSetup, setForceSetup] = useState(FORCE_SETUP);
   useEffect(() => {
@@ -214,6 +221,7 @@ function App() {
       return;
     }
     if (justStarted.current === chat) return; // started a moment ago; the next session poll lists it
+    if (TEAM && !listSettled) return; // the team has no saved events to fall back on; wait for the session list
     // The stream's first state holds every live chat (even none), so an unknown link can look further back as soon as it lands.
     if (!ready && (!linkSettled || Object.keys(state.sessions).length === 0)) return;
     let stale = false;
@@ -228,7 +236,7 @@ function App() {
       syncUrl(routeRef.current, false);
     });
     return () => { stale = true; };
-  }, [state, lives, linkSettled, ready]);
+  }, [state, lives, linkSettled, ready, listSettled]);
   useEffect(() => { void fetchEvents(); }, [fetchEvents]);
   useEffect(() => applyAppearance(settings), [settings]);
   // The active theme's colors are cached at apply time; reload them so an edited theme file takes effect on launch.
@@ -258,7 +266,7 @@ function App() {
     setLinkChat(null);
     navGen.current++;
     if (applyingHistory.current) return;
-    if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeInbox(); closeAutomations(); closeBreeze(); closeForest(); closeCanopy(); } // board lane
+    if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeInbox(); closeAutomations(); closeBreeze(); closeForest(); closeCanopy(); closeAudit(); } // board lane
     const next: Route = { ...routeRef.current, ...patch };
     routeRef.current = next;
     syncUrl(next, true);
@@ -266,6 +274,11 @@ function App() {
   }, []);
 
   const home = active === 'home';
+  const notFound = chatNotFound && (
+                <p className="cg-glass-sm mx-auto mt-[var(--space-3)] w-fit rounded-[var(--r-card)] px-[var(--space-4)] py-[var(--space-2)] text-center text-[length:var(--fs-body)] text-text" role="status">
+                  {chatNotFound.error ? <>Could not load this chat from the server. <button type="button" className="font-medium text-accent-text underline underline-offset-2" onClick={() => openChat(chatNotFound.key)}>Try again</button></> : 'Chat not found.'}
+                </p>
+              );
   const openChat = useCallback((key: string, justCreated = false) => {
     if (justCreated) justStarted.current = key;
     const show = () => {
@@ -367,7 +380,7 @@ function App() {
   // While Follow workers holds the screen, the Canopy toggle leaves it instead.
   const leaveFollowRef = useRef<(() => void) | null>(null);
   const togglePanel = useCallback(() => leaveFollowRef.current ? leaveFollowRef.current() : (narrowRef.current ? setSheetWanted : setPanelOpen)((o) => !o), []);
-  const openNewChat = useCallback(() => { closeBoard(); closeInbox(); closeAutomations(); closeBreeze(); closeForest(); closeCanopy(); setNewChatPage({}); }, []);
+  const openNewChat = useCallback(() => { closeBoard(); closeInbox(); closeAutomations(); closeBreeze(); closeForest(); closeCanopy(); closeAudit(); setNewChatPage({}); }, []);
   const openSettings = useCallback(() => {
     setPalette(false);
     setSettingsOpen(true);
@@ -435,7 +448,7 @@ function App() {
 
   const clock = MOCK || !live ? t : Math.max(wall, dataAt);
   const session = home ? null : state.sessions[rowKeyOf(active, lives, state.sessions)] ?? null;
-  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !inbox.open && !autoOpen && !breezeOpen && !forestOpen && !canopyId && !settingsOpen;
+  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !inbox.open && !autoOpen && !breezeOpen && !forestOpen && !canopyId && !auditOpen && !settingsOpen;
   chatShownRef.current = chatRoute && !home;
   const narrow = shellGeometry(layout, vw, true, listDrawerOpen).panelOverlay;
   narrowRef.current = narrow;
@@ -450,7 +463,7 @@ function App() {
   const panelLabel = showPanel ? 'Hide Canopy panel' : 'Show Canopy panel';
   const navLabel = (phone ? phoneNav : layout.navOpen) ? 'Hide menu' : 'Show menu';
   const defaultModel = MODELS.find((m) => m.id === settings.sessions.model);
-  const commands = [
+  const commands = ([
     { id: 'new', label: 'New chat', keys: formatKeys(keys['session.new']), run: openNewChat },
     { id: 'home', label: 'Home', keys: formatKeys(keys['app.home']), run: goHome },
     { id: 'board', label: 'Open board', run: () => openBoard() }, // board lane
@@ -469,7 +482,7 @@ function App() {
       label: `Set default model to ${m.label}`,
       run: () => updateSettings({ sessions: { ...settings.sessions, model: m.id } }),
     })),
-  ];
+  ]).filter((c) => !TEAM || !LOCAL_ONLY.has(c.id));
 
   const geom = shellGeometry(layout, vw, showPanel, listDrawerOpen, following);
   const { navW, panelOverlay } = geom;
@@ -620,13 +633,18 @@ function App() {
             <Suspense fallback={pageFallback}>
               <AutomationsPage onOpenChat={openChat} />
             </Suspense>
-          ) : home && linkChat ? chatFallback : home ? (
+          ) : auditOpen ? (
+            <TeamAudit now={clock} />
+          ) : home && linkChat ? chatFallback : home && TEAM ? (
             <>
-              {chatNotFound && (
-                <p className="cg-glass-sm mx-auto mt-[var(--space-3)] w-fit rounded-[var(--r-card)] px-[var(--space-4)] py-[var(--space-2)] text-center text-[length:var(--fs-body)] text-text" role="status">
-                  {chatNotFound.error ? <>Could not load this chat from the server. <button type="button" className="font-medium text-accent-text underline underline-offset-2" onClick={() => openChat(chatNotFound.key)}>Try again</button></> : 'Chat not found.'}
-                </p>
-              )}
+              {notFound}
+              <Suspense fallback={pageFallback}>
+                <NewChatPage state={state} onStarted={(key) => openChat(key, true)} onCancel={() => {}} />
+              </Suspense>
+            </>
+          ) : home ? (
+            <>
+              {notFound}
               <Suspense fallback={pageFallback}>
                 <Home state={state} events={events} range={range} t={t} live={live} now={clock}
                   onScrub={setT} onLive={goLive} onOpen={openChat} />
@@ -643,9 +661,9 @@ function App() {
             onNewChat={openNewChat}
             onDashboard={goHome}
             onChats={() => setPhoneNav((o) => !o)}
-            onInbox={() => { setNewChatPage(null); openInbox(); }}
-            onBoard={() => { setNewChatPage(null); openBoard(); }} />
-        ) : <StatusBar session={session} state={state} account={lives.find((s) => s.id === liveIdFromKey(active) || (!!session && s.host === session.host && s.claudeSessionId === session.session_id))?.account}
+            onInbox={TEAM ? undefined : () => { setNewChatPage(null); openInbox(); }}
+            onBoard={TEAM ? undefined : () => { setNewChatPage(null); openBoard(); }} />
+        ) : !TEAM && <StatusBar session={session} state={state} account={lives.find((s) => s.id === liveIdFromKey(active) || (!!session && s.host === session.host && s.claudeSessionId === session.session_id))?.account}
           mask={settings.providers?.maskEmails} termOpen={termOpen} onToggleTerminal={() => setTermOpen(o => !o)} />}
       </div>
       {chatRoute && <motion.div id="aw-canopy-panel" className="aw-panel" initial={false} inert={!showPanel}

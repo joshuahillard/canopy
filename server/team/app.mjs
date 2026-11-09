@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, 
 import { json } from "../http.mjs";
 import { roleFor, can } from "./roles.mjs";
 import { challengeFor, newVerifier, randomToken } from "./oidc.mjs";
+import { createStatic } from "../static.mjs";
 
 const MAX_BODY = 64 * 1024;
 const LOGIN_TTL_MS = 10 * 60 * 1000;
@@ -30,7 +31,7 @@ const ROUTES = [
 // Longer than the sandbox readiness wait (120s default), so no live start() is still running.
 const STARTING_STALE_SEC = 300;
 
-export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, audit, now = Date.now }) {
+export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, audit, distDir, now = Date.now }) {
   const origin = new URL(config.publicUrl).origin;
   const secure = config.publicUrl.startsWith("https:");
   const requests = telemetry.counter("canopy.http.requests");
@@ -38,6 +39,8 @@ export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, au
   const started = telemetry.counter("canopy.sessions.started");
   const clients = new Map();
   let subscribed = null;
+  // The web app is the local Canopy build; the meta tag switches its API calls to the team routes.
+  const serveStatic = distDir && createStatic(distDir, { html: (h) => h.replace("<head>", '<head><meta name="canopy-team" content="1">') });
 
   const sign = (payload) => {
     const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
@@ -227,11 +230,12 @@ export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, au
     };
     if (!can(a.role, "startSession")) await denied("role too low", 403, "forbidden");
     if (typeof agent !== "string" || !AGENT_NAMES.includes(agent)) throw httpError(400, "unknown agent");
-    if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 32_000) throw httpError(400, "prompt is required");
+    if (typeof prompt !== "string" || !prompt.trim()) throw httpError(400, "prompt is required");
+    if (prompt.length > 32_000) throw httpError(400, "prompt too long (max 32000)");
     if (model !== undefined && (typeof model !== "string" || model.length > 200)) throw httpError(400, "bad model");
     if (repo !== undefined) {
       let u;
-      try { u = typeof repo === "string" ? new URL(repo) : null; } catch { /* invalid */ }
+      try { u = typeof repo === "string" && repo.length <= 300 && /^[A-Za-z0-9\-._~:/?#@!$&'()*+,=%[\]]+$/.test(repo) ? new URL(repo) : null; } catch { /* invalid */ }
       if (u?.protocol !== "https:") throw httpError(400, "repo must be an https URL");
       if (u.username || u.password) throw httpError(400, "repo must not contain credentials");
     }
@@ -239,9 +243,10 @@ export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, au
 
     const id = randomUUID();
     const child = telemetry.startSpan("session.start", { parent: span, attributes: { "canopy.agent": agent, "canopy.session": id } });
-    if (!(await store.createSessionIfUnderLimit({ id, ownerSub: a.user.sub, ownerEmail: a.user.email, agent, model, status: "starting" }, config.sandbox.maxSessionsPerUser))) {
+    const title = prompt.trim().split("\n")[0].slice(0, 120);
+    if (!(await store.createSessionIfUnderLimit({ id, ownerSub: a.user.sub, ownerEmail: a.user.email, agent, model, status: "starting", repo: repo ?? null, title }, config.sandbox.maxSessionsPerUser))) {
       child.end();
-      await denied("over limit", 429, "too many active sessions");
+      await denied("over limit", 429, `You have ${config.sandbox.maxSessionsPerUser} active chats. End one to start another.`);
     }
     let podName;
     try {
@@ -268,7 +273,8 @@ export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, au
     if (!s) throw httpError(404, "not found");
     if (s.ownerSub !== a.user.sub || !can(a.role, "startSession")) throw httpError(403, "forbidden");
     const { text } = await readJson(req);
-    if (typeof text !== "string" || !text.trim() || text.length > 32_000) throw httpError(400, "text is required");
+    if (typeof text !== "string" || !text.trim()) throw httpError(400, "text is required");
+    if (text.length > 32_000) throw httpError(400, "text too long (max 32000)");
     if (s.status === "ended") throw httpError(409, "session ended");
     await sandbox.prompt(id, text);
     await audit.record({ action: "session.prompt", user: a.user, role: a.role, target: id, detail: audit.promptDetail(text), span });
@@ -323,7 +329,7 @@ export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, au
           can: { startSession: can(a.role, "startSession"), readAllSessions: can(a.role, "readAllSessions"), readAudit: can(a.role, "readAudit") },
         });
       case "GET /api/agents":
-        return json(res, 200, Object.entries(config.agents).map(([name, v]) => ({ name, enabled: v?.enabled === true })));
+        return json(res, 200, Object.entries(config.agents).map(([name, v]) => ({ name, enabled: v?.enabled === true, permissionMode: v?.permissionMode || "bypassPermissions" })));
       case "POST /api/sessions":
         return startSession(ctx, a);
       case "GET /api/sessions": {
@@ -390,6 +396,7 @@ export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, au
     });
     const ctx = { req, res, url, span };
     try {
+      if (route === "unmatched" && serveStatic && req.method === "GET" && !/^\/(api|auth)(\/|$)/.test(url.pathname)) return serveStatic(req, res, url.pathname);
       if (route === "unmatched") throw httpError(404, "not found");
       await dispatch(ctx, route, params);
     } catch (e) {

@@ -10,7 +10,7 @@ const MIME = {
   ".ico": "image/x-icon", ".woff2": "font/woff2", ".map": "application/json",
 };
 
-export function createStatic(distDir) {
+export function createStatic(distDir, { html } = {}) {
   const gzipCache = new Map();
 
   function serveStatic(req, res, pathname) {
@@ -26,6 +26,7 @@ export function createStatic(distDir) {
     fs.readFile(file, (err, buf) => {
       if (err) { res.writeHead(404); return res.end(); }
       const ext = path.extname(file);
+      if (html && ext === ".html") buf = Buffer.from(html(buf.toString("utf8")));
       const hashed = /-[A-Z0-9]{8}\.js$/.test(file);
       const headers = { "content-type": MIME[ext] ?? "application/octet-stream", "cache-control": hashed ? "public, max-age=31536000, immutable" : "no-cache", vary: "Accept-Encoding" };
       if (ext === ".html") headers["content-security-policy"] = cspFor(buf.toString("utf8"));

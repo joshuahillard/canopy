@@ -7,7 +7,8 @@ import { WorkingDuck } from './mascot/Duck';
 import { LeafBreeze } from './LeafBreeze';
 import type { MenuEntry } from './ui';
 import { EFFORTS, MODELS, PERMISSION_MODES, choosableModel, engineOf } from './models';
-import { ModelPicker, projectPrefs } from './ModelPicker';
+import { ModelPicker, projectPrefs, useEngines } from './ModelPicker';
+import { TEAM, agentModes, useTeamMe } from './team';
 import type { State } from './shared';
 import { createSession, liveKey } from './api';
 import type { Effort, PermissionMode } from './api';
@@ -35,6 +36,14 @@ export function SessionPickers({ model, mode, effort, fast, account, disabled, h
   const pm = PERMISSION_MODES.find((x) => x.id === mode);
   const accounts = useAccounts(engineOf(model));
   const acct = accounts.find((a) => a.id === account) ?? accounts[0];
+  useEngines(); // re-renders once the engines load, which fills agentModes in team mode
+  if (TEAM) {
+    const fixed = PERMISSION_MODES.find((x) => x.id === agentModes[engineOf(model)]);
+    return <div className="flex flex-wrap items-center gap-2">
+      <ModelPicker value={model} disabled={disabled} host={host} cwd={cwd} onSelect={onModel} />
+      {fixed && <span title="Set per agent by your admin" className="flex h-7 items-center gap-1.5 px-2 text-[length:var(--fs-meta)] text-text-2"><Shield size={13} className="text-text-3" aria-hidden />{fixed.label}</span>}
+    </div>;
+  }
   return <div className="flex flex-wrap items-center gap-2">
     <ModelPicker value={model} disabled={disabled} host={host} cwd={cwd} onSelect={onModel} />
     {onAccount && accounts.length > 1 && acct && <Menu label={`${acct.name}, account`} title="Account this chat runs on" disabled={disabled} value={acct.id}
@@ -133,10 +142,17 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
   // The chosen folder's project can set its own model for this engine in Settings > Providers; other folders get the model chosen here.
   const chosen = useRef(first.model);
   useEffect(() => { setModel(folderModel(readSettings().providers, cwd.trim(), chosen.current)); }, [cwd]);
+  // Team: the remembered model's agent may be turned off by the admin; fall back to the first enabled agent.
+  const { engines } = useEngines();
+  useEffect(() => {
+    if (TEAM && engines.length && !engines.some((e) => e.id === engineOf(model))) setModel(engines[0].models[0]?.id ?? model);
+  }, [engines, model]);
+  const me = useTeamMe();
+  const readOnly = TEAM && me?.can.startSession === false;
   const observed = useMemo(() => Object.values(state?.sessions ?? {}).sort((a, b) => b.last_seen.localeCompare(a.last_seen)), [state]);
   const [recent] = useState(readRecent);
   const cwds = useMemo(() => [...new Set([...recent, ...[...observed, ...sessions].filter(s => s.host === host && s.cwd).map(s => s.cwd!)])], [recent, observed, sessions, host]);
-  const canStart = cwd.trim() !== '' && prompt.trim() !== '' && !busy;
+  const canStart = (TEAM || cwd.trim() !== '') && prompt.trim() !== '' && !busy && !readOnly;
   const start = async () => {
     if (!canStart || starting.current) return;
     starting.current = true;
@@ -165,12 +181,12 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
         <div className="flex flex-wrap items-center gap-3 text-[12px] text-text-2">
           <div className="flex min-w-0 max-w-[70%] items-center gap-0.5 rounded-[var(--radius-s)] border border-transparent px-1 hover:bg-hover focus-within:border-[var(--accent-text)]">
             <label title={hostLabel(host)} className="flex min-w-0 items-center gap-1.5 py-1">
-              <WorkingDuck cwd={cwd} host={host} waddle={false} />
-              <input aria-label="Folder" list={projectsId} value={cwd} disabled={busy} onChange={e => setCwd(e.target.value)} placeholder="Choose a folder" autoComplete="off" spellCheck={false}
-                size={Math.max(12, Math.min(48, (cwd || '').length))} className="min-w-0 border-0 bg-transparent text-[12px] text-text-2 outline-none placeholder:text-text-3 focus:text-text focus:outline-none focus-visible:outline-none" />
+              {!TEAM && <WorkingDuck cwd={cwd} host={host} waddle={false} />}
+              <input aria-label={TEAM ? 'Repository URL' : 'Folder'} list={projectsId} value={cwd} disabled={busy} onChange={e => setCwd(e.target.value)} placeholder={TEAM ? 'Repo URL (optional)' : 'Choose a folder'} autoComplete="off" spellCheck={false}
+                size={TEAM ? 56 : Math.max(12, Math.min(48, (cwd || '').length))} className="min-w-0 border-0 bg-transparent text-[12px] text-text-2 outline-none placeholder:text-text-3 focus:text-text focus:outline-none focus-visible:outline-none" />
               <datalist id={projectsId}>{cwds.map(path => <option key={path} value={path}>{base(path)}</option>)}</datalist>
             </label>
-            <FolderPickButton start={cwd} disabled={busy} onChoose={setCwd} />
+            {!TEAM && <FolderPickButton start={cwd} disabled={busy} onChoose={setCwd} />}
           </div>
         </div>
         <textarea ref={promptBox} {...mentions.props} {...mentions.aria} aria-label="First prompt" autoFocus rows={2} value={prompt} disabled={busy} onChange={e => setPrompt(e.target.value)} placeholder="Ask or build. / prompts, @ files" {...slash.aria}
@@ -178,7 +194,7 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
           className="my-2 block min-h-12 w-full resize-none overflow-hidden border-0 bg-transparent px-1 text-[14.5px] leading-[1.6] text-text placeholder:text-text-3 focus:outline-none focus-visible:outline-none" />
         <div className="flex flex-wrap items-center gap-1.5">
           <SessionPickers model={model} mode={mode} account={account} disabled={busy} host={host} cwd={cwd.trim()} onModel={(m) => { if (engineOf(m) !== engineOf(model)) setAccount(null); chosen.current = m; setModel(m); }} onMode={setMode} effort={effort} fast={fast} onEffort={setEffort} onFast={setFast} onAccount={setAccount} />
-          <span className="ml-auto">{slash.saveButton}</span>
+          <span className="ml-auto">{!TEAM && slash.saveButton}</span>
           <button type="submit" disabled={!canStart} aria-label={busy ? 'Starting' : 'Send'} title="Send (Enter)"
             className="grid size-8 place-items-center rounded-[var(--radius-s)] bg-[var(--accent-fill)] text-white disabled:opacity-40">
             <ArrowUp size={16} aria-hidden />
@@ -188,7 +204,8 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
       {slash.dialog}
       {mode === 'bypassPermissions' && <p className="mt-2 px-1 text-[12px] text-amber">Full access: the agent can run any command and edit any file in this folder without asking.</p>}
       {initialHost && initialHost !== host && <p className="mt-2 px-1 text-[12px] text-text-2">{remoteNote(initialHost)}</p>}
-      {!cwd.trim() && prompt.trim() && <p className="mt-2 px-1 text-[12px] text-amber">Choose a folder to start the chat.</p>}
+      {!TEAM && !cwd.trim() && prompt.trim() && <p className="mt-2 px-1 text-[12px] text-amber">Choose a folder to start the chat.</p>}
+      {readOnly && <p className="mt-2 px-1 text-[length:var(--fs-meta)] text-text-2">Your role can read chats but not start them.</p>}
       {error && <p role="alert" className="mt-2 px-1 text-[13px] text-stale">{error}</p>}
     </div>
   </section>;
