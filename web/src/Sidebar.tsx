@@ -523,7 +523,7 @@ ${projectTip(r)}` : r.title}
             onKeyDown={(e) => {
               const order = navKeysRef.current;
               const at = order.indexOf(r.key);
-              if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey) || e.key === 'ArrowRight') {
+              if (!TEAM && (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey) || e.key === 'ArrowRight')) {
                 e.preventDefault();
                 setMenuKey(r.key);
                 return;

@@ -47,3 +47,14 @@ test('local calls are routed onto team routes and local-only calls never reach t
   assert.equal((await f('api/board')).status, 404);
   assert.deepEqual(calls, ['POST api/sessions/s1/prompt {"text":"go"}', 'DELETE api/sessions/s1 {}']);
 });
+
+test('team mode confirms before ending a chat and blocks the chat menu keys', async () => {
+  const { readFileSync } = await import('node:fs');
+  const comp = readFileSync(new URL('./Composer.tsx', import.meta.url), 'utf8');
+  assert.match(comp, /TEAM\) setAskEnd\(true\); else void actions\.current\.handle\.stop\(\)/);
+  assert.match(comp, /TEAM \? setAskEnd\(true\) : void handle\.stop\(\)/);
+  const side = readFileSync(new URL('./Sidebar.tsx', import.meta.url), 'utf8');
+  assert.match(side, /if \(!TEAM && \(e\.key === 'ContextMenu'/);
+  const menus = readFileSync(new URL('./sidebarMenus.tsx', import.meta.url), 'utf8');
+  assert.match(menus, /onKeyDownCapture=.*ArrowDown.*aria-haspopup=menu.*stopPropagation\(\); menuKeys\(ref, close\)\(e\)/);
+});

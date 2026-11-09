@@ -142,7 +142,7 @@ export function Menu(p: {
   };
   const move = (id: string | null) => { p.onClose(false); p.onMove(id); };
   return (
-    <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, close)} className="cg-glass-sm fixed z-50 overflow-y-auto rounded-[var(--radius-m)] p-1">
+    <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, close)} onKeyDownCapture={(e) => { if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.target as Element).matches('button[aria-haspopup=menu]')) { e.stopPropagation(); menuKeys(ref, close)(e); } }} className="cg-glass-sm fixed z-50 overflow-y-auto rounded-[var(--radius-m)] p-1">
       <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onRename(); }}><Pencil size={14} aria-hidden />Rename</button>
       <MarkMenuItems chatKey={p.chatKey} onClose={(refocus) => p.onClose(refocus)} onTags={p.onTags} />
       <div className="my-1 h-px bg-border" role="separator" />

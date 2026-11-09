@@ -62,13 +62,14 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
       const detail = (event as CustomEvent<{ id?: string; action?: string }>).detail;
       const name = (detail?.id ?? detail?.action ?? '').replace(/^session\./, '');
       if (name === 'send') actions.current.submit();
-      if (name === 'stop' && actions.current.handle.busy) void actions.current.handle.stop();
+      if (name === 'stop' && actions.current.handle.busy) { if (TEAM) setAskEnd(true); else void actions.current.handle.stop(); }
       if (name === 'focusComposer') textarea.current?.focus();
     };
     window.addEventListener(COMMAND_EVENT, onCommand);
     return () => window.removeEventListener(COMMAND_EVENT, onCommand);
   }, [active]);
   // Switching the model or the account always hands the chat off: this chat stops and a new one picks up the conversation.
+  const [askEnd, setAskEnd] = useState(false);
   const [askHandOff, setAskHandOff] = useState<{ model: string; account?: string } | null>(null);
   const openLiveId = useRef(liveId);
   useEffect(() => { openLiveId.current = liveId; return () => { openLiveId.current = null; }; }, [liveId]);
@@ -126,7 +127,7 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
             onAccount={(account) => { if (account !== (info?.account ?? engineOf(model))) setAskHandOff({ model, account }); }} />
           <div className="ml-auto flex items-center gap-2">
             {!TEAM && slash.saveButton}
-            {handle.busy && <Button icon={Square} onClick={() => void handle.stop()}>{TEAM ? 'End chat' : 'Stop'}</Button>}
+            {handle.busy && <Button icon={Square} onClick={() => (TEAM ? setAskEnd(true) : void handle.stop())}>{TEAM ? 'End chat' : 'Stop'}</Button>}
             {handle.busy && !TEAM && <Button disabled={!text.trim() || saving} title={steerDefault ? 'Runs after this turn' : 'Interrupts now'} onClick={() => submit(true)}>{steerDefault ? 'Queue' : 'Steer'}</Button>}
             <Button icon={Send} variant="primary" disabled={!text.trim() || saving || ended} title={handle.busy && !TEAM ? (steerDefault ? 'Interrupts now' : 'Runs after this turn') : undefined} onClick={() => submit()}>{handle.busy && !TEAM ? (steerDefault ? 'Steer' : 'Queue') : 'Send'}</Button>
           </div>
@@ -134,6 +135,14 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
       </div>
       {slash.dialog}
       {ended && <p role="status" className="mt-2 text-xs text-text-2">This chat has ended. Start a new chat to keep going.</p>}
+      <GlassOverlay open={askEnd} onClose={() => setAskEnd(false)} labelledBy="end-title" className="p-4">
+        <h2 id="end-title" className="mb-2 text-[length:var(--fs-title)] font-medium">End this chat?</h2>
+        <p className="mb-4 text-[length:var(--fs-body)] text-text">The chat and its sandbox end and cannot be resumed.</p>
+        <div className="flex justify-end gap-2">
+          <Button onClick={() => setAskEnd(false)}>Cancel</Button>
+          <Button variant="primary" onClick={() => { setAskEnd(false); void handle.stop(); }}>End chat</Button>
+        </div>
+      </GlassOverlay>
       <GlassOverlay open={!!askHandOff} onClose={() => setAskHandOff(null)} labelledBy="handoff-title" className="p-4">
         <h2 id="handoff-title" className="mb-2 text-[length:var(--fs-title)] font-medium">Switch and continue in a new chat?</h2>
         <p className="mb-4 text-[length:var(--fs-body)] text-text">This chat stops{handle.busy ? ' mid-turn, because it is working right now' : ''}, and a new chat continues it with your choice.</p>

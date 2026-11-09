@@ -91,6 +91,7 @@ test('mid-turn the stop button ends the chat and the composer is then disabled',
     await expect(page.getByRole('button', { name: 'Steer' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Queue' })).toHaveCount(0);
     await page.getByRole('button', { name: 'End chat' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'End chat' }).click();
     await expect(page.getByLabel('Message Canopy')).toBeDisabled();
     await expect(page.getByText('This chat has ended.', { exact: false }).first()).toBeVisible();
   } finally { await page.close(); await slow.close(); }
