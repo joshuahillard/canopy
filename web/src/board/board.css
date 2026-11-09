@@ -8,7 +8,7 @@
 
 .bd-newboard { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); }
 .bd-newboard input, .bd-col-rename, .bd-search input, .bd-picker-search input {
-  height: var(--control-h); padding: 0 var(--space-2); border: 1px solid var(--border-strong); border-radius: var(--r-control);
+  height: var(--control-h-lg); padding: 0 var(--space-2); border: 1px solid var(--border-strong); border-radius: var(--r-control);
   background: var(--glass-fill); color: var(--text); font-size: var(--fs-title); outline: none; min-width: 0;
 }
 .bd-newboard input { width: 260px; }
@@ -39,7 +39,7 @@
 .bd-col-title:hover { background: var(--hover); }
 .bd-col-title:active { cursor: grabbing; }
 .bd-col-title:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
-.bd-col-count { flex: none; font-size: var(--fs-meta); font-weight: var(--fw-regular); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.bd-col-count { flex: none; font-size: var(--fs-meta); font-weight: var(--fw-regular); color: var(--text); font-variant-numeric: tabular-nums; }
 .bd-col-tools { display: flex; align-items: center; gap: 0; }
 .bd-col-rename { flex: 1; margin: var(--space-1); height: 32px; font-weight: var(--fw-medium); }
 .bd-col-confirm { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); font-size: var(--fs-body); color: var(--text-2); }
@@ -53,7 +53,7 @@
 .bd-col-add { white-space: nowrap; }
 .bd-col-add:hover, .bd-col-new:hover { background: var(--hover); color: var(--text); }
 .bd-col-add:focus-visible, .bd-col-new:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); }
-.bd-col-new { flex: 0 0 var(--board-add-w); white-space: nowrap; justify-content: flex-start; height: 40px; border: 1px dashed var(--border); border-radius: var(--radius-m); padding: 0 var(--space-3); }
+.bd-col-new { flex: 0 0 var(--board-add-w); white-space: nowrap; justify-content: flex-start; height: 40px; border: 1px dashed var(--border); border-radius: var(--r-control); padding: 0 var(--space-3); }
 
 /* Cards */
 .bd-card {

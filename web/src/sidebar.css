@@ -76,3 +76,4 @@
 .aw-auto-chat { display: flex; align-items: center; gap: var(--space-half); min-height: var(--icon-btn); padding: 0 var(--space-2) 0 calc(var(--space-2) * 4); font-size: var(--fs-floor); color: var(--text-2); }
 .aw-auto-sub .cn-dot { width: 6px; height: 6px; }
 @media (prefers-reduced-motion: reduce) { .aw-proj-chev svg { transition: none; } }
+.aw-nav .aw-proj-btn { color: var(--text); }
