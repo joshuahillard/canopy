@@ -280,8 +280,11 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       delete s.meta.pid;
       if (child.stopped || s.removed) {
         emit(s, { type: "end", code, signal });
-        s.queue = [];
+        if (s.removed) s.queue = [];
         setStatus(s, "stopped", false);
+        // halt() emptied the queue, so what is here was sent after Stop and waited for this child to close.
+        const next = s.queue.shift();
+        if (next !== undefined) runTurn(s, next);
       } else if (!sawResult) {
         emit(s, { type: "error", message: s.stderrTail || `${engine} exited with code ${code}` });
         s.queue = [];
@@ -335,6 +338,30 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     if (turnEngine(s)) { killTree(s.child); return; }
     write(s, controlRequest(`stop-${++ctl}`, { subtype: "interrupt" }));
     endInput(s, force);
+  }
+
+  // A child from before a restart is not ours to attach to; end it, then resume with what was sent meanwhile.
+  function waitForOrphan(s, text) {
+    s.queue.push(text);
+    emit(s, { type: "queued", text });
+    save(dir, s);
+    if (s.reaping) return { queued: true };
+    s.reaping = true;
+    killTree({ pid: s.meta.pid });
+    const end = Date.now() + 10_000;
+    const poll = setInterval(() => {
+      if (pidAlive(s.meta.pid) && Date.now() < end) return;
+      clearInterval(poll);
+      s.reaping = false;
+      if (s.removed) return;
+      if (pidAlive(s.meta.pid)) { s.meta.note = "The earlier process would not stop; try again."; save(dir, s); return; }
+      delete s.meta.pid;
+      const queued = s.queue;
+      s.queue = [];
+      try { for (const t of queued) api.send(s.meta.id, t); } catch { s.meta.note = "Could not resume after the earlier process stopped."; save(dir, s); }
+    }, 100);
+    poll.unref?.();
+    return { queued: true };
   }
 
   function newState(meta) {
@@ -443,7 +470,8 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         emit(s, { type: "user", text });
         return { queued: false, steered: true };
       }
-      if (s.busy || s.restarting || (!turnEngine(s) && alive(s) && (s.child.stopped || s.child.inputClosed))) {
+      if (!s.child && pidAlive(s.meta.pid)) return waitForOrphan(s, text);
+      if (s.busy || s.restarting || (turnEngine(s) ? alive(s) : alive(s) && (s.child.stopped || s.child.inputClosed))) {
         s.queue.push(text);
         emit(s, { type: "queued", text });
         save(dir, s);

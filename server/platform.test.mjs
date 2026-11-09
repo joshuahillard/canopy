@@ -147,3 +147,13 @@ test("runCommand wraps .cmd/.bat in cmd.exe on Windows only", () => {
   const mac = makePlatform({ platform: "darwin", env: {}, home: "/Users/s", exists: none });
   assert.deepEqual(mac.runCommand("/usr/local/bin/claude.cmd", ["update"]), ["/usr/local/bin/claude.cmd", ["update"], {}]);
 });
+
+test("killTree escalates to SIGKILL when the child ignores SIGTERM", { skip: process.platform === "win32" }, async () => {
+  const { spawn } = await import("node:child_process");
+  const { killTree } = await import("./platform.mjs");
+  const child = spawn(process.execPath, ["-e", "process.on('SIGTERM',()=>{});console.log('up');setTimeout(()=>{},60000)"], { detached: true, stdio: ["ignore", "pipe", "ignore"] });
+  await new Promise((r) => child.stdout.once("data", r));
+  const closed = new Promise((r) => child.on("close", (code, signal) => r(signal)));
+  killTree(child);
+  assert.equal(await closed, "SIGKILL");
+});

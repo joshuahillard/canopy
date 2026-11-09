@@ -954,3 +954,41 @@ test("get with tail 0 returns an empty transcript", async () => {
     await cleanup(t, t.server);
   }
 });
+
+test("a send to a chat whose old process is still running ends it first, then resumes once", async () => {
+  const t = direct();
+  const helper = spawn(process.execPath, ["-e", "setTimeout(()=>{},60000)"], { stdio: "ignore", detached: true });
+  let m;
+  try {
+    fs.mkdirSync(t.dir, { recursive: true });
+    fs.writeFileSync(path.join(t.dir, "orph.json"), JSON.stringify({ id: "orph", cwd: t.cwd, model: null, mode: "default", title: "orph", archived: false, status: "running", claudeSessionId: "sess-9", pid: helper.pid }));
+    m = createSessionManager({ dir: t.dir, command: [process.execPath, FAKE], env: { FAKE_CLAUDE_ARGV_FILE: t.argvFile } });
+    assert.deepEqual(m.send("orph", "hello"), { queued: true });
+    await until(() => pidDead(helper.pid));
+    await until(() => fs.existsSync(t.argvFile + ".jsonl"));
+    await until(() => m.get("orph").transcript.some((e) => e.type === "user" && e.text === "hello"));
+    await sleep(300);
+    assert.equal(fs.readFileSync(t.argvFile + ".jsonl", "utf8").trim().split("\n").length, 1);
+  } finally {
+    helper.kill();
+    await m?.shutdown();
+    rmBestEffort(t.root);
+  }
+});
+
+test("a Codex send right after Stop waits for the stopped child to close", async () => {
+  const t = direct();
+  try {
+    const { id } = t.m.create({ cwd: t.cwd, model: "gpt-6-luna", prompt: "first" });
+    await until(() => t.m.get(id).session.pid);
+    const oldPid = t.m.get(id).session.pid;
+    t.m.stop(id);
+    assert.deepEqual(t.m.send(id, "second"), { queued: true });
+    await until(() => t.m.get(id).transcript.some((e) => e.type === "user" && e.text === "second"));
+    assert.ok(pidDead(oldPid), "the stopped child had closed before the next turn started");
+    await until(() => t.m.get(id).session.status === "idle", 8000);
+  } finally {
+    await t.m.shutdown();
+    rmBestEffort(t.root);
+  }
+});
