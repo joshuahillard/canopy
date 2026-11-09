@@ -849,10 +849,13 @@ test("an event stream is dropped as soon as its backlog passes the bound", async
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-bp-"));
   const server = createServer({ dataDir: dir, maxStreamBacklog: -1 });
   const port = await listen(server);
+  const got = new Promise((r) => server.once("request", (req) => r(req.url)));
   const s = net.connect(port, "127.0.0.1", () => s.write(`GET /api/stream HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n\r\n`));
   s.on("error", () => {});
   const closed = new Promise((r) => s.on("close", r));
+  const late = (msg) => new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), 3000).unref());
   try {
-    await Promise.race([closed, new Promise((_, rej) => setTimeout(() => rej(new Error("stream not dropped")), 3000))]);
+    assert.equal(await Promise.race([got, late("request not received")]), "/api/stream");
+    await Promise.race([closed, late("stream not dropped")]);
   } finally { s.destroy(); await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
 });

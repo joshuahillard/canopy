@@ -96,3 +96,23 @@ test('mid-turn the stop button ends the chat and the composer is then disabled',
     await expect(page.getByText('This chat has ended.', { exact: false }).first()).toBeVisible();
   } finally { await page.close(); await slow.close(); }
 });
+
+test('the stop shortcut asks before ending, and menu keys on a chat row open nothing', async ({ browser }) => {
+  const slow = await startTeamHarness({ delayMs: 400 });
+  const page = await browser.newPage();
+  try {
+    await page.goto(slow.base);
+    await page.getByLabel('First prompt').fill('Fix the login cookie');
+    await page.getByLabel('First prompt').press('Enter');
+    await expect(page.getByRole('button', { name: 'End chat' })).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('canopy:command', { detail: { id: 'session.stop' } })));
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('End this chat?')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByLabel('Message Canopy')).toBeEnabled();
+    const row = page.locator('[data-chat]').first();
+    await row.focus();
+    for (const key of ['ContextMenu', 'Shift+F10', 'ArrowRight']) await row.press(key);
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  } finally { await page.close(); await slow.close(); }
+});

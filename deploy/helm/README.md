@@ -35,10 +35,11 @@ The chart takes no secret values. It only names Secrets that already exist, and 
    kubectl -n canopy-sandboxes create secret generic canopy-claude \
      --from-literal=ANTHROPIC_API_KEY='<key>'
    # Pull Secrets named in imagePullSecrets must exist in both namespaces, since session pods pull in the sandbox namespace.
-   kubectl -n canopy create secret docker-registry registry-pull --docker-server=registry.example.internal \
-     --docker-username='<user>' --docker-password='<password>'
-   kubectl -n canopy-sandboxes create secret docker-registry registry-pull --docker-server=registry.example.internal \
-     --docker-username='<user>' --docker-password='<password>'
+   # registry-pull.json is a Docker config file, mode 600, with the credentials inline under "auths", not a credsStore entry.
+   for ns in canopy canopy-sandboxes; do
+     kubectl -n "$ns" create secret generic registry-pull --type=kubernetes.io/dockerconfigjson \
+       --from-file=.dockerconfigjson=registry-pull.json
+   done
    ```
 
 4. Copy `canopy/examples/values-example.yaml`, set your values, and install.
