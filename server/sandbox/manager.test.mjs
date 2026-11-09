@@ -138,3 +138,14 @@ test("a failed event write is retried from the last persisted seq and warns", as
   assert.match(warned[0], /db down/);
   await m.stop("S3");
 });
+
+test("a failed ended write is retried until it lands", async () => {
+  const k8s = fakeK8s();
+  let fails = 2;
+  const got = [];
+  const m = createSandboxManager({ config, namespace: "ns", k8s, onEvent: (id, ev) => { if (ev.status === "ended" && fails-- > 0) throw new Error("db down"); got.push(ev); }, log: quiet, pollMs: 5, backoffMs: 5 });
+  m.follow("S9", 4);
+  await until(() => got.some((e) => e.status === "ended"));
+  assert.equal(got.find((e) => e.status === "ended").seq, 5);
+  assert.equal(m.following("S9"), false);
+});

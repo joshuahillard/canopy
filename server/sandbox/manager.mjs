@@ -63,13 +63,14 @@ export function createSandboxManager({ config, namespace, k8s, fetch = globalThi
       delay = Math.min(delay * 2, 10000);
       try { if (!live(await k8s.getPod(ns, podNameFor(sessionId)))) break; } catch {}
     }
-    if (!f.abort.signal.aborted) {
-      followers.delete(sessionId);
-      await k8s.deletePod(ns, podNameFor(sessionId)).catch(() => {});
-      // A failed write leaves the row running; adopt re-follows it and emits this again.
-      try { await onEvent(sessionId, { seq: f.after + 1, ts: new Date().toISOString(), kind: "status", status: "ended" }); }
-      catch (err) { log.warn?.(`sandbox follow ${sessionId}: ${err.message}`); }
+    if (f.abort.signal.aborted) return;
+    await k8s.deletePod(ns, podNameFor(sessionId)).catch(() => {});
+    // The ended write ends the row and frees the follow lock, so retry it until it lands or stop runs.
+    for (let d = backoffMs; !f.abort.signal.aborted; d = Math.min(d * 2, 10000)) {
+      try { await onEvent(sessionId, { seq: f.after + 1, ts: new Date().toISOString(), kind: "status", status: "ended" }); break; }
+      catch (err) { log.warn?.(`sandbox follow ${sessionId}: ${err.message}`); await sleep(d); }
     }
+    if (followers.get(sessionId) === f) followers.delete(sessionId);
   }
 
   function follow(sessionId, afterSeq = 0) {
