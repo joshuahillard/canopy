@@ -45,7 +45,7 @@ export function PhoneSection() {
       if (r.data.state === 'none') {
         setQr(''); setPending({ state: 'none' });
         const count = await load();
-        setNotice(count !== null && count > before ? 'Phone paired.' : seen === 'approved' ? 'Face ID setup did not finish on the phone. Add the phone again.' : 'The code expired or was cancelled.');
+        setNotice(count !== null && count > before ? 'Phone paired.' : seen === 'approved' ? 'Unlock setup did not finish on the phone. Add the phone again.' : 'The code expired or was cancelled.');
         return;
       }
       seen = r.data.state;
@@ -72,11 +72,11 @@ export function PhoneSection() {
     if (!r.ok) setError(r.error ?? 'Could not remove the phone.');
     setConfirm(null); void load();
   };
-  const signOut = async () => { const r = await call('/api/phones/signout', 'POST'); setNotice(r.ok ? 'Every phone is signed out. They need Face ID to open Canopy again.' : r.error ?? 'Could not sign out.'); void load(); };
+  const signOut = async () => { const r = await call('/api/phones/signout', 'POST'); setNotice(r.ok ? 'Every phone is signed out. They need to unlock again to open Canopy.' : r.error ?? 'Could not sign out.'); void load(); };
 
   return (
     <>
-      <Hint>Open Canopy on your iPhone from anywhere through Tailscale. A phone is added only here, on this PC, and asks for Face ID every time it opens Canopy.</Hint>
+      <Hint>Open Canopy on your phone (iPhone or Android) from anywhere through Tailscale. A phone is added only here, on this PC, and asks for Face ID, Touch ID, fingerprint or passcode every time it opens Canopy.</Hint>
       {error && <p role="alert" className="text-[length:var(--fs-meta)]" style={{ color: 'var(--stale)' }}>{error}</p>}
       {notice && <p role="status" className="text-[length:var(--fs-meta)] text-text">{notice}</p>}
 
@@ -106,13 +106,13 @@ export function PhoneSection() {
               ) : pending.state === 'approved' ? (
                 <div className="flex flex-col gap-2">
                   <div className="text-[length:var(--fs-body)] font-semibold text-text">Approved</div>
-                  <Hint>Finish on the phone: tap Set up Face ID.</Hint>
+                  <Hint>Finish on the phone: tap Set up phone unlock.</Hint>
                 </div>
               ) : (
                 <div className="flex items-center gap-6">
                   <img src={qr} width={232} height={232} alt="QR code that opens the pairing page on your phone" className="ph-qr" />
                   <div className="flex flex-col gap-2">
-                    <div className="text-[length:var(--fs-body)] font-semibold text-text">Scan with your iPhone camera</div>
+                    <div className="text-[length:var(--fs-body)] font-semibold text-text">Scan with your phone camera</div>
                     <Hint>Turn on Tailscale on the phone first. The code works once and expires in {left(pending.expires)}.</Hint>
                     <div><Button variant="ghost" onClick={() => void cancel()}>Cancel</Button></div>
                   </div>

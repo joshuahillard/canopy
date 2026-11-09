@@ -1,4 +1,4 @@
-// On a paired phone (opened through Tailscale), Canopy asks for Face ID every time it opens.
+// On a paired phone (opened through Tailscale), Canopy asks for Face ID, Touch ID, fingerprint or passcode every time it opens.
 // A remembered phone (cookie 1) asks again after 30 seconds in the background. A session-only phone (cookie s)
 // stays open until the app closes: a new launch ends its session and the PC forgets it, as the pairing page says.
 const AWAY_MS = 30_000;
