@@ -42,7 +42,7 @@ export function setRowArchived(r: Row, on: boolean, refresh: () => void, fail: (
   const n = call.latest = ++callCount;
   calls.set(r.key, call);
   return (on ? archiveSession(r.live.id) : unarchiveSession(r.live.id))
-    .then(() => { call.accepted = on; return true; }, (e) => { if (call.latest === n) markArchived(r.key, call.accepted); fail(e); return false; })
+    .then(() => { call.accepted = on; return call.latest === n; }, (e) => { if (call.latest === n) markArchived(r.key, call.accepted); fail(e); return false; })
     .finally(() => { if (call.latest === n) calls.delete(r.key); refresh(); });
 }
 

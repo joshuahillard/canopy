@@ -79,3 +79,19 @@ test('a refresh put off while the tab is hidden runs as soon as the tab shows ag
   onShow();
   assert.equal(replies.length, 2);
 });
+
+test('a refresh put off while hidden runs when its poll ends, if the tab showed again during that poll', async () => {
+  const sharedPollStore = await pollStore();
+  let onShow;
+  globalThis.document = { hidden: false, addEventListener(_, f) { onShow = f; }, removeEventListener() {} };
+  const replies = [];
+  const store = sharedPollStore('/api/test-shown-mid-poll', 60_000, () => new Promise((resolve) => replies.push(resolve)));
+  store.subscribe(() => {});
+  globalThis.document.hidden = true;
+  await store.refresh();
+  globalThis.document.hidden = false;
+  onShow();
+  replies[0]('old');
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(replies.length, 2);
+});

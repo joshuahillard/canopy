@@ -221,7 +221,7 @@ export function sharedPollStore<T>(url: string, everyMs: number, load?: () => Pr
     clearTimeout(timer);
     pending = (load ? load() : http('GET', key) as Promise<T>)
       .then(next => { if (!stale) value = next; }, () => { /* Keep the last successful snapshot. */ })
-      .finally(() => { last = Date.now(); pending = null; stale = false; for (const listener of listeners) listener(); schedule(); });
+      .finally(() => { last = Date.now(); pending = null; stale = false; for (const listener of listeners) listener(); if (due && !document.hidden) void refresh(); else schedule(); });
     return pending;
   };
   const visibility = () => {
