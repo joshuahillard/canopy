@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExternalLink, Github, Hand, LoaderCircle, MessageSquare, Clock, X } from 'lucide-react';
 import { liveKey } from '../api';
 import { Button } from '../ui';
@@ -56,8 +56,11 @@ export function RunHistory({ automationId, onOpenChat }: { automationId?: string
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [error, setError] = useState('');
 
+  const current = useRef(automationId);
+  current.current = automationId;
   const load = useCallback(async () => {
     const r = await (automationId ? listRuns(automationId) : listAllRuns());
+    if (current.current !== automationId) return;
     if (r.ok && r.data) { setRuns(r.data.runs); setError(''); } else setError(r.error || 'Could not load the runs.');
   }, [automationId]);
 

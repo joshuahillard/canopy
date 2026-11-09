@@ -60,12 +60,15 @@ export function AutomationEditor({ initial, automation, timeZone, onSaved, onDel
     setBase(b);
   }, [automation?.enabled]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const submitting = useRef(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const problem = validate(draft);
     if (problem) { setError(problem); return; }
+    if (submitting.current) return;
+    submitting.current = true;
     setSaving(true);
-    const r = await saveAutomation(draft);
+    const r = await saveAutomation(draft).finally(() => { submitting.current = false; });
     setSaving(false);
     if (!r.ok || !r.data) { setError(r.error || 'Could not save the automation.'); return; }
     setBase(draft);

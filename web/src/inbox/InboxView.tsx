@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCheck, ChevronLeft, ExternalLink, RefreshCw, Search } from 'lucide-react';
 import { fetchInboxDetails, fetchInboxItems, githubPrAction, githubRepos, linearTeams, useConnectors } from '../connectors/api';
 import { applyInboxFilters, hasActiveInboxFilters, inboxFetchState, inboxItemRef, inboxItemStatus, loadInboxFilters, saveInboxFilters } from '../connectors/inboxFilters';
@@ -82,8 +82,10 @@ function Detail({ item, onChanged }: { item: InboxItem; onChanged: () => void })
   const href = safeHref(item.url);
   const actions = item.kind === 'pr' ? PR_ACTIONS[inboxItemStatus(item)] : [];
 
+  const inFlight = useRef(false);
   const run = async () => {
-    if (!confirm) return;
+    if (!confirm || inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     try {
       await githubPrAction(item, confirm.value);
@@ -91,7 +93,7 @@ function Detail({ item, onChanged }: { item: InboxItem; onChanged: () => void })
       onChanged();
     } catch (e) {
       setError(errText(e, 'That action did not work.'));
-    } finally { setBusy(false); }
+    } finally { inFlight.current = false; setBusy(false); }
   };
 
   return (
