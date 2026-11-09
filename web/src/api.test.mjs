@@ -50,6 +50,7 @@ test('a refresh asked for while a poll is in flight discards that poll and fetch
   const store = sharedPollStore('/api/test-stale', 60_000, load);
   const poll = store.refresh();
   const after = store.refresh();
+  assert.equal(store.refresh(), after);
   replies[0]('old');
   await poll;
   assert.equal(store.getSnapshot(), null);

@@ -204,6 +204,7 @@ export function sharedPollStore<T>(url: string, everyMs: number, load?: () => Pr
   let last = 0;
   let pending: Promise<void> | null = null;
   let stale = false;
+  let followUp: Promise<void> | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
   const schedule = () => {
@@ -213,7 +214,7 @@ export function sharedPollStore<T>(url: string, everyMs: number, load?: () => Pr
   const refresh = (): Promise<void> => {
     if (document.hidden) return Promise.resolve();
     // A refresh asked for mid-request means something changed since it began: drop that answer and ask again.
-    if (pending) { stale = true; return pending.then(refresh); }
+    if (pending) { stale = true; return followUp ??= pending.then(() => { followUp = null; return refresh(); }); }
     clearTimeout(timer);
     pending = (load ? load() : http('GET', key) as Promise<T>)
       .then(next => { if (!stale) value = next; }, () => { /* Keep the last successful snapshot. */ })

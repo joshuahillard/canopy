@@ -15,7 +15,12 @@ export const navCls = 'flex h-[30px] w-full items-center gap-2 rounded-[var(--ra
 export function useOutside(ref: React.RefObject<HTMLElement | null>, close: () => void) {
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus();
-    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.('[role=menu]')) close(); };
+    const down = (e: MouseEvent) => {
+      // A submenu is portaled out of ref; a click in it counts as inside only when a trigger in ref owns it.
+      const menu = (e.target as Element).closest?.('[role=menu]');
+      const owned = menu?.id && ref.current?.querySelector(`[aria-controls="${CSS.escape(menu.id)}"]`);
+      if (!ref.current?.contains(e.target as Node) && !owned) close();
+    };
     document.addEventListener('mousedown', down);
     return () => document.removeEventListener('mousedown', down);
   }, []);

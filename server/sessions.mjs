@@ -347,7 +347,8 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     save(dir, s);
     if (s.reaping) return { queued: true };
     s.reaping = true;
-    killTree({ pid: s.meta.pid });
+    const pid = s.meta.pid;
+    killTree({ pid, kill: () => { try { process.kill(pid, "SIGTERM"); } catch { /* already gone */ } } });
     const end = Date.now() + 10_000;
     const poll = setInterval(() => {
       if (pidAlive(s.meta.pid) && Date.now() < end) return;
