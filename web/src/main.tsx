@@ -397,14 +397,16 @@ function App() {
     const onKey = (e: KeyboardEvent) => {
       if (document.body.dataset.awCapturing === '1') return;
       if (e.isComposing) return;
-      if (!e.ctrlKey && !e.metaKey) return;
+      // Close is Cmd+W on a Mac, where Ctrl+W deletes a word in text fields; switching is Ctrl+Tab everywhere.
+      const close = (e.key === 'w' || e.key === 'W') && (isMac() ? e.metaKey : e.ctrlKey);
+      if (!close && !(e.key === 'Tab' && e.ctrlKey)) return;
       if (document.querySelector('[role="dialog"],[aria-modal="true"]')) return;
       // The shell in the terminal needs Ctrl+W (delete word) and Ctrl+Tab.
       if ((e.target as Element | null)?.closest?.('.term-panel')) return;
       const tabs = tabKeysRef.current;
       const cur = activeRef.current;
       if (e.key === 'Tab' && tabs.length === 0) return;
-      if ((e.key === 'w' || e.key === 'W') && chatShownRef.current) {
+      if (close && chatShownRef.current) {
         e.preventDefault();
         e.stopPropagation();
         closeTab(cur);

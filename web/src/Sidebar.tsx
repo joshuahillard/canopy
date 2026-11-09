@@ -140,6 +140,8 @@ export function Sidebar(p: {
     }
   }, [lives, p.state.sessions, marks, seen]);
   const [draft, setDraft] = useState('');
+  // Set once an editor has saved or cancelled, so the blur from unmounting it does not save again.
+  const editDone = useRef(false);
   const [folders, setFolders] = useState<ChatFolder[]>(() => readJson(FOLDERS_KEY, []));
   const [folderOf, setFolderOf] = useState<Record<string, string>>(() => readJson(FOLDER_OF_KEY, {}));
   const [folderEdit, setFolderEdit] = useState<string | null>(null);
@@ -357,11 +359,11 @@ export function Sidebar(p: {
       placeholder="Folder or repo name"
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
-      onFocus={(e) => e.currentTarget.select()}
-      onBlur={() => finishProject(true)}
+      onFocus={(e) => { editDone.current = false; e.currentTarget.select(); }}
+      onBlur={() => { if (!editDone.current) finishProject(true); }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' && !composing(e.nativeEvent)) finishProject(true);
-        else if (e.key === 'Escape') finishProject(false);
+        const enter = e.key === 'Enter' && !composing(e.nativeEvent);
+        if (enter || e.key === 'Escape') { editDone.current = true; finishProject(enter); }
       }}
       className="h-7 min-w-0 flex-1 rounded-[4px] border border-border bg-transparent px-2 text-[13px] text-text placeholder:text-text-3"
     />
@@ -425,11 +427,11 @@ export function Sidebar(p: {
       placeholder="Folder name"
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
-      onFocus={(e) => e.currentTarget.select()}
-      onBlur={() => finishFolder(true)}
+      onFocus={(e) => { editDone.current = false; e.currentTarget.select(); }}
+      onBlur={() => { if (!editDone.current) finishFolder(true); }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' && !composing(e.nativeEvent)) finishFolder(true);
-        else if (e.key === 'Escape') finishFolder(false);
+        const enter = e.key === 'Enter' && !composing(e.nativeEvent);
+        if (enter || e.key === 'Escape') { editDone.current = true; finishFolder(enter); }
       }}
       className="h-7 min-w-0 flex-1 rounded-[4px] border border-border bg-transparent px-2 text-[13px] text-text placeholder:text-text-3"
     />
@@ -491,11 +493,11 @@ export function Sidebar(p: {
               aria-label="Chat title"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              onFocus={(e) => e.currentTarget.select()}
-              onBlur={() => finishRename(r, true)}
+              onFocus={(e) => { editDone.current = false; e.currentTarget.select(); }}
+              onBlur={() => { if (!editDone.current) finishRename(r, true); }}
               onKeyDown={(e) => {
                 const enter = e.key === 'Enter' && !composing(e.nativeEvent);
-                if (enter || e.key === 'Escape') { finishRename(r, enter); refocusTile(r.key); }
+                if (enter || e.key === 'Escape') { editDone.current = true; finishRename(r, enter); refocusTile(r.key); }
               }}
               className="h-7 w-full rounded-[4px] border border-border bg-transparent px-2 text-[14px] text-text"
             />

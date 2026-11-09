@@ -39,8 +39,11 @@ export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: stri
   const projects = useProjects();
   const [canopies] = useCanopies();
 
+  const loadSeq = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++loadSeq.current;
     const r = await listAutomations();
+    if (mine !== loadSeq.current) return; // a newer load started, so this one is stale
     if (r.ok && r.data) { setList(r.data.automations); setZone(r.data.timeZone); setError(''); return; }
     setError(r.error || 'Could not load the automations.');
     setList((prev) => prev ?? []);
