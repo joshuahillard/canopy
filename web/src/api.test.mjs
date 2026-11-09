@@ -37,3 +37,25 @@ test('a failed handoff with an empty body shows the status fallback', async () =
   globalThis.fetch = async () => ({ ok: false, status: 502, text: async () => '' });
   await assert.rejects(sessionHandoff({ to: 'STREAM-PC', id: 'a1' }), (e) => e.message === 'Handoff failed: 502');
 });
+
+test('a refresh asked for while a poll is in flight discards that poll and fetches again', async () => {
+  const { sharedPollStore } = await import(`data:text/javascript;base64,${Buffer.from((await build({
+    stdin: { contents: "export { sharedPollStore } from './api.ts';", resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
+    bundle: true, write: false, format: 'esm', platform: 'browser',
+    define: { 'location.search': '""', 'process.env.NODE_ENV': '"production"' }, loader: { '.css': 'empty' },
+  })).outputFiles[0].text).toString('base64')}`);
+  globalThis.document = { hidden: false, addEventListener() {}, removeEventListener() {} };
+  const replies = [];
+  const load = () => new Promise((resolve) => replies.push(resolve));
+  const store = sharedPollStore('/api/test-stale', 60_000, load);
+  const poll = store.refresh();
+  const after = store.refresh();
+  replies[0]('old');
+  await poll;
+  assert.equal(store.getSnapshot(), null);
+  await new Promise((r) => setTimeout(r, 0));
+  replies[1]('new');
+  await after;
+  assert.equal(store.getSnapshot(), 'new');
+  assert.equal(replies.length, 2);
+});

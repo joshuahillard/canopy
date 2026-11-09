@@ -145,8 +145,8 @@ export interface SessionHandle {
   steer: (text: string) => void;
   answer: (allow: boolean, message?: string, requestId?: string) => Promise<void>;
   stop: () => Promise<void>;
-  /** Remove a queued message by index. */
-  unqueue: (index: number) => void;
+  /** Removes the queued message at index; given its text, only when it is still that message. */
+  unqueue: (index: number, text?: string) => boolean;
 }
 
 export function useSavedSessionHistory(key: string) {
@@ -160,7 +160,7 @@ const INERT: SessionHandle = {
   steer: () => {},
   answer: async () => {},
   stop: async () => {},
-  unqueue: () => {},
+  unqueue: () => false,
   loadEarlier: async () => {},
 };
 
@@ -198,6 +198,7 @@ export function useSession(id: string | null): SessionHandle {
   const lastSeq = useRef(0);
   // Sends posted but not answered yet: the turn they start is not reported, so an older idle status must not clear busy.
   const inFlight = useRef(0);
+  const retried = useRef(false);
   // messageId of the current streaming assistant item, if known.
   const streamMid = useRef<string | undefined>(undefined);
   const [snap, setSnap] = useState<Store>({ ...EMPTY, loading: !!id });
@@ -262,7 +263,12 @@ export function useSession(id: string | null): SessionHandle {
       if (posting.get(sid) === posted) posting.delete(sid);
       if (generation.current !== epoch) return;
       inFlight.current--;
-      if (ok) { if (!dropped) store.current.error = null; flush(sid); }
+      if (ok) { retried.current = false; if (!dropped) store.current.error = null; flush(sid); }
+      else if (!retried.current) {
+        // Put back after a timeout or 5xx on a quiet socket: nothing else would send it, so try once more shortly.
+        retried.current = true;
+        setTimeout(() => { if (generation.current === epoch) flush(sid); }, 2000);
+      }
       publish();
     });
   }, [publish]);
@@ -522,7 +528,9 @@ export function useSession(id: string | null): SessionHandle {
     st.items = [...st.items, { kind: 'user', key: sent.key, ts: sent.ts, text }];
     const epoch = generation.current, stopped = stops.current;
     sendMessage(id, text, true).catch((e) => {
-      if (sent.echoed || generation.current !== epoch) return;
+      if (sent.echoed) return;
+      // Left the chat meanwhile: the bubble went with the old store, so the text goes back to the saved queue.
+      if (generation.current !== epoch) { if (stops.current === stopped) saveQueue(id, [text, ...(readQueues()[id] ?? [])]); return; }
       optimistic.current = optimistic.current.filter((o) => o !== sent);
       store.current.items = store.current.items.filter((it) => it.key !== sent.key);
       if (stops.current !== stopped) store.current.error = `Not sent: ${errMsg(e)}`;
@@ -582,10 +590,11 @@ export function useSession(id: string | null): SessionHandle {
     publish();
   }, [id, publish]);
 
-  const unqueue = useCallback((i: number) => {
-    if (!id) return;
+  const unqueue = useCallback((i: number, text?: string) => {
+    if (!id || (text !== undefined && store.current.queue[i] !== text)) return false;
     writeQueue(store.current, id, store.current.queue.filter((_, j) => j !== i));
     publish();
+    return true;
   }, [id, publish]);
 
   if (!id) return INERT;

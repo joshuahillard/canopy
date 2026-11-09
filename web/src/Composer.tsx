@@ -41,9 +41,13 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
   const duckEl = duckLive && mascot && !handle.pending && <ComposerDuck busy={busy} color={duck.color} swatch={duck.swatch} reduced={reduced || document.documentElement.classList.contains('nk-reduce-motion')} onGone={() => setDuckLive(false)} />;
   const mentions = useFileMentions(text, setText, textarea, info?.cwd ?? cwd);
   const steerDefault = readSettings().busySend === 'steer';
+  // A second Enter or click lands before the box has cleared; the same text is not sent twice.
+  const sentText = useRef<string | null>(null);
+  useEffect(() => { sentText.current = null; }, [text]);
   // While busy, Enter does the default from Settings and the second button does the other.
   const submit = (other = false) => {
-    if (!liveId || !text.trim() || saving) return;
+    if (!liveId || !text.trim() || saving || sentText.current === text) return;
+    sentText.current = text;
     if (handle.busy && steerDefault !== other) handle.steer(text); else handle.send(text);
     setText('');
   };
@@ -64,11 +68,14 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
   }, [active]);
   // Switching the model or the account always hands the chat off: this chat stops and a new one picks up the conversation.
   const [askHandOff, setAskHandOff] = useState<{ model: string; account?: string } | null>(null);
+  const openLiveId = useRef(liveId);
+  useEffect(() => { openLiveId.current = liveId; return () => { openLiveId.current = null; }; }, [liveId]);
   const handOff = async (next: { model: string; account?: string }) => {
     if (!liveId || saving) return;
     setSaving(true); setError('');
     try {
       const { id } = await transferSession(liveId, { model: next.model || 'claude-opus-5-5', ...(next.account ? { account: next.account } : {}) });
+      if (openLiveId.current !== liveId) return;
       window.dispatchEvent(new CustomEvent('canopy:open-chat', { detail: { key: liveKey(id), justCreated: true } }));
     } catch (e) { setError(`Could not hand off: ${errorText(e)}`); }
     finally { setSaving(false); }
@@ -95,7 +102,7 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
   return <div className="pointer-events-none -mt-[120px] min-h-0 overflow-y-auto px-6 pb-4 pt-[132px]">
     <div className="pointer-events-auto mx-auto max-w-[760px] text-[14px]">
       {handle.queue.length > 0 && <div aria-label="Queued messages" className="mb-2 text-[13px] text-text-2">
-        {handle.queue.map((q, i) => <div key={i} className="flex items-center gap-2 py-1"><span className="min-w-0 flex-1 truncate">Queued: {q}</span><Button variant="ghost" onClick={() => { handle.unqueue(i); handle.steer(q); }}>Steer now</Button><IconButton icon={X} label={`Remove queued message ${i + 1}`} onClick={() => handle.unqueue(i)} /></div>)}
+        {handle.queue.map((q, i) => <div key={i} className="flex items-center gap-2 py-1"><span className="min-w-0 flex-1 truncate">Queued: {q}</span><Button variant="ghost" onClick={() => { if (handle.unqueue(i, q)) handle.steer(q); }}>Steer now</Button><IconButton icon={X} label={`Remove queued message ${i + 1}`} onClick={() => handle.unqueue(i)} /></div>)}
       </div>}
       <div className="cg-glass cg-composer relative rounded-[var(--radius-m)] p-3 transition-[border-color]">
         {slash.menu}{mentions.menu}
