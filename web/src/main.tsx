@@ -448,7 +448,7 @@ function App() {
   }, [chatRoute, narrow]);
   const keys = resolveBindings(settings.bindings);
   const panelLabel = showPanel ? 'Hide Canopy panel' : 'Show Canopy panel';
-  const navLabel = (phone ? phoneNav : layout.navOpen) ? 'Hide menu' : 'Show menu';
+  const navLabel = (phone ? phoneNav : layout.navOpen) ? 'Hide menu panel' : 'Show menu panel';
   const defaultModel = MODELS.find((m) => m.id === settings.sessions.model);
   const commands = [
     { id: 'new', label: 'New chat', keys: formatKeys(keys['session.new']), run: openNewChat },

@@ -2,7 +2,7 @@
 @import "./toolbar.css";
 @import "./detail.css";
 /* Canopy board page. 8 px rhythm, quiet columns, raised cards with a hairline. */
-.bd-page { display: flex; flex-direction: column; min-height: 100%; padding: var(--space-5) var(--space-6); }
+.bd-page { display: flex; flex-direction: column; min-height: 100%; padding: var(--space-6); }
 .bd-page .nk-page-header { margin-bottom: var(--space-4); }
 @media (max-width: 1024px) { .bd-page { padding: var(--space-4); } }
 
@@ -259,7 +259,7 @@ html[data-theme="light"] .bd-tag { --tag-c: oklch(from hsl(var(--tag-h) 60% 50%)
 }
 
 /* Board header: the title keeps one line; actions drop below it when the row is too narrow. */
-.bd-page .nk-page-header-row { flex-wrap: wrap; row-gap: var(--space-3); padding-inline: 0; }
+.bd-page .nk-page-header-row { flex-wrap: wrap; row-gap: var(--space-3); padding-inline: var(--space-1); }
 .bd-page .nk-page-header-row > :first-child { flex: 0 0 auto; }
 
 /* Open card marker: the card whose drawer is open */

@@ -251,8 +251,6 @@ export function Sidebar(p: {
   const navFilter = boardOpen || inboxOn || autoOn || breezeOn || forestOn || p.settingsOpen ? '' : filter;
   const homeOn = p.home && navFilter !== '' && !['archived', STARRED_FILTER].includes(navFilter);
 
-  // .aw-nav-head .nk-icon-btn (shell.css) pins 28px; this wins until that rule moves to --icon-btn.
-  const hdrBtn = '!h-[var(--icon-btn)] !w-[var(--icon-btn)]';
   const closeMenu = (refocus = true) => {
     const key = menuKey;
     setMenuKey(null);
@@ -634,9 +632,9 @@ ${projectTip(r)}` : r.title}
             />
           )}
           <span className="flex items-center gap-0.5">
-            {!navCompact && <IconButton icon={Search} label="Search conversations" className={hdrBtn} active={searchOpen || !!query} aria-expanded={searchOpen || !!query} onClick={() => (searchOpen || query ? (setQuery(''), setSearchOpen(false)) : openSearch())} />}
-            {!navCompact && <IconButton icon={Plus} label="New chat" className={hdrBtn} onClick={p.onNewChat} />}
-            {p.onCollapseNav && <IconButton icon={PanelLeftClose} label={navCompact ? 'Hide menu' : 'Collapse menu'} className={hdrBtn} onClick={p.onCollapseNav} />}
+            {!navCompact && <IconButton icon={Search} label="Search conversations" active={searchOpen || !!query} aria-expanded={searchOpen || !!query} onClick={() => (searchOpen || query ? (setQuery(''), setSearchOpen(false)) : openSearch())} />}
+            {!navCompact && <IconButton icon={Plus} label="New chat" onClick={p.onNewChat} />}
+            {p.onCollapseNav && <IconButton icon={PanelLeftClose} label={navCompact ? 'Hide menu' : 'Collapse menu'} onClick={p.onCollapseNav} />}
           </span>
           </>}
         </div>
