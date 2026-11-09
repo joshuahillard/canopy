@@ -61,7 +61,7 @@ app.kubernetes.io/component: {{ .component }}
 {{- $cfg := dict
   "publicUrl" .Values.publicUrl
   "oidc" (dict "issuer" .Values.oidc.issuer "clientId" .Values.oidc.clientId "scopes" .Values.oidc.scopes "groupsClaim" .Values.oidc.groupsClaim)
-  "auth" (dict "roleMap" .Values.auth.roleMap "noGroupFallback" .Values.auth.noGroupFallback "sessionHours" .Values.auth.sessionHours)
+  "auth" (dict "roleMap" .Values.auth.roleMap "noGroupFallback" .Values.auth.noGroupFallback "sessionHours" .Values.auth.sessionHours "groupsRefreshMinutes" .Values.auth.groupsRefreshMinutes)
   "agents" $agents
   "sandbox" (dict "namespace" (include "canopy.sandboxNamespace" .) "serviceAccount" (include "canopy.sandboxServiceAccount" .) "runAsUser" $s.runAsUser "readOnlyRootFilesystem" $s.readOnlyRootFilesystem "resources" $s.resources "workspaceSizeLimit" $s.workspaceSizeLimit "maxSessionMinutes" $s.maxSessionMinutes "maxSessionsPerUser" $s.maxSessionsPerUser "runtimeClassName" $s.runtimeClassName "nodeSelector" $s.nodeSelector "tolerations" $s.tolerations "imagePullSecrets" .Values.imagePullSecrets "proxyHost" (printf "%s-egress.%s.svc.cluster.local" (include "canopy.fullname" .) .Release.Namespace) "runnerPort" $s.runnerPort "podLabels" (dict "app.kubernetes.io/instance" .Release.Name))
   "audit" (dict "retentionDays" .Values.audit.retentionDays "includePromptText" .Values.audit.includePromptText)
@@ -75,7 +75,7 @@ app.kubernetes.io/component: {{ .component }}
 {{- range $name := list "claude" "codex" "cursor" -}}
 {{- $a := index $root.Values.agents $name -}}
 {{- if $a.enabled -}}
-{{- $l = append $l (dict "agent" $name "port" $a.egress.port "allowHosts" $a.egress.allowHosts "allowPorts" $a.egress.allowPorts) -}}
+{{- $l = append $l (dict "agent" $name "port" $a.egress.port "allowHosts" $a.egress.allowHosts "allowPrivateHosts" ($a.egress.allowPrivateHosts | default list) "allowPorts" $a.egress.allowPorts) -}}
 {{- end -}}
 {{- end -}}
 {{- dict "listeners" $l | toPrettyJson -}}

@@ -119,7 +119,7 @@ spec:
     spec:
       containers:
         - name: dex
-          image: ghcr.io/dexidp/dex:latest
+          image: ghcr.io/dexidp/dex:v2.46.1
           imagePullPolicy: IfNotPresent
           command: [dex, serve, /etc/dex/config.yaml]
           ports: [{containerPort: 5556}]

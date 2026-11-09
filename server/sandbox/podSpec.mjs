@@ -1,6 +1,9 @@
 export const podNameFor = (sessionId) => `canopy-s-${String(sessionId).toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 40)}`;
 
-export function buildSessionPod({ sessionId, agent, agentConfig, sandbox, runnerToken, model, repo }) {
+export const TOKEN_DIR = "/var/run/canopy";
+export const tokenSecretFor = (sessionId) => `${podNameFor(sessionId)}-token`;
+
+export function buildSessionPod({ sessionId, agent, agentConfig, sandbox, model, repo }) {
   const set = (v) => (Array.isArray(v) ? v.length : v && typeof v === "object" ? Object.keys(v).length : !!v);
   const proxy = `http://${sandbox.proxyHost}:${agentConfig.egressPort}`;
   const noProxy = "localhost,127.0.0.1";
@@ -8,7 +11,7 @@ export function buildSessionPod({ sessionId, agent, agentConfig, sandbox, runner
     ["HOME", "/home/agent"],
     ["HTTPS_PROXY", proxy], ["HTTP_PROXY", proxy], ["https_proxy", proxy], ["http_proxy", proxy],
     ["NO_PROXY", noProxy], ["no_proxy", noProxy],
-    ["CANOPY_RUNNER_TOKEN", runnerToken],
+    ["CANOPY_RUNNER_TOKEN_FILE", `${TOKEN_DIR}/token`],
     ["CANOPY_RUNNER_PORT", String(sandbox.runnerPort)],
     ["CANOPY_AGENT", agent],
     ["CANOPY_AGENT_COMMAND", JSON.stringify(agentConfig.command)],
@@ -65,12 +68,15 @@ export function buildSessionPod({ sessionId, agent, agentConfig, sandbox, runner
           { name: "workspace", mountPath: "/workspace" },
           { name: "tmp", mountPath: "/tmp" },
           { name: "home", mountPath: "/home/agent" },
+          { name: "runner-token", mountPath: TOKEN_DIR, readOnly: true },
         ],
       }],
       volumes: [
         { name: "workspace", emptyDir: { sizeLimit: sandbox.workspaceSizeLimit } },
         { name: "tmp", emptyDir: {} },
         { name: "home", emptyDir: {} },
+        // Created by the manager right after the pod, owned by the pod so it is deleted with it.
+        { name: "runner-token", secret: { secretName: tokenSecretFor(sessionId), defaultMode: 0o440 } },
       ],
     },
   };

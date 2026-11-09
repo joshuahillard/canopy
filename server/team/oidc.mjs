@@ -21,9 +21,10 @@ export function createOidc({ issuer, clientId, clientSecret, scopes, groupsClaim
   let jwks = null;
   let jwksAt = -Infinity;
 
+  // A provider that stops answering must not hold a user's request open, so every call gives up after 10 seconds.
   async function getJson(url, init) {
-    const res = await doFetch(url, init);
-    if (!res.ok) throw new Error(`${url} returned ${res.status}`);
+    const res = await doFetch(url, { ...init, signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) throw Object.assign(new Error(`${url} returned ${res.status}`), { status: res.status });
     return res.json();
   }
 
@@ -50,6 +51,17 @@ export function createOidc({ issuer, clientId, clientSecret, scopes, groupsClaim
     return key;
   }
 
+  async function tokenRequest(fields) {
+    const d = await discover();
+    const methods = d.token_endpoint_auth_methods_supported;
+    const postOnly = Array.isArray(methods) && methods.includes("client_secret_post") && !methods.includes("client_secret_basic");
+    const params = new URLSearchParams(fields);
+    const headers = { "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
+    if (postOnly) { params.set("client_id", clientId); params.set("client_secret", clientSecret); }
+    else headers.authorization = `Basic ${Buffer.from(`${encodeURIComponent(clientId)}:${encodeURIComponent(clientSecret)}`).toString("base64")}`;
+    return getJson(d.token_endpoint, { method: "POST", headers, body: params.toString() });
+  }
+
   return {
     async authorizeUrl({ state, nonce, codeChallenge }) {
       const d = await discover();
@@ -62,18 +74,14 @@ export function createOidc({ issuer, clientId, clientSecret, scopes, groupsClaim
     },
 
     async exchange(code, codeVerifier) {
-      const d = await discover();
-      const methods = d.token_endpoint_auth_methods_supported;
-      const postOnly = Array.isArray(methods) && methods.includes("client_secret_post") && !methods.includes("client_secret_basic");
-      const params = new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: redirectUri, code_verifier: codeVerifier });
-      const headers = { "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
-      if (postOnly) { params.set("client_id", clientId); params.set("client_secret", clientSecret); }
-      else headers.authorization = `Basic ${Buffer.from(`${encodeURIComponent(clientId)}:${encodeURIComponent(clientSecret)}`).toString("base64")}`;
-      const tokens = await getJson(d.token_endpoint, { method: "POST", headers, body: params.toString() });
+      const tokens = await tokenRequest({ grant_type: "authorization_code", code, redirect_uri: redirectUri, code_verifier: codeVerifier });
       if (!tokens.id_token) throw new Error("token response has no id_token");
       return tokens;
     },
 
+    refresh: (refreshToken) => tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken }),
+
+    // nonce null: an ID token from a refresh grant, which carries no nonce of ours.
     async verifyIdToken(idToken, nonce) {
       const parts = String(idToken).split(".");
       if (parts.length !== 3) throw new Error("malformed id token");
@@ -100,7 +108,7 @@ export function createOidc({ issuer, clientId, clientSecret, scopes, groupsClaim
       const t = Math.floor(now() / 1000);
       if (typeof claims.exp !== "number" || claims.exp + SKEW < t) throw new Error("token expired");
       if (typeof claims.iat !== "number" || claims.iat - SKEW > t) throw new Error("token issued in the future");
-      if (!nonce || claims.nonce !== nonce) throw new Error("bad nonce");
+      if (nonce !== null && (!nonce || claims.nonce !== nonce)) throw new Error("bad nonce");
       if (typeof claims.sub !== "string" || !claims.sub) throw new Error("missing sub");
       return { sub: claims.sub, email: claims.email ?? "", name: claims.name ?? "", groups: claims[groupsClaim] };
     },

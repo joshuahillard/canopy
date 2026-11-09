@@ -1,4 +1,4 @@
-// In-cluster end to end test. Node 24, no deps. Usage: node e2e.mjs main|session
+// In-cluster end to end test. Node 24, no deps. Usage: node e2e.mjs main|session|clone|groups
 const BASE = (process.env.CANOPY_URL || 'http://canopy.canopy-test.svc.cluster.local').replace(/\/$/, '');
 let pass = 0;
 let fail = 0;
@@ -70,7 +70,7 @@ async function api(cookie, path, { method = 'GET', body, headers = {} } = {}) {
   return { status: res.status, json, text };
 }
 
-const startSession = (cookie) => api(cookie, '/api/sessions', { method: 'POST', body: { agent: 'claude', prompt: 'hello' } });
+const startSession = (cookie, extra = {}) => api(cookie, '/api/sessions', { method: 'POST', body: { agent: 'claude', prompt: 'hello', ...extra } });
 
 const eventsOf = (b) => (b?.events || b?.session?.events || [])
   .map((e) => ({ ...e, ...(e.data && typeof e.data === 'object' ? e.data : {}) }));
@@ -151,8 +151,49 @@ async function session() {
   ok('session-start-201');
 }
 
+// Starts a session with a repo; the runner clones it before the first prompt and the agent runs inside it.
+async function clone() {
+  const bob = await signIn('bob@example.test');
+  const r = await startSession(bob.cookie, { repo: process.env.CLONE_REPO });
+  if (r.status !== 201) { bad('clone-session-start', `status ${r.status} ${r.text.slice(0, 160)}`); return; }
+  console.log(`INFO session=${r.json.id} pod=${r.json.podName}`);
+  const end = Date.now() + 120000;
+  let evs = [];
+  while (Date.now() < end) {
+    evs = eventsOf((await api(bob.cookie, `/api/sessions/${r.json.id}`)).json);
+    if (evs.some((e) => e.kind === 'text' || e.kind === 'error')) break;
+    await sleep(1500);
+  }
+  const text = evs.filter((e) => e.kind === 'text').map((e) => e.text).join(' ');
+  check('clone-no-error', !evs.some((e) => e.kind === 'error'), JSON.stringify(evs.filter((e) => e.kind === 'error')).slice(0, 300));
+  check('clone-agent-runs-in-repo', text.includes('cwd:/workspace/repo') && text.includes('readme:true'), `text '${text.slice(0, 200)}'`);
+}
+
+// Signs in once, then waits for the provider-side group change to show up without a new sign-in.
+async function groups() {
+  const alice = await signIn('alice@example.test');
+  const bob = await signIn('bob@example.test');
+  check('groups-before-alice-admin', (await api(alice.cookie, '/api/me')).json?.role === 'admin');
+  check('groups-before-bob-member', (await api(bob.cookie, '/api/me')).json?.role === 'member');
+  console.log('INFO ready');
+  const end = Date.now() + 240000;
+  let a, b;
+  while (Date.now() < end) {
+    a = await api(alice.cookie, '/api/me');
+    b = await api(bob.cookie, '/api/me');
+    if (a.json?.role === 'member' && b.status === 401) break;
+    await sleep(3000);
+  }
+  check('groups-refresh-alice-demoted', a.json?.role === 'member', `status ${a.status} role ${a.json?.role}`);
+  check('groups-refresh-bob-revoked-401', b.status === 401, `status ${b.status} ${b.text.slice(0, 120)}`);
+}
+
 try {
-  if ((process.argv[2] || 'main') === 'session') await session(); else await main();
+  const mode = process.argv[2] || 'main';
+  if (mode === 'session') await session();
+  else if (mode === 'clone') await clone();
+  else if (mode === 'groups') await groups();
+  else await main();
 } catch (e) {
   bad('exception', e.stack || String(e));
 }

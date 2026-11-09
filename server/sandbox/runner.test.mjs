@@ -23,9 +23,10 @@ readline.createInterface({ input: process.stdin }).on("line", (l) => {
   console.log(JSON.stringify({ type: "result", subtype: "success", result: "ok" }));
 });
 `);
+  fs.writeFileSync(path.join(dir, "token"), "secret\n");
   const runner = createRunner({ env: {
     CANOPY_AGENT: "claude", CANOPY_AGENT_COMMAND: JSON.stringify([process.execPath, script]),
-    CANOPY_RUNNER_TOKEN: "secret", CANOPY_WORKSPACE: dir,
+    CANOPY_RUNNER_TOKEN_FILE: path.join(dir, "token"), CANOPY_WORKSPACE: dir,
   } });
   await new Promise((r) => runner.server.listen(0, "127.0.0.1", r));
   t.after(async () => { await runner.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });

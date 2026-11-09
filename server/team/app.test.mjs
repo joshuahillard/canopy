@@ -14,11 +14,18 @@ const USERS = {
   nobody: { sub: "s-nobody", email: "nobody@x.test", name: "Nobody", groups: ["unrelated"] },
 };
 
-function fakeStore() {
+function fakeStore(clock) {
   const s = { web: new Map(), sessions: new Map(), events: [], audit: [] };
   return {
     s,
-    async createWebSession(w) { const t = randomUUID(); s.web.set(t, { ...w }); return t; },
+    async createWebSession(w) { const t = randomUUID(); s.web.set(t, { ...w, groupsAt: new Date(clock.t) }); return t; },
+    async claimGroupsRefresh(t, sec) {
+      const w = s.web.get(t);
+      if (!w || clock.t - w.groupsAt.getTime() < sec * 1000) return false;
+      w.groupsAt = new Date(clock.t);
+      return true;
+    },
+    async updateWebSessionGroups(t, u) { Object.assign(s.web.get(t), u, { groupsAt: new Date(clock.t) }); },
     async getWebSession(t) { return s.web.get(t) ?? null; },
     async deleteWebSession(t) { s.web.delete(t); },
     async latestGroups(sub) { return [...s.web.values()].reverse().find((w) => w.sub === sub)?.groups ?? null; },
@@ -53,13 +60,14 @@ function fakeTelemetry() {
 }
 
 function setup({ fallback = false, maxPerUser = 3, codexEnabled = false } = {}) {
+  const clock = { t: Date.UTC(2026, 10, 8) };
   const config = {
     publicUrl: ORIGIN, sessionSecret: "x".repeat(40),
-    auth: { roleMap: { "canopy-admins": "admin", "canopy-devs": "member", "canopy-viewers": "viewer" }, noGroupFallback: fallback, sessionHours: 8 },
+    auth: { roleMap: { "canopy-admins": "admin", "canopy-devs": "member", "canopy-viewers": "viewer" }, noGroupFallback: fallback, sessionHours: 8, groupsRefreshMinutes: 15 },
     agents: { claude: { enabled: true }, codex: { enabled: codexEnabled }, cursor: { enabled: false } },
     sandbox: { maxSessionsPerUser: maxPerUser },
   };
-  const store = fakeStore();
+  const store = fakeStore(clock);
   const telemetry = fakeTelemetry();
   const lines = [];
   const audit = createAudit({ store, telemetry, out: { write: (l) => lines.push(JSON.parse(l)) } });
@@ -74,11 +82,13 @@ function setup({ fallback = false, maxPerUser = 3, codexEnabled = false } = {}) 
   };
   const oidc = {
     authorizeUrl: async ({ state }) => `https://idp.test/auth?state=${state}`,
-    exchange: async (code) => ({ id_token: code }),
+    exchange: async (code) => ({ id_token: code, refresh_token: `rt-${code}` }),
     verifyIdToken: async (t) => { if (!USERS[t]) throw new Error("bad token"); return USERS[t]; },
+    refreshed: [],
+    refresh: async (rt) => { oidc.refreshed.push(rt); throw new Error("no refresh set"); },
   };
-  const app = createTeamApp({ config, store, bus, sandbox, telemetry, oidc, audit });
-  return { app, config, store, telemetry, lines, published, calls, sandbox };
+  const app = createTeamApp({ config, store, bus, sandbox, telemetry, oidc, audit, now: () => clock.t });
+  return { app, config, store, telemetry, lines, published, calls, sandbox, oidc, clock };
 }
 
 async function serve(ctx, fn) {
@@ -368,4 +378,77 @@ test("adopt follows only sessions this process can lock", async () => {
   await ctx.store.appendEvent("a", { seq: 7, kind: "text" });
   await ctx.app.adopt();
   assert.deepEqual(followed, [["a", 7]]);
+});
+
+test("a group change at the provider applies at the next refresh without a new sign-in", async () => {
+  const ctx = setup();
+  USERS.aliceDemoted = { ...USERS.alice, groups: ["canopy-devs"] };
+  ctx.oidc.refresh = async (rt) => { ctx.oidc.refreshed.push(rt); return { id_token: "aliceDemoted", refresh_token: "rt-rotated" }; };
+  await serve(ctx, async ({ req, login }) => {
+    const alice = await login("alice");
+    const sealed = [...ctx.store.s.web.values()][0].refreshSealed;
+    assert.ok(sealed && !sealed.includes("rt-alice"), "refresh token is stored sealed");
+    assert.equal((await (await req("/api/me", { cookie: alice.cookie })).json()).role, "admin");
+    assert.deepEqual(ctx.oidc.refreshed, [], "no refresh before the interval");
+    ctx.clock.t += 15 * 60_000;
+    assert.equal((await (await req("/api/me", { cookie: alice.cookie })).json()).role, "member");
+    assert.deepEqual(ctx.oidc.refreshed, ["rt-alice"]);
+    assert.equal((await (await req("/api/audit", { cookie: alice.cookie })).status), 403);
+    const changed = ctx.store.s.audit.find((r) => r.action === "auth.role_changed");
+    assert.equal(changed.role, "member");
+    assert.deepEqual(changed.detail, { from: "admin" });
+    ctx.clock.t += 15 * 60_000;
+    await req("/api/me", { cookie: alice.cookie });
+    assert.deepEqual(ctx.oidc.refreshed, ["rt-alice", "rt-rotated"], "the rotated refresh token is used next");
+  });
+  delete USERS.aliceDemoted;
+});
+
+test("a provider refusal on refresh ends the session; an outage keeps it", async () => {
+  const ctx = setup();
+  await serve(ctx, async ({ req, login }) => {
+    const bob = await login("bob");
+    ctx.oidc.refresh = async () => { throw new Error("connect ECONNREFUSED"); };
+    ctx.clock.t += 15 * 60_000;
+    assert.equal((await req("/api/me", { cookie: bob.cookie })).status, 200);
+    ctx.oidc.refresh = async () => { throw Object.assign(new Error("token endpoint returned 429"), { status: 429 }); };
+    ctx.clock.t += 15 * 60_000;
+    assert.equal((await req("/api/me", { cookie: bob.cookie })).status, 200);
+    ctx.oidc.refresh = async () => ({ id_token: "bob" });
+    const verify = ctx.oidc.verifyIdToken;
+    ctx.oidc.verifyIdToken = async () => { throw Object.assign(new Error("jwks returned 503"), { status: 503 }); };
+    ctx.clock.t += 15 * 60_000;
+    assert.equal((await req("/api/me", { cookie: bob.cookie })).status, 200);
+    ctx.oidc.verifyIdToken = async () => { throw new TypeError("fetch failed"); };
+    ctx.clock.t += 15 * 60_000;
+    assert.equal((await req("/api/me", { cookie: bob.cookie })).status, 200);
+    ctx.oidc.verifyIdToken = verify;
+    assert.equal(ctx.store.s.audit.filter((r) => r.action === "auth.refresh_denied").length, 0);
+    ctx.oidc.refresh = async () => { throw Object.assign(new Error("token endpoint returned 400"), { status: 400 }); };
+    ctx.clock.t += 15 * 60_000;
+    assert.equal((await req("/api/me", { cookie: bob.cookie })).status, 401);
+    assert.equal(ctx.store.s.web.size, 0);
+    const denied = ctx.store.s.audit.find((r) => r.action === "auth.refresh_denied");
+    assert.equal(denied.email, "bob@x.test");
+  });
+});
+
+test("an unreadable stored refresh token ends the session", async () => {
+  const ctx = setup();
+  await serve(ctx, async ({ req, login }) => {
+    const bob = await login("bob");
+    [...ctx.store.s.web.values()][0].refreshSealed = "tampered";
+    ctx.clock.t += 15 * 60_000;
+    assert.equal((await req("/api/me", { cookie: bob.cookie })).status, 401);
+  });
+});
+
+test("a refreshed token for another user ends the session", async () => {
+  const ctx = setup();
+  ctx.oidc.refresh = async () => ({ id_token: "carol" });
+  await serve(ctx, async ({ req, login }) => {
+    const bob = await login("bob");
+    ctx.clock.t += 15 * 60_000;
+    assert.equal((await req("/api/me", { cookie: bob.cookie })).status, 401);
+  });
 });

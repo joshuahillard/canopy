@@ -10,6 +10,7 @@ oidc:
 auth:
   roleMap: {canopy-admins: admin, canopy-devs: member}
   noGroupFallback: false
+  groupsRefreshMinutes: 0.1
 agents:
   claude:
     enabled: true

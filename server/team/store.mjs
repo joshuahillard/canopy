@@ -6,6 +6,8 @@ const sha = (s) => createHash("sha256").update(s).digest("hex");
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS web_sessions (id_hash text PRIMARY KEY, sub text NOT NULL, email text, name text, groups jsonb NOT NULL DEFAULT '[]', created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL);
 CREATE INDEX IF NOT EXISTS web_sessions_expires_idx ON web_sessions (expires_at);
+ALTER TABLE web_sessions ADD COLUMN IF NOT EXISTS refresh_sealed text;
+ALTER TABLE web_sessions ADD COLUMN IF NOT EXISTS groups_at timestamptz NOT NULL DEFAULT now();
 CREATE TABLE IF NOT EXISTS agent_sessions (id text PRIMARY KEY, owner_sub text NOT NULL, owner_email text, agent text NOT NULL, model text, status text NOT NULL, pod_name text, created_at timestamptz NOT NULL DEFAULT now(), ended_at timestamptz);
 CREATE INDEX IF NOT EXISTS agent_sessions_owner_idx ON agent_sessions (owner_sub, created_at DESC);
 CREATE INDEX IF NOT EXISTS agent_sessions_status_idx ON agent_sessions (status);
@@ -45,16 +47,25 @@ export function createStore(databaseUrl) {
     async migrate() { await q(SCHEMA); },
     ping: async () => { await q("SELECT 1"); return true; },
 
-    async createWebSession({ sub, email, name, groups, expiresAt }) {
+    async createWebSession({ sub, email, name, groups, expiresAt, refreshSealed = null }) {
       const token = randomBytes(32).toString("base64url");
-      await q("INSERT INTO web_sessions (id_hash, sub, email, name, groups, expires_at) VALUES ($1,$2,$3,$4,$5,$6)",
-        [sha(token), sub, email, name, JSON.stringify(groups), expiresAt]);
+      await q("INSERT INTO web_sessions (id_hash, sub, email, name, groups, expires_at, refresh_sealed) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+        [sha(token), sub, email, name, JSON.stringify(groups), expiresAt, refreshSealed]);
       return token;
     },
     async getWebSession(token) {
       if (!token) return null;
-      const { rows } = await q("SELECT sub, email, name, groups, expires_at FROM web_sessions WHERE id_hash=$1 AND expires_at > now()", [sha(token)]);
-      return rows[0] ? { sub: rows[0].sub, email: rows[0].email, name: rows[0].name, groups: rows[0].groups, expiresAt: rows[0].expires_at } : null;
+      const { rows } = await q("SELECT sub, email, name, groups, expires_at, refresh_sealed, groups_at FROM web_sessions WHERE id_hash=$1 AND expires_at > now()", [sha(token)]);
+      const r = rows[0];
+      return r ? { sub: r.sub, email: r.email, name: r.name, groups: r.groups, expiresAt: r.expires_at, refreshSealed: r.refresh_sealed, groupsAt: r.groups_at } : null;
+    },
+    // True for exactly one caller across replicas once the groups are older than maxAgeSec.
+    async claimGroupsRefresh(token, maxAgeSec) {
+      const { rowCount } = await q("UPDATE web_sessions SET groups_at=now() WHERE id_hash=$1 AND groups_at < now() - make_interval(secs => $2)", [sha(token), maxAgeSec]);
+      return rowCount === 1;
+    },
+    async updateWebSessionGroups(token, { groups, refreshSealed }) {
+      await q("UPDATE web_sessions SET groups=$2, refresh_sealed=$3, groups_at=now() WHERE id_hash=$1", [sha(token), JSON.stringify(groups), refreshSealed]);
     },
     async deleteWebSession(token) { if (token) await q("DELETE FROM web_sessions WHERE id_hash=$1", [sha(token)]); },
 

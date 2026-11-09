@@ -23,6 +23,7 @@
           "properties": {
             "port": {"$ref": "#/definitions/port"},
             "allowHosts": {"$ref": "#/definitions/strlist"},
+            "allowPrivateHosts": {"$ref": "#/definitions/strlist"},
             "allowPorts": {"type": "array", "items": {"$ref": "#/definitions/port"}}
           }
         },
@@ -60,7 +61,8 @@
       "properties": {
         "roleMap": {"type": "object", "additionalProperties": {"type": "string", "enum": ["owner", "admin", "member", "viewer"]}},
         "noGroupFallback": {"type": "boolean"},
-        "sessionHours": {"type": "integer", "minimum": 1}
+        "sessionHours": {"type": "integer", "minimum": 1},
+        "groupsRefreshMinutes": {"type": "number", "exclusiveMinimum": 0}
       }
     },
     "agents": {

@@ -1,20 +1,21 @@
 import crypto from "node:crypto";
-import { buildSessionPod, podNameFor } from "./podSpec.mjs";
+import { buildSessionPod, podNameFor, tokenSecretFor } from "./podSpec.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const isReady = (pod) => pod?.status?.phase === "Running" && (pod.status.conditions || []).some((c) => c.type === "Ready" && c.status === "True");
 const live = (pod) => pod && !["Failed", "Succeeded"].includes(pod.status?.phase);
-const tokenOf = (pod) => pod.spec.containers[0].env.find((e) => e.name === "CANOPY_RUNNER_TOKEN")?.value;
 
 export function createSandboxManager({ config, namespace, k8s, fetch = globalThis.fetch, onEvent, log = console, readyTimeoutMs = 120000, pollMs = 1000, backoffMs = 500 }) {
   const ns = config.sandbox.namespace || namespace;
   const port = config.sandbox.runnerPort;
   const followers = new Map();
+  // Every replica derives the same per-session token, so it lives nowhere but the session's own Secret.
+  const tokenFor = (sessionId) => crypto.createHmac("sha256", config.sessionSecret).update(`runner:${sessionId}`).digest("hex");
 
   async function target(sessionId) {
     const pod = await k8s.getPod(ns, podNameFor(sessionId));
     if (!live(pod)) return null;
-    return { pod, base: `http://${pod.status?.podIP}:${port}`, headers: { authorization: `Bearer ${tokenOf(pod)}` } };
+    return { pod, base: `http://${pod.status?.podIP}:${port}`, headers: { authorization: `Bearer ${tokenFor(sessionId)}` } };
   }
 
   async function prompt(sessionId, text) {
@@ -84,10 +85,19 @@ export function createSandboxManager({ config, namespace, k8s, fetch = globalThi
 
   async function start({ sessionId, agent, model, prompt: first, repo }) {
     const agentConfig = config.agents[agent];
-    const manifest = buildSessionPod({ sessionId, agent, agentConfig, sandbox: config.sandbox, runnerToken: crypto.randomBytes(32).toString("hex"), model, repo });
+    const manifest = buildSessionPod({ sessionId, agent, agentConfig, sandbox: config.sandbox, model, repo });
     const podName = manifest.metadata.name;
-    await k8s.createPod(ns, manifest);
+    const created = await k8s.createPod(ns, manifest);
     try {
+      const runnerToken = tokenFor(sessionId);
+      await k8s.createSecret(ns, {
+        apiVersion: "v1", kind: "Secret", type: "Opaque",
+        metadata: {
+          name: tokenSecretFor(sessionId), labels: manifest.metadata.labels,
+          ownerReferences: [{ apiVersion: "v1", kind: "Pod", name: podName, uid: created.metadata.uid }],
+        },
+        stringData: { token: runnerToken },
+      });
       const deadline = Date.now() + readyTimeoutMs;
       for (;;) {
         const pod = await k8s.getPod(ns, podName);

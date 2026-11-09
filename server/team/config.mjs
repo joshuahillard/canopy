@@ -32,6 +32,7 @@ export function loadConfig({ env = process.env, readFile = (p) => readFileSync(p
   if (!roleMap || typeof roleMap !== "object" || Array.isArray(roleMap) || Object.keys(roleMap).length === 0) bad("auth.roleMap must map at least one group to a role");
   else for (const [g, r] of Object.entries(roleMap)) if (!ROLE_NAMES.includes(r)) bad(`auth.roleMap["${g}"] has invalid role "${r}"`);
   if (auth.sessionHours !== undefined && !(typeof auth.sessionHours === "number" && auth.sessionHours > 0)) bad("auth.sessionHours must be a positive number");
+  if (auth.groupsRefreshMinutes !== undefined && !(typeof auth.groupsRefreshMinutes === "number" && auth.groupsRefreshMinutes > 0)) bad("auth.groupsRefreshMinutes must be a positive number");
 
   const agents = raw.agents ?? {};
   for (const [name, a] of Object.entries(agents)) {
@@ -57,10 +58,10 @@ export function loadConfig({ env = process.env, readFile = (p) => readFileSync(p
       issuer: oidc.issuer,
       clientId: oidc.clientId,
       clientSecret: env.OIDC_CLIENT_SECRET,
-      scopes: Array.isArray(oidc.scopes) && oidc.scopes.length ? oidc.scopes : ["openid", "profile", "email"],
+      scopes: Array.isArray(oidc.scopes) && oidc.scopes.length ? oidc.scopes : ["openid", "profile", "email", "offline_access"],
       groupsClaim: oidc.groupsClaim || "groups",
     },
-    auth: { roleMap, noGroupFallback: auth.noGroupFallback === true, sessionHours: auth.sessionHours ?? 8 },
+    auth: { roleMap, noGroupFallback: auth.noGroupFallback === true, sessionHours: auth.sessionHours ?? 8, groupsRefreshMinutes: auth.groupsRefreshMinutes ?? 15 },
     agents,
     sandbox: { ...sandbox, namespace: sandbox.namespace || env.POD_NAMESPACE, maxSessionsPerUser: sandbox.maxSessionsPerUser ?? 3 },
     audit: { retentionDays: audit.retentionDays, includePromptText: audit.includePromptText === true },

@@ -9,7 +9,7 @@ const sandbox = {
   proxyHost: "egress.svc", runnerPort: 7070, podLabels: { "app.kubernetes.io/instance": "canopy" },
 };
 const agentConfig = { image: "reg/sb:1", command: ["claude"], credentialsSecret: "canopy-claude", egressPort: 3128, permissionMode: "plan" };
-const build = (over = {}) => buildSessionPod({ sessionId: "ABC-" + "x".repeat(60), agent: "claude", agentConfig, sandbox: { ...sandbox, ...over }, runnerToken: "tok", model: "m1", repo: "https://example.test/r.git" });
+const build = (over = {}) => buildSessionPod({ sessionId: "ABC-" + "x".repeat(60), agent: "claude", agentConfig, sandbox: { ...sandbox, ...over }, model: "m1", repo: "https://example.test/r.git" });
 
 test("name, labels and lifecycle", () => {
   const p = build();
@@ -41,7 +41,8 @@ test("env, envFrom, port, probe, limits and volumes", () => {
   assert.equal(env.NO_PROXY, "localhost,127.0.0.1");
   assert.equal(env.no_proxy, "localhost,127.0.0.1");
   assert.equal(env.HOME, "/home/agent");
-  assert.equal(env.CANOPY_RUNNER_TOKEN, "tok");
+  assert.equal(env.CANOPY_RUNNER_TOKEN_FILE, "/var/run/canopy/token");
+  assert.equal(env.CANOPY_RUNNER_TOKEN, undefined);
   assert.equal(env.CANOPY_AGENT, "claude");
   assert.equal(env.CANOPY_AGENT_COMMAND, '["claude"]');
   assert.equal(env.CANOPY_MODEL, "m1");
@@ -55,7 +56,8 @@ test("env, envFrom, port, probe, limits and volumes", () => {
   assert.equal(c.resources.limits.memory, "4Gi");
   const vols = build().spec.volumes;
   assert.equal(vols.find((v) => v.name === "workspace").emptyDir.sizeLimit, "10Gi");
-  assert.deepEqual(c.volumeMounts.map((m) => m.mountPath), ["/workspace", "/tmp", "/home/agent"]);
+  assert.deepEqual(c.volumeMounts.map((m) => m.mountPath), ["/workspace", "/tmp", "/home/agent", "/var/run/canopy"]);
+  assert.deepEqual(vols.find((v) => v.name === "runner-token").secret, { secretName: "canopy-s-abc-" + "x".repeat(36) + "-token", defaultMode: 0o440 });
 });
 
 test("optional fields omitted when empty and present when set", () => {

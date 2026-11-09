@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSandboxManager } from "./manager.mjs";
-import { podNameFor } from "./podSpec.mjs";
+import { createHmac } from "node:crypto";
+import { podNameFor, tokenSecretFor } from "./podSpec.mjs";
 
 const config = {
+  sessionSecret: "s".repeat(32),
   agents: { claude: { image: "i", command: ["claude"], credentialsSecret: "s", egressPort: 3128 } },
   sandbox: { namespace: "sb", serviceAccount: "x", runAsUser: 1, runAsGroup: 1, fsGroup: 1, resources: {}, workspaceSizeLimit: "1Gi", maxSessionMinutes: 1, proxyHost: "p", runnerPort: 7070 },
 };
@@ -13,10 +15,11 @@ const until = async (fn) => { for (let i = 0; i < 200 && !fn(); i++) await new P
 function fakeK8s({ readyAfter = 2, phase } = {}) {
   const pods = new Map();
   let gets = 0;
-  const calls = { created: [], deleted: [] };
+  const calls = { created: [], deleted: [], secrets: [] };
   return {
     pods, calls,
-    async createPod(ns, m) { calls.created.push(ns); pods.set(m.metadata.name, m); return m; },
+    async createPod(ns, m) { calls.created.push(ns); pods.set(m.metadata.name, m); return { ...m, metadata: { ...m.metadata, uid: "uid-1" } }; },
+    async createSecret(ns, m) { calls.secrets.push([ns, m]); return m; },
     async getPod(ns, name) {
       const m = pods.get(name);
       if (!m) return null;
@@ -47,7 +50,14 @@ test("start waits for ready and posts the prompt; follow ends when the pod is go
   assert.deepEqual(k8s.calls.created, ["sb"]);
   assert.equal(requests[0].url, "http://10.0.0.5:7070/prompt");
   assert.equal(JSON.parse(requests[0].init.body).text, "hello");
-  assert.match(requests[0].init.headers.authorization, /^Bearer [0-9a-f]{64}$/);
+  const token = createHmac("sha256", config.sessionSecret).update("runner:S1").digest("hex");
+  assert.equal(requests[0].init.headers.authorization, `Bearer ${token}`);
+  const [secretNs, secret] = k8s.calls.secrets[0];
+  assert.equal(secretNs, "sb");
+  assert.equal(secret.metadata.name, tokenSecretFor("S1"));
+  assert.deepEqual(secret.metadata.ownerReferences, [{ apiVersion: "v1", kind: "Pod", name: podNameFor("S1"), uid: "uid-1" }]);
+  assert.deepEqual(secret.stringData, { token });
+  assert.equal(JSON.stringify(k8s.pods.get(podNameFor("S1"))).includes(token), false);
   assert.equal(m.following("S1"), false);
   m.follow("S1", 0);
   await until(() => got.some(([, e]) => e.status === "ended"));
@@ -97,11 +107,11 @@ test("start deletes the pod on timeout and on Failed", async () => {
 
 test("prompt looks the pod up by name", async () => {
   const k8s = fakeK8s({ readyAfter: 1 });
-  await k8s.createPod("sb", { metadata: { name: podNameFor("S5") }, spec: { containers: [{ env: [{ name: "CANOPY_RUNNER_TOKEN", value: "t0k" }] }] } });
+  await k8s.createPod("sb", { metadata: { name: podNameFor("S5") }, spec: { containers: [{ env: [] }] } });
   let seen;
   const m = createSandboxManager({ config, namespace: "ns", k8s, onEvent() {}, log: quiet, fetch: async (url, init) => { seen = { url, init }; return new Response(null, { status: 202 }); } });
   await m.prompt("S5", "more");
   assert.equal(seen.url, "http://10.0.0.5:7070/prompt");
-  assert.equal(seen.init.headers.authorization, "Bearer t0k");
+  assert.equal(seen.init.headers.authorization, `Bearer ${createHmac("sha256", config.sessionSecret).update("runner:S5").digest("hex")}`);
   await assert.rejects(m.prompt("missing", "x"), /not found/);
 });

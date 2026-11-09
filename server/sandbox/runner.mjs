@@ -29,7 +29,7 @@ export function createRunner({ env = process.env } = {}) {
   const base = JSON.parse(env.CANOPY_AGENT_COMMAND || '["claude"]');
   const model = env.CANOPY_MODEL || undefined;
   const mode = env.CANOPY_PERMISSION_MODE || "bypassPermissions";
-  const token = env.CANOPY_RUNNER_TOKEN || "";
+  const token = env.CANOPY_RUNNER_TOKEN_FILE ? fs.readFileSync(env.CANOPY_RUNNER_TOKEN_FILE, "utf8").trim() : "";
   const workspace = env.CANOPY_WORKSPACE || "/workspace";
   const repoUrl = env.CANOPY_REPO_URL || "";
 

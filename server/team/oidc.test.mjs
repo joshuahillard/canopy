@@ -137,3 +137,16 @@ test("token exchange uses basic auth, or post only when discovery lists only pos
   assert.equal(r2.headers.authorization, undefined);
   assert.ok(r2.body.includes("client_secret=sec"));
 });
+
+test("refresh posts a refresh_token grant with client auth; a refreshed ID token verifies without a nonce", async () => {
+  const p = provider();
+  await p.oidc.refresh("rt-1");
+  const req = p.state.tokenRequests[0];
+  const body = new URLSearchParams(req.body);
+  assert.equal(body.get("grant_type"), "refresh_token");
+  assert.equal(body.get("refresh_token"), "rt-1");
+  assert.match(req.headers.authorization, /^Basic /);
+  const { nonce: _n, ...noNonce } = p.claims();
+  assert.equal((await p.oidc.verifyIdToken(p.token(noNonce), null)).sub, "u1");
+  await assert.rejects(p.oidc.verifyIdToken(p.token(noNonce), undefined), /nonce/);
+});

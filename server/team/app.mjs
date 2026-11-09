@@ -1,4 +1,4 @@
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { json } from "../http.mjs";
 import { roleFor, can } from "./roles.mjs";
 import { challengeFor, newVerifier, randomToken } from "./oidc.mjs";
@@ -15,6 +15,8 @@ const parseCookies = (header = "") => Object.fromEntries(header.split(";").map((
   const i = p.indexOf("=");
   return i === -1 ? [p.trim(), ""] : [p.slice(0, i).trim(), p.slice(i + 1).trim()];
 }).filter(([k]) => k));
+
+const groupsOf = (identity) => (Array.isArray(identity.groups) ? identity.groups : [identity.groups]).filter((g) => typeof g === "string");
 
 const safeNext = (n) => typeof n === "string" && /^\/(?![/\\])[^\\\x00-\x20\x7f]*$/.test(n) ? n : "/";
 
@@ -46,6 +48,27 @@ export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, au
     if (got.length !== want.length || !timingSafeEqual(got, want)) return null;
     try { return JSON.parse(Buffer.from(body, "base64url").toString()); } catch { return null; }
   };
+  // Refresh tokens are stored sealed with AES-256-GCM under a key derived from the session secret.
+  const sealKey = createHash("sha256").update(`canopy-refresh:${config.sessionSecret}`).digest();
+  const seal = (text) => {
+    const iv = randomBytes(12);
+    const c = createCipheriv("aes-256-gcm", sealKey, iv);
+    const enc = Buffer.concat([c.update(text, "utf8"), c.final()]);
+    return Buffer.concat([iv, c.getAuthTag(), enc]).toString("base64url");
+  };
+  // An unreadable token (for example after SESSION_SECRET rotates) ends the session like a provider refusal.
+  const unseal = (sealed) => {
+    try {
+      const b = Buffer.from(sealed, "base64url");
+      const d = createDecipheriv("aes-256-gcm", sealKey, b.subarray(0, 12));
+      d.setAuthTag(b.subarray(12, 28));
+      return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString("utf8");
+    } catch {
+      throw Object.assign(new Error("stored refresh token is unreadable"), { status: 401 });
+    }
+  };
+  const refreshMs = config.auth.groupsRefreshMinutes * 60_000;
+
   const cookie = (name, value, maxAge) =>
     `${name}=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${secure ? "; Secure" : ""}`;
 
@@ -73,14 +96,51 @@ export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, au
     });
   }
 
+  // Re-reads groups from the provider with the refresh token. A refusal from the provider ends the session;
+  // an outage, timeout or rate limit keeps the current groups until the next try.
+  async function refreshGroups(token, web) {
+    const user = { sub: web.sub, email: web.email, name: web.name };
+    const before = roleFor(web.groups, config.auth.roleMap, config.auth.noGroupFallback);
+    let groups = web.groups;
+    let refreshSealed = web.refreshSealed;
+    try {
+      const tokens = await oidc.refresh(unseal(web.refreshSealed));
+      if (tokens.id_token) {
+        // A token that fails verification is a refusal; a key fetch that fails or times out is an outage.
+        const identity = await oidc.verifyIdToken(tokens.id_token, null).catch((e) => {
+          if (e.status === undefined && e.name !== "TimeoutError" && !(e instanceof TypeError)) e.status = 401;
+          throw e;
+        });
+        if (identity.sub !== web.sub) throw Object.assign(new Error("refreshed token is for another user"), { status: 401 });
+        groups = groupsOf(identity);
+      }
+      if (tokens.refresh_token) refreshSealed = seal(tokens.refresh_token);
+    } catch (e) {
+      if (e.status === undefined || e.status >= 500 || e.status === 408 || e.status === 429) {
+        telemetry.log("WARN", `group refresh failed, keeping current groups: ${e.message}`, { "enduser.id": web.sub });
+        return web;
+      }
+      await store.deleteWebSession(token);
+      await audit.record({ action: "auth.refresh_denied", user, role: null, detail: { reason: e.message } });
+      throw httpError(401, "unauthorized");
+    }
+    await store.updateWebSessionGroups(token, { groups, refreshSealed });
+    const after = roleFor(groups, config.auth.roleMap, config.auth.noGroupFallback);
+    if (before !== after) await audit.record({ action: "auth.role_changed", user, role: after, detail: { from: before } });
+    return { ...web, groups, refreshSealed };
+  }
+
   async function authenticate(req) {
-    const token = parseCookies(req.headers.cookie).canopy_session;
-    const web = token ? await store.getWebSession(token) : null;
+    const sid = parseCookies(req.headers.cookie).canopy_session;
+    let web = sid ? await store.getWebSession(sid) : null;
     if (!web) throw httpError(401, "unauthorized");
+    if (web.refreshSealed && now() - new Date(web.groupsAt).getTime() >= refreshMs && await store.claimGroupsRefresh(sid, refreshMs / 1000)) {
+      web = await refreshGroups(sid, web);
+    }
     const groups = Array.isArray(web.groups) ? web.groups : [];
     const role = roleFor(groups, config.auth.roleMap, config.auth.noGroupFallback);
     if (!role) throw httpError(403, "no access");
-    return { token, user: { sub: web.sub, email: web.email, name: web.name }, groups, role };
+    return { token: sid, user: { sub: web.sub, email: web.email, name: web.name }, groups, role };
   }
 
   const visible = (a, s) => s.ownerSub === a.user.sub || can(a.role, "readAllSessions");
@@ -125,19 +185,22 @@ export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, au
     const code = url.searchParams.get("code");
     if (!login || login.exp < now() || !state || state !== login.state || !code) return deny(400, "bad login state", "bad state");
 
-    let identity;
+    let identity, tokens;
     try {
-      const tokens = await oidc.exchange(code, login.verifier);
+      tokens = await oidc.exchange(code, login.verifier);
       identity = await oidc.verifyIdToken(tokens.id_token, login.nonce);
     } catch (e) {
       return deny(401, "sign-in failed", `token rejected: ${e.message}`);
     }
-    const groups = (Array.isArray(identity.groups) ? identity.groups : [identity.groups]).filter((g) => typeof g === "string");
+    const groups = groupsOf(identity);
     const user = { sub: identity.sub, email: identity.email, name: identity.name };
     const role = roleFor(groups, config.auth.roleMap, config.auth.noGroupFallback);
     if (!role) return deny(403, "no access", "no mapped group", user);
 
-    const token = await store.createWebSession({ ...user, groups, expiresAt: new Date(now() + config.auth.sessionHours * 3600_000) });
+    const token = await store.createWebSession({
+      ...user, groups, expiresAt: new Date(now() + config.auth.sessionHours * 3600_000),
+      refreshSealed: tokens.refresh_token ? seal(tokens.refresh_token) : null,
+    });
     await audit.record({ action: "auth.sign_in", user, role, detail: {}, span });
     res.writeHead(302, {
       location: safeNext(login.next),

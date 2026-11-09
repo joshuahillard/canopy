@@ -1,6 +1,14 @@
 issuer: http://dex.canopy-test.svc.cluster.local:5556/dex
+# Postgres, so refresh tokens survive the restart in the group refresh test.
 storage:
-  type: memory
+  type: postgres
+  config:
+    host: postgres.canopy-test.svc.cluster.local
+    port: 5432
+    database: canopy
+    user: canopy
+    password: ${PG_PW}
+    ssl: {mode: disable}
 web:
   http: 0.0.0.0:5556
 oauth2:

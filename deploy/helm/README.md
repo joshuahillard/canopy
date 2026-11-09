@@ -61,13 +61,15 @@ Every value an organization must set or review. Everything else keeps the chart 
 | `oidc.issuer` | OpenID Connect issuer URL | Required | `https://idp.example.internal` |
 | `oidc.clientId` | OIDC client id | Required | `canopy` |
 | `oidc.existingSecret`, `oidc.clientSecretKey` | Existing Secret and key holding the client secret | Required; key `client-secret` | `canopy-oidc` |
-| `oidc.scopes`, `oidc.groupsClaim` | Scopes requested and the token claim that lists groups | `[openid, profile, email, groups]`, `groups` | `groups` |
+| `oidc.scopes`, `oidc.groupsClaim` | Scopes requested and the token claim that lists groups. Keep `offline_access` (or the provider's equivalent) so group changes apply during a session | `[openid, profile, email, groups, offline_access]`, `groups` | `groups` |
 | `auth.roleMap` | Group name to role (owner, admin, member, viewer) | Required, at least one entry | `canopy-devs: member` |
 | `auth.noGroupFallback` | Give users in no mapped group the viewer role | `false` | `false` |
 | `auth.sessionHours` | Sign-in lifetime | `8` | `8` |
+| `auth.groupsRefreshMinutes` | How often the server re-reads a signed-in user's groups from the provider | `15` | `15` |
 | `agents.<agent>.enabled` | Turn an agent on (claude, codex, cursor) | `false` for all | `true` |
 | `agents.<agent>.credentials.existingSecret` | Existing Secret in the sandbox namespace with that agent's credentials | Required when enabled | `canopy-claude` |
 | `agents.<agent>.egress.allowHosts` | Hosts that agent's pods may reach; `*.x` matches subdomains only | `[]` (deny everything) | `[api.example.com]` |
+| `agents.<agent>.egress.allowPrivateHosts` | Hosts that agent's pods may reach at a private, loopback, link-local or cluster address (internal Git or package mirrors). A name in `allowHosts` that resolves to such an address is denied | `[]` | `[git.example.internal]` |
 | `agents.<agent>.egress.allowPorts`, `egress.port` | Allowed destination ports; proxy listener port (unique per agent) | `[443]`; 3128, 3129, 3130 | `[443]` |
 | `agents.<agent>.permissionMode` | Permission mode the agent runs in | `bypassPermissions` | `bypassPermissions` |
 | `agents.<agent>.model` | Default model when a session does not name one; empty uses the CLI default | empty | an approved model id |
@@ -100,15 +102,15 @@ Only the vendors of the agents an organization turns on. Every agent is off by d
 
 ### Egress allowlist
 
-Sandbox pods have no outbound network by default. Two layers enforce it. The egress proxy forwards only to hosts in the agent's `allowHosts` and ports in `allowPorts`, and logs one JSON line per allow or deny. A NetworkPolicy on sandbox pods denies all egress except DNS (selectors and ports from `networkPolicy.dns`) and the agent's own proxy port. Each agent has its own listener and its own list. An empty list denies everything. The policy only works when the cluster network plugin enforces NetworkPolicy; confirm that before go-live.
+Sandbox pods have no outbound network by default. Two layers enforce it. The egress proxy forwards only to hosts in the agent's `allowHosts` and ports in `allowPorts`, and logs one JSON line per allow or deny. It resolves each name once and dials that address. A name in `allowHosts` is denied when any address it resolves to is private, loopback, link-local, CGNAT, multicast or reserved, which covers RFC 1918 pod and service ranges; only names in `allowPrivateHosts` may reach those. If the cluster's pod or service range uses public addresses, add a NetworkPolicy on the egress proxy that denies them. A NetworkPolicy on sandbox pods denies all egress except DNS (selectors and ports from `networkPolicy.dns`) and the agent's own proxy port. Each agent has its own listener and its own list. An empty list denies everything. The policy only works when the cluster network plugin enforces NetworkPolicy; confirm that before go-live.
 
 ### Where secrets live
 
-Only in existing Kubernetes Secrets that the organization creates. The chart reads these keys by name: `DATABASE_URL`, `BUS_URL` and `SESSION_SECRET` (names set by `secretKeys`) from `existingSecret`; the OIDC client secret from `oidc.existingSecret`; optional OTLP headers from `otel.headers.existingSecret`; agent credentials from each agent's `credentials.existingSecret`. Nothing secret is in values files or rendered manifests. The per-session runner token is random per session and sits in that pod's environment.
+Only in existing Kubernetes Secrets that the organization creates. The chart reads these keys by name: `DATABASE_URL`, `BUS_URL` and `SESSION_SECRET` (names set by `secretKeys`) from `existingSecret`; the OIDC client secret from `oidc.existingSecret`; optional OTLP headers from `otel.headers.existingSecret`; agent credentials from each agent's `credentials.existingSecret`. Nothing secret is in values files or rendered manifests. The per-session runner token is derived from `SESSION_SECRET` and the session id, and reaches the session pod as a file from a Secret the pod owns, so it is deleted with the pod and never appears in the pod spec. The team server may create Secrets in the sandbox namespace but not read them.
 
 ### How roles map
 
-The server reads the groups claim (`oidc.groupsClaim`) from the verified ID token at sign-in and maps groups through `auth.roleMap`. The highest role among a user's groups wins (owner, admin, member, viewer). A user in no mapped group gets no access, unless `auth.noGroupFallback` is true, which gives viewer. The role is recomputed from the stored groups on every request with the current map. The client cannot send a role: role and group headers, query values and body fields are ignored.
+The server reads the groups claim (`oidc.groupsClaim`) from the verified ID token at sign-in and maps groups through `auth.roleMap`. The highest role among a user's groups wins (owner, admin, member, viewer). A user in no mapped group gets no access, unless `auth.noGroupFallback` is true, which gives viewer. The role is recomputed from the stored groups on every request with the current map. Every `auth.groupsRefreshMinutes` the server uses the provider's refresh token to get a new ID token and replaces the stored groups, so a group change or removal at the provider applies within that interval without a new sign-in. If the provider refuses the refresh (user disabled, token revoked), the session ends. If the provider cannot be reached, times out, rate limits the server or answers with a server error, the current groups stay until the next try, so revoke a user's tokens at the provider to end their sessions. The refresh token is stored in Postgres encrypted with a key derived from `SESSION_SECRET`. A provider that issues no refresh token falls back to groups from sign-in, bounded by `auth.sessionHours`. The client cannot send a role: role and group headers, query values and body fields are ignored.
 
 ### Who approves
 

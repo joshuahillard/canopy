@@ -52,6 +52,7 @@ export function createK8sClient({ env = process.env, readFile = fs.readFileSync,
   const base = (ns) => `/api/v1/namespaces/${encodeURIComponent(ns)}/pods`;
   return {
     createPod: async (ns, manifest) => (await call("POST", base(ns), manifest)).body,
+    createSecret: async (ns, manifest) => (await call("POST", `/api/v1/namespaces/${encodeURIComponent(ns)}/secrets`, manifest)).body,
     async getPod(ns, name) {
       try { return (await call("GET", `${base(ns)}/${encodeURIComponent(name)}`)).body; }
       catch (err) { if (err.status === 404) return null; throw err; }

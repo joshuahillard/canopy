@@ -24,7 +24,8 @@ oidc:
   clientId: ""
   existingSecret: ""
   clientSecretKey: client-secret
-  scopes: [openid, profile, email, groups]
+  # offline_access asks for a refresh token, which lets the server re-read groups during a session.
+  scopes: [openid, profile, email, groups, offline_access]
   groupsClaim: groups
 
 auth:
@@ -32,6 +33,7 @@ auth:
   roleMap: {}
   noGroupFallback: false
   sessionHours: 8
+  groupsRefreshMinutes: 15
 
 agents:
   claude:
@@ -39,7 +41,7 @@ agents:
     image: {repository: "", tag: ""}
     command: [claude]
     credentials: {existingSecret: ""}
-    egress: {port: 3128, allowHosts: [], allowPorts: [443]}
+    egress: {port: 3128, allowHosts: [], allowPrivateHosts: [], allowPorts: [443]}
     permissionMode: bypassPermissions
     model: ""
   codex:
@@ -47,7 +49,7 @@ agents:
     image: {repository: "", tag: ""}
     command: [codex]
     credentials: {existingSecret: ""}
-    egress: {port: 3129, allowHosts: [], allowPorts: [443]}
+    egress: {port: 3129, allowHosts: [], allowPrivateHosts: [], allowPorts: [443]}
     permissionMode: bypassPermissions
     model: ""
   cursor:
@@ -55,7 +57,7 @@ agents:
     image: {repository: "", tag: ""}
     command: [cursor-agent]
     credentials: {existingSecret: ""}
-    egress: {port: 3130, allowHosts: [], allowPorts: [443]}
+    egress: {port: 3130, allowHosts: [], allowPrivateHosts: [], allowPorts: [443]}
     permissionMode: bypassPermissions
     model: ""
 

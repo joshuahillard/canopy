@@ -65,8 +65,8 @@ The server exits with a non-zero code and one line naming every missing or inval
 ```json
 {
   "publicUrl": "https://canopy.example.internal",
-  "oidc": { "issuer": "https://idp.example.internal", "clientId": "canopy", "scopes": ["openid", "profile", "email", "groups"], "groupsClaim": "groups" },
-  "auth": { "roleMap": { "canopy-admins": "admin", "canopy-devs": "member" }, "noGroupFallback": false, "sessionHours": 8 },
+  "oidc": { "issuer": "https://idp.example.internal", "clientId": "canopy", "scopes": ["openid", "profile", "email", "groups", "offline_access"], "groupsClaim": "groups" },
+  "auth": { "roleMap": { "canopy-admins": "admin", "canopy-devs": "member" }, "noGroupFallback": false, "sessionHours": 8, "groupsRefreshMinutes": 15 },
   "agents": {
     "claude": { "enabled": true, "image": "registry/canopy-sandbox:0.4.0", "command": ["claude"], "credentialsSecret": "canopy-claude", "egressPort": 3128, "permissionMode": "bypassPermissions" },
     "codex": { "enabled": false, "image": "...", "command": ["codex"], "credentialsSecret": "", "egressPort": 3129, "permissionMode": "bypassPermissions" },
@@ -88,10 +88,10 @@ The server exits with a non-zero code and one line naming every missing or inval
 ### `egress.json` (rendered by the chart for the egress proxy)
 
 ```json
-{ "listeners": [ { "agent": "claude", "port": 3128, "allowHosts": ["api.example.com", "*.example.com"], "allowPorts": [443] } ] }
+{ "listeners": [ { "agent": "claude", "port": 3128, "allowHosts": ["api.example.com", "*.example.com"], "allowPrivateHosts": ["git.example.internal"], "allowPorts": [443] } ] }
 ```
 
-One listener per enabled agent. `*.example.com` matches any subdomain, not the apex. Hosts are matched case-insensitively after trimming a trailing dot. An empty `allowHosts` denies everything.
+One listener per enabled agent. `*.example.com` matches any subdomain, not the apex. Hosts are matched case-insensitively after trimming a trailing dot. An empty `allowHosts` denies everything. The proxy resolves each allowed name once and dials that address. A name in `allowHosts` is denied if any of its addresses is private, loopback, link-local, CGNAT, multicast or reserved; names in `allowPrivateHosts` may resolve to those.
 
 ## Roles
 
@@ -108,7 +108,7 @@ Order, highest first: `owner`, `admin`, `member`, `viewer`.
 - A user's role is the highest role among their groups that appear in `auth.roleMap`.
 - A user in no mapped group gets no role and no access (403 at sign-in, no session created), unless `auth.noGroupFallback` is true, which gives them `viewer`.
 - On every request the server loads the signed-in session from Postgres and recomputes the role from the stored groups claim (taken from the verified ID token at sign-in) with the current role map. It ignores any role or group in headers, query or body.
-- A role-map change takes effect on the next request. A group change at the provider takes effect at the next sign-in; `auth.sessionHours` bounds how long that takes.
+- A role-map change takes effect on the next request. A group change at the provider takes effect within `auth.groupsRefreshMinutes`: the server redeems the stored refresh token (AES-256-GCM sealed under a key derived from the session secret, one replica per session per interval) and replaces the groups with those in the new ID token. A refusal from the provider ends the session and writes `auth.refresh_denied`; a role change writes `auth.role_changed`; an unreachable provider keeps the current groups until the next try. A timeout, a rate limit or a server error from the provider counts as unreachable (Dex does this for a deleted local user), so revoke the user's tokens at the provider to end their sessions. Without a refresh token, groups come from sign-in and `auth.sessionHours` bounds how long a change takes.
 
 ## HTTP API (team server)
 
@@ -135,7 +135,7 @@ All `/api/*` routes need the `canopy_session` cookie (401 without one, 403 when 
 
 Each of these writes one JSON line to stdout, one row in the `audit` table and one OTel log record:
 
-`auth.sign_in`, `auth.sign_in_denied`, `session.start`, `session.start_denied`, `session.prompt`, `session.tool`, `session.stop`.
+`auth.sign_in`, `auth.sign_in_denied`, `auth.role_changed`, `auth.refresh_denied`, `session.start`, `session.start_denied`, `session.prompt`, `session.tool`, `session.stop`.
 
 ```json
 {"ts":"2026-11-08T23:00:00.000Z","type":"audit","action":"session.start","user":"bob@example.test","sub":"...","role":"member","target":"<session id>","detail":{"agent":"claude"},"traceId":"..."}
@@ -155,7 +155,7 @@ Each of these writes one JSON line to stdout, one row in the `audit` table and o
 - One pod per session, created by the team server through the Kubernetes API with its own service account (Role: pods create, get, list, watch, delete in the sandbox namespace).
 - Pod: `restartPolicy: Never`, `automountServiceAccountToken: false`, `enableServiceLinks: false`, `activeDeadlineSeconds` from `maxSessionMinutes`, `runAsNonRoot`, `runAsUser`/`runAsGroup`/`fsGroup` from values, `seccompProfile: RuntimeDefault`, `allowPrivilegeEscalation: false`, all capabilities dropped, read-only root filesystem when the value says so, `emptyDir` mounts at `/workspace` (size limit), `/tmp` and `/home/agent` (`HOME`), resource requests and limits from values, optional `runtimeClassName`, node selector and tolerations.
 - Labels: `app.kubernetes.io/name: canopy-sandbox`, `canopy.dev/agent: <agent>`, `canopy.dev/session: <id>`, plus `sandbox.podLabels`.
-- Env: `HTTPS_PROXY` and `HTTP_PROXY` = `http://<proxyHost>:<egressPort>`, `NO_PROXY=localhost,127.0.0.1`, `CANOPY_RUNNER_TOKEN` (random per session), `CANOPY_AGENT`, `CANOPY_AGENT_COMMAND` (JSON array), `CANOPY_MODEL`, `CANOPY_PERMISSION_MODE`, `CANOPY_REPO_URL`. The agent's credentials come in through `envFrom: secretRef` of `credentialsSecret`; every key in that Secret becomes an env var in that agent's pods only.
+- Env: `HTTPS_PROXY` and `HTTP_PROXY` = `http://<proxyHost>:<egressPort>`, `NO_PROXY=localhost,127.0.0.1`, `CANOPY_RUNNER_TOKEN_FILE=/var/run/canopy/token`, `CANOPY_AGENT`, `CANOPY_AGENT_COMMAND` (JSON array), `CANOPY_MODEL`, `CANOPY_PERMISSION_MODE`, `CANOPY_REPO_URL`. The runner token is an HMAC of the session id under the session secret, so any replica can compute it. It is never in the pod spec: the manager creates a Secret `<pod>-token` right after the pod, owned by the pod so Kubernetes deletes it with the pod, and the pod mounts it read-only at `/var/run/canopy`. The team server's Role can create Secrets in the sandbox namespace but cannot read them. The agent's credentials come in through `envFrom: secretRef` of `credentialsSecret`; every key in that Secret becomes an env var in that agent's pods only.
 - Runner (`server/sandbox/runner.mjs`, in the pod): HTTP on `runnerPort`. `GET /healthz` (no auth, readiness probe). With `authorization: Bearer <token>`: `POST /prompt { text }` 202, `GET /events?after=<seq>` NDJSON stream of `{ seq, ts, kind, ... }` where kind is `text`, `tool` (`name`), `result`, `error`, `exit` or `status`. It clones `CANOPY_REPO_URL` into `/workspace` before the first prompt when set.
 - Network: NetworkPolicy on sandbox pods denies all ingress except from team server pods on `runnerPort`, and denies all egress except DNS and the agent's own egress proxy port. The egress proxy forwards only to hosts in that agent's `allowHosts` and ports in `allowPorts`, and logs one JSON line per allow or deny.
 
