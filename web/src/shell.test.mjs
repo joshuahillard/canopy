@@ -72,7 +72,7 @@ test('picking a worker in the palette opens its chat and shows the worker', () =
 test('Ctrl+W and Ctrl+Tab act only on a visible chat and never inside the terminal', () => {
   const main = src('./main.tsx');
   assert.match(main, /if \(\(e\.target as Element \| null\)\?\.closest\?\.\('\.term-panel'\)\) return;/);
-  assert.match(main, /\(e\.key === 'w' \|\| e\.key === 'W'\) && chatShownRef\.current/);
+  assert.match(main, /if \(close && chatShownRef\.current\)/);
   assert.match(main, /id === 'close-tab' && chatShownRef\.current/);
 });
 

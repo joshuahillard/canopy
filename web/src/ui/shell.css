@@ -5,7 +5,7 @@
 .aw-center { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); box-shadow: -1px 0 0 var(--border), -10px 0 24px -14px rgba(0,0,0,0.45); z-index: 1; }
 .aw-reopen-rail { position: absolute; left: 8px; top: calc(var(--aw-shell-head) + 4px); z-index: 10; display: flex; flex-direction: column; gap: 4px; }
 .aw-nav-head { display: flex; align-items: center; justify-content: space-between; gap: 2px; min-width: 0; height: var(--aw-shell-head); padding: 0 8px 0 12px; box-sizing: border-box; }
-.aw-nav-head .nk-icon-btn { flex-shrink: 0; width: 28px; height: 28px; }
+.aw-nav-head .nk-icon-btn { flex-shrink: 0; width: var(--icon-btn); height: var(--icon-btn); }
 .aw-nav-home { display: flex; align-items: center; min-height: 32px; margin-left: -2px; padding: 0 2px; border: 0; border-radius: var(--r-control); background: transparent; cursor: pointer; }
 /* The wordmark is a plain logo: no hover or current-page fill. It still goes home when clicked. */
 .aw-nav.is-compact .aw-nav-head { justify-content: center; padding: 0 4px; }

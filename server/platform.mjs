@@ -107,10 +107,17 @@ export const envVar = (name, env = process.env) => env["CANOPY_" + name] ?? env[
 
 export const platform = makePlatform();
 
+const KILL_GRACE_MS = 3000;
+
 export function killTree(child) {
   if (!child?.pid) return;
   const [cmd, args] = platform.killTreeCommand(child.pid);
-  if (!platform.win) { try { process.kill(-child.pid, "SIGTERM"); return; } catch { return void child.kill(); } }
+  if (!platform.win) {
+    try { process.kill(-child.pid, "SIGTERM"); } catch { return void child.kill(); }
+    // A child that ignores SIGTERM would outlive stop, delete and shutdown.
+    setTimeout(() => { try { process.kill(-child.pid, "SIGKILL"); } catch { /* group is gone */ } }, KILL_GRACE_MS);
+    return;
+  }
   const k = spawn(cmd, args, { windowsHide: true, stdio: "ignore" });
   k.on("error", () => child.kill());
 }

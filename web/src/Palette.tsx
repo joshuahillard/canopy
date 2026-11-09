@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { Bot, FileText, KanbanSquare, MessageSquare, Search, TextSearch, Zap } from 'lucide-react';
+import { Bot, FileText, Info, KanbanSquare, MessageSquare, Search, TextSearch, Zap } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { leafIn } from './ui/motion';
 import { GlassOverlay } from './ui/GlassOverlay';
@@ -115,8 +115,9 @@ export function Palette({
   const notes = useVaultSearch(q, open);
   const shown = useMemo<Row[]>(() => {
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const cmds: Row[] = [...commands, ...qolCommands()]
+    const cmds: Row[] = ([...commands, ...qolCommands()] as PaletteCommand[])
       .filter((c) => terms.every((t) => c.label.toLowerCase().includes(t)))
+      .sort((a, b) => Number(!!a.status) - Number(!!b.status))
       .map((c) => ({ cmd: c }));
     const chats: Row[] = all
       .filter((it) => terms.every((t) => it.hay.includes(t) || it.title.toLowerCase().includes(t)))
@@ -257,7 +258,7 @@ export function Palette({
                   </div>
                 ) : r.cmd ? (
                   <div className="flex items-center gap-2.5 text-[length:var(--fs-title)] text-text">
-                    {!statusRow && <Zap size={14} className="shrink-0 text-text-3" aria-hidden />}
+                    {statusRow ? <Info size={14} className="shrink-0 text-text-3" aria-hidden /> : <Zap size={14} className="shrink-0 text-text-3" aria-hidden />}
                     <span className="min-w-0 flex-1 truncate">{r.cmd.label}</span>
                     {r.cmd.keys && !statusRow && <kbd className="nk-kbd ml-auto shrink-0">{formatKeys(r.cmd.keys)}</kbd>}
                   </div>

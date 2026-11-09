@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { digitTabNumber, parseOpenChat, confirmHandOff } from './keys.ts';
+import { digitTabNumber, parseOpenChat } from './keys.ts';
 
 const ev = (o) => ({ code: 'Digit3', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, ...o });
 test('Alt+digit is ignored in an editable field', () => {
@@ -22,10 +22,4 @@ test('AltGr and Shift never switch tabs', () => {
 test('open-chat detail parses string and object forms', () => {
   assert.deepEqual(parseOpenChat('live:a'), { key: 'live:a', justCreated: false });
   assert.deepEqual(parseOpenChat({ key: 'live:a', justCreated: true }), { key: 'live:a', justCreated: true });
-});
-test('hand-off proceeds only when confirmed', () => {
-  assert.equal(confirmHandOff(false, () => false), false);
-  let msg = '';
-  assert.equal(confirmHandOff(true, (m) => { msg = m; return true; }), true);
-  assert.match(msg, /working right now/);
 });

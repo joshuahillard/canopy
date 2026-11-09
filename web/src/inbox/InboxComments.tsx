@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { runAction } from '../connectors/api';
 import type { InboxComment, InboxItem } from '../connectors/inboxModel';
 import { Markdown } from '../markdown';
@@ -12,7 +12,10 @@ function ReplyBox({ item, parent, start = '', onDone, onCancel }: BoxProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  const inFlight = useRef(false);
   const post = async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     const body = text.trim();
     setBusy(true);
     setError('');
@@ -23,7 +26,7 @@ function ReplyBox({ item, parent, start = '', onDone, onCancel }: BoxProps) {
       onDone();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The reply was not posted.');
-    } finally { setBusy(false); }
+    } finally { inFlight.current = false; setBusy(false); }
   };
 
   return (

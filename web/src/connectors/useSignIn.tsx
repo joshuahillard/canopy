@@ -47,6 +47,7 @@ export function useSignIn(id: string, onDone?: () => void, account?: string) {
         if (s && !s.pending) { const r = signInOutcome(s); return finish(r.ok ? 'done' : 'error', r.error); }
         if (live.current) setPrompt(s?.prompt ?? null);
       } catch { /* keep polling until the cap */ }
+      if (!live.current) { running.current = false; return; }
       if (Date.now() >= deadline) return finish('error', 'Sign-in timed out. Try again.');
       timer.current = setTimeout(() => void poll(), POLL_MS);
     };

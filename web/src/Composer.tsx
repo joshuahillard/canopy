@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Send, Square, X } from 'lucide-react';
-import { Button, IconButton } from './ui';
+import { Button, IconButton, GlassOverlay } from './ui';
 import { useReducedMotionLive } from './ui/motion';
 import { COMMAND_EVENT } from './useShortcuts';
 import { composing } from './shortcuts';
@@ -13,13 +13,13 @@ import { liveKey, transferSession, updateSession, type Effort, type LiveSessionI
 import { contextWindowOf, engineOf } from './models';
 import { ContextMeter } from './ContextMeter';
 import { readSettings } from './Settings';
-import { confirmHandOff } from './qol/keys';
+import { hostLabel } from './machines';
 import type { SessionHandle } from './useSession';
 
 export const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
 
-export function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, textarea, mascot, busy }: {
-  cwd?: string; mascot: boolean; busy: boolean;
+export function Composer({ liveId, cwd, host, info, handle, active, refresh, text, setText, textarea, mascot, busy }: {
+  cwd?: string; host?: string; mascot: boolean; busy: boolean;
   liveId: string | null; info: LiveSessionInfo | null; handle: SessionHandle; active: boolean; refresh: () => void;
   text: string; setText: (text: string) => void; textarea: RefObject<HTMLTextAreaElement | null>;
 }) {
@@ -42,9 +42,13 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
   const duckEl = duckLive && mascot && !handle.pending && <ComposerDuck busy={busy} color={duck.color} swatch={duck.swatch} reduced={reduced || document.documentElement.classList.contains('nk-reduce-motion')} onGone={() => setDuckLive(false)} />;
   const mentions = useFileMentions(text, setText, textarea, info?.cwd ?? cwd);
   const steerDefault = readSettings().busySend === 'steer';
+  // A second Enter or click lands before the box has cleared; the same text is not sent twice.
+  const sentText = useRef<string | null>(null);
+  useEffect(() => { sentText.current = null; }, [text]);
   // While busy, Enter does the default from Settings and the second button does the other.
   const submit = (other = false) => {
-    if (!liveId || !text.trim() || saving) return;
+    if (!liveId || !text.trim() || saving || sentText.current === text) return;
+    sentText.current = text;
     if (handle.busy && steerDefault !== other) handle.steer(text); else handle.send(text);
     setText('');
   };
@@ -65,11 +69,15 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
     return () => window.removeEventListener(COMMAND_EVENT, onCommand);
   }, [active]);
   // Switching the model or the account always hands the chat off: this chat stops and a new one picks up the conversation.
+  const [askHandOff, setAskHandOff] = useState<{ model: string; account?: string } | null>(null);
+  const openLiveId = useRef(liveId);
+  useEffect(() => { openLiveId.current = liveId; return () => { openLiveId.current = null; }; }, [liveId]);
   const handOff = async (next: { model: string; account?: string }) => {
-    if (!liveId || saving || !confirmHandOff(handle.busy, (m) => window.confirm(m))) return;
+    if (!liveId || saving) return;
     setSaving(true); setError('');
     try {
       const { id } = await transferSession(liveId, { model: next.model || 'claude-opus-5-5', ...(next.account ? { account: next.account } : {}) });
+      if (openLiveId.current !== liveId) return;
       window.dispatchEvent(new CustomEvent('canopy:open-chat', { detail: { key: liveKey(id), justCreated: true } }));
     } catch (e) { setError(`Could not hand off: ${errorText(e)}`); }
     finally { setSaving(false); }
@@ -85,10 +93,10 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
     } catch (e) { setError(`Could not save choice: ${errorText(e)}`); }
     finally { setSaving(false); }
   };
-  if (!liveId) return <div className="shrink-0 px-6 pb-4 pt-3">
-    <div className="cg-glass-sm relative mx-auto flex max-w-[760px] items-center gap-3 rounded-[var(--r-card)] px-3 py-2 text-[length:var(--fs-body)] text-text">
+  if (!liveId) return <div className="pointer-events-none -mt-[120px] min-h-0 overflow-y-auto px-6 pb-4 pt-[132px]">
+    <div className="cg-glass-sm pointer-events-auto relative mx-auto flex max-w-[760px] items-center gap-3 rounded-[var(--r-card)] px-3 py-2 text-[length:var(--fs-body)] text-text">
       {duckEl}
-      <p className="min-w-0 flex-1 truncate" title="Read only. This chat is running in another app.">Running in another app</p>
+      <p className="min-w-0 flex-1">Started outside Canopy{host ? ` on ${hostLabel(host)}` : ''}, in a terminal or another app. Canopy can read it but not steer it.</p>
       <Button onClick={() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd } }))}>New chat here</Button>
     </div>
   </div>;
@@ -96,7 +104,7 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
   return <div className="pointer-events-none -mt-[120px] min-h-0 overflow-y-auto px-6 pb-4 pt-[132px]">
     <div className="pointer-events-auto mx-auto max-w-[760px] text-[14px]">
       {handle.queue.length > 0 && <div aria-label="Queued messages" className="mb-2 text-[13px] text-text-2">
-        {handle.queue.map((q, i) => <div key={i} className="flex items-center gap-2 py-1"><span className="min-w-0 flex-1 truncate">Queued: {q}</span><Button variant="ghost" onClick={() => { handle.unqueue(i); handle.steer(q); }}>Steer now</Button><IconButton icon={X} label={`Remove queued message ${i + 1}`} onClick={() => handle.unqueue(i)} /></div>)}
+        {handle.queue.map((q, i) => <div key={i} className="flex items-center gap-2 py-1"><span className="min-w-0 flex-1 truncate">Queued: {q}</span><Button variant="ghost" onClick={() => { if (handle.unqueue(i, q)) handle.steer(q); }}>Steer now</Button><IconButton icon={X} label={`Remove queued message ${i + 1}`} onClick={() => handle.unqueue(i)} /></div>)}
       </div>}
       <div className="cg-glass cg-composer relative rounded-[var(--radius-m)] p-3 transition-[border-color]">
         {slash.menu}{mentions.menu}
@@ -114,18 +122,26 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
             } if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
           className="block min-h-12 w-full resize-none pr-10 overflow-hidden border-0 bg-transparent text-[14px] leading-[1.6] text-text placeholder:text-text-2" />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <SessionPickers model={model} mode={mode} account={info?.account} disabled={TEAM || saving || !info} host={info?.host} cwd={info?.cwd ?? cwd} onModel={(value) => { if (value !== model) void handOff({ model: value, ...(engineOf(value) === engineOf(model) && info?.account ? { account: info.account } : {}) }); }} onMode={(value) => void choose({ mode: value })} effort={info?.effort} fast={info?.fast} onEffort={(effort) => void choose({ effort })} onFast={(fast) => void choose({ fast })}
-            onAccount={(account) => { if (account !== (info?.account ?? engineOf(model))) void handOff({ model, account }); }} />
+          <SessionPickers model={model} mode={mode} account={info?.account} disabled={TEAM || saving || !info} host={info?.host} cwd={info?.cwd ?? cwd} onModel={(value) => { if (value !== model) setAskHandOff({ model: value, ...(engineOf(value) === engineOf(model) && info?.account ? { account: info.account } : {}) }); }} onMode={(value) => void choose({ mode: value })} effort={info?.effort} fast={info?.fast} onEffort={(effort) => void choose({ effort })} onFast={(fast) => void choose({ fast })}
+            onAccount={(account) => { if (account !== (info?.account ?? engineOf(model))) setAskHandOff({ model, account }); }} />
           <div className="ml-auto flex items-center gap-2">
             {!TEAM && slash.saveButton}
             {handle.busy && <Button icon={Square} onClick={() => void handle.stop()}>{TEAM ? 'End chat' : 'Stop'}</Button>}
-            {handle.busy && !TEAM && <Button disabled={!text.trim() || saving} onClick={() => submit(true)}>{steerDefault ? 'Queue' : 'Steer'}</Button>}
-            <Button icon={Send} variant="primary" disabled={!text.trim() || saving || ended} onClick={() => submit()}>{handle.busy && !TEAM ? (steerDefault ? 'Steer' : 'Queue') : 'Send'}</Button>
+            {handle.busy && !TEAM && <Button disabled={!text.trim() || saving} title={steerDefault ? 'Runs after this turn' : 'Interrupts now'} onClick={() => submit(true)}>{steerDefault ? 'Queue' : 'Steer'}</Button>}
+            <Button icon={Send} variant="primary" disabled={!text.trim() || saving || ended} title={handle.busy && !TEAM ? (steerDefault ? 'Interrupts now' : 'Runs after this turn') : undefined} onClick={() => submit()}>{handle.busy && !TEAM ? (steerDefault ? 'Steer' : 'Queue') : 'Send'}</Button>
           </div>
         </div>
       </div>
       {slash.dialog}
       {ended && <p role="status" className="mt-2 text-xs text-text-2">This chat has ended. Start a new chat to keep going.</p>}
+      <GlassOverlay open={!!askHandOff} onClose={() => setAskHandOff(null)} labelledBy="handoff-title" className="p-4">
+        <h2 id="handoff-title" className="mb-2 text-[length:var(--fs-title)] font-medium">Switch and continue in a new chat?</h2>
+        <p className="mb-4 text-[length:var(--fs-body)] text-text">This chat stops{handle.busy ? ' mid-turn, because it is working right now' : ''}, and a new chat continues it with your choice.</p>
+        <div className="flex justify-end gap-2">
+          <Button onClick={() => setAskHandOff(null)}>Cancel</Button>
+          <Button variant="primary" onClick={() => { const next = askHandOff; setAskHandOff(null); if (next) void handOff(next); }}>Switch</Button>
+        </div>
+      </GlassOverlay>
       {(saving || saved) && <p role="status" className="mt-2 text-xs text-text-2">{saving ? 'Saving choice…' : 'Applies to the next turn.'}</p>}
       {(error || handle.error) && <p role="alert" className="mt-2 text-[13px] text-stale">{error || handle.error}</p>}
     </div>

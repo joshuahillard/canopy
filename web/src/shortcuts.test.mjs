@@ -43,3 +43,14 @@ test('Palette and Sidebar Enter handlers ignore the Enter that confirms an IME c
     assert.ok(enters.length > 0 && guarded.length === enters.length, `${f}: ${guarded.length}/${enters.length} Enter handlers guarded`);
   }
 });
+
+test('close-tab needs Cmd on a Mac and Ctrl+Tab switches; rename editors do not save again after Escape or Enter', async () => {
+  const { readFileSync } = await import('node:fs');
+  const main = readFileSync(new URL('./main.tsx', import.meta.url), 'utf8');
+  assert.match(main, /const close = \(e\.key === 'w' \|\| e\.key === 'W'\) && \(isMac\(\) \? e\.metaKey : e\.ctrlKey\)/);
+  assert.match(main, /if \(!close && !\(e\.key === 'Tab' && e\.ctrlKey\)\) return;/);
+  const side = readFileSync(new URL('./Sidebar.tsx', import.meta.url), 'utf8');
+  assert.equal((side.match(/if \(!editDone\.current\) finish/g) ?? []).length, 3);
+  assert.equal((side.match(/editDone\.current = true; finish/g) ?? []).length, 3);
+  assert.equal((side.match(/e\.key === 'Escape' && !composing\(e\.nativeEvent\)\)\) \{ editDone/g) ?? []).length, 3);
+});

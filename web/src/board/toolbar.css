@@ -83,5 +83,4 @@
 .tb-chip-x:hover { background: var(--hover); color: var(--text); }
 .at-bar { display: inline; gap: 0; }
 .at-bar > span + span::before { content: " · "; }
-.tb-tabs .nk-seg { height: var(--control-h-lg); }
 .tb-pop-menu { max-height: calc(100vh - 160px); }

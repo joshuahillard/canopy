@@ -1,0 +1,15 @@
+- Chats
+  - Sending, steering and queueing no longer double up on a double click or a second Enter.
+  - A steer that fails after you leave a chat goes back on its queue.
+  - The mode picker no longer snaps back after you change it.
+  - On a Mac, Cmd+W closes the chat and Ctrl+W deletes a word in text fields again.
+- Sidebar
+  - Escape on a rename cancels it, and Enter no longer creates a second project or folder.
+  - Chats can move to a project from their menu.
+- Pages
+  - Inbox, Forest, Board and Breeze share one page header and line up with Home.
+  - Buttons, segmented controls and header icons use one size and radius.
+- Server
+  - A chat process left over from a restart is stopped before a new one starts.
+  - A process that ignores Stop is killed after 3 seconds.
+  - A stalled browser stream is dropped before it fills memory.

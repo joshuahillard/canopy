@@ -19,6 +19,7 @@
 }
 .nk-btn svg { flex: none; }
 .nk-btn:disabled { opacity: 0.5; cursor: default; }
+.nk-btn-primary:disabled::before { background: var(--glass-fill); border-color: var(--glass-edge); box-shadow: var(--glass-highlight), var(--shadow-1); }
 
 .nk-btn-default { color: var(--text); }
 .nk-btn-default::before { background: var(--glass-fill); border-color: var(--glass-edge); box-shadow: var(--glass-highlight), var(--shadow-1); -webkit-backdrop-filter: blur(10px) saturate(160%); backdrop-filter: blur(10px) saturate(160%); }

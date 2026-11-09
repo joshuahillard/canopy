@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { platform, killTree } from "./platform.mjs";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -142,6 +142,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     }
     s.child = child;
     s.meta.pid = child.pid;
+    s.meta.pidAt = Date.now();
     save(dir, s);
     let finished = false;
     let done;
@@ -255,6 +256,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     }
     s.child = child;
     s.meta.pid = child.pid;
+    s.meta.pidAt = Date.now();
     save(dir, s);
     let buf = "";
     let sawResult = false;
@@ -280,8 +282,11 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       delete s.meta.pid;
       if (child.stopped || s.removed) {
         emit(s, { type: "end", code, signal });
-        s.queue = [];
+        if (s.removed) s.queue = [];
         setStatus(s, "stopped", false);
+        // halt() emptied the queue, so what is here was sent after Stop and waited for this child to close.
+        const next = s.queue.shift();
+        if (next !== undefined) runTurn(s, next);
       } else if (!sawResult) {
         emit(s, { type: "error", message: s.stderrTail || `${engine} exited with code ${code}` });
         s.queue = [];
@@ -335,6 +340,55 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     if (turnEngine(s)) { killTree(s.child); return; }
     write(s, controlRequest(`stop-${++ctl}`, { subtype: "interrupt" }));
     endInput(s, force);
+  }
+
+  // The OS reuses pids, so a saved pid is still ours only if that process started when we spawned it. null: cannot tell.
+  function startedAt(meta) {
+    if (!meta.pidAt) return null;
+    try {
+      const out = platform.win
+        ? execFileSync("powershell", ["-NoProfile", "-Command", `(Get-Process -Id ${meta.pid}).StartTime.ToUniversalTime().ToString('o')`], { encoding: "utf8", timeout: 5000, windowsHide: true })
+        : execFileSync("ps", ["-o", "lstart=", "-p", String(meta.pid)], { encoding: "utf8", timeout: 2000, env: { ...process.env, LC_ALL: "C" } });
+      const at = Date.parse(out.trim());
+      return Number.isNaN(at) ? null : Math.abs(at - meta.pidAt) < 5000;
+    } catch { return null; }
+  }
+
+  // A child from before a restart is not ours to attach to. End it when it is provably ours, otherwise wait for it to
+  // exit, then resume with what was sent meanwhile.
+  function waitForOrphan(s, text, kill) {
+    s.queue.push(text);
+    emit(s, { type: "queued", text });
+    save(dir, s);
+    if (s.reaping) return { queued: true };
+    s.reaping = true;
+    const pid = s.meta.pid;
+    if (kill) killTree({ pid, kill: () => { try { process.kill(pid, "SIGTERM"); } catch { /* already gone */ } } });
+    const end = Date.now() + 10_000;
+    const poll = setInterval(() => {
+      if (pidAlive(s.meta.pid) && Date.now() < end) return;
+      clearInterval(poll);
+      s.reaping = false;
+      if (s.removed) return;
+      if (pidAlive(s.meta.pid)) {
+        s.meta.note = kill ? "The earlier process would not stop; try again." : "The earlier process is still running; try again when it stops.";
+        save(dir, s);
+        return;
+      }
+      delete s.meta.pid;
+      const queued = s.queue;
+      s.queue = [];
+      for (const [i, t] of queued.entries()) {
+        try { api.send(s.meta.id, t); } catch {
+          s.queue.push(...queued.slice(i));
+          s.meta.note = "Could not resume after the earlier process stopped.";
+          save(dir, s);
+          return;
+        }
+      }
+    }, 100);
+    poll.unref();
+    return { queued: true };
   }
 
   function newState(meta) {
@@ -443,7 +497,12 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         emit(s, { type: "user", text });
         return { queued: false, steered: true };
       }
-      if (s.busy || s.restarting || (!turnEngine(s) && alive(s) && (s.child.stopped || s.child.inputClosed))) {
+      if (!s.child && pidAlive(s.meta.pid)) {
+        const ours = s.reaping || startedAt(s.meta);
+        if (ours !== false) return waitForOrphan(s, text, ours);
+        delete s.meta.pid;
+      }
+      if (s.busy || s.restarting || (turnEngine(s) ? alive(s) : alive(s) && (s.child.stopped || s.child.inputClosed))) {
         s.queue.push(text);
         emit(s, { type: "queued", text });
         save(dir, s);

@@ -80,6 +80,13 @@ function Header({ title, loading, liveId, chatKey, canopyOpen, onToggleCanopy, o
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   useEffect(() => { setSavedTitle(title); }, [title]);
+  const head = useRef<HTMLElement>(null);
+  const wasEditing = useRef(false);
+  // Closing the editor (Esc, Cancel or Save) returns focus to Rename instead of dropping it to the page.
+  useEffect(() => {
+    if (wasEditing.current && !editing) head.current?.querySelector<HTMLElement>('[aria-label="Rename chat"]')?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
   const rename = async () => {
     if ((!liveId && !chatKey) || !draft.trim() || saving) return;
     setSaving(true); setError('');
@@ -90,11 +97,11 @@ function Header({ title, loading, liveId, chatKey, canopyOpen, onToggleCanopy, o
     catch (e) { setError(`Could not rename chat: ${errorText(e)}`); }
     finally { setSaving(false); }
   };
-  return <header className="aw-chat-head @container relative z-20 shrink-0 bg-surface px-6 pb-3 pt-5">
+  return <header ref={head} className="aw-chat-head @container relative z-20 shrink-0 px-6 pb-3 pt-5">
     <style>{HEADER_FOCUS}</style>
     <div className="flex flex-nowrap items-center gap-2 [&>*]:shrink-0">
       {editing ? <form className="!shrink flex min-w-0 flex-1 items-center gap-2" onSubmit={(e) => { e.preventDefault(); void rename(); }}>
-        <input aria-label="Chat title" autoFocus value={draft} disabled={saving} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setEditing(false); } }} className="min-w-0 flex-1 rounded border border-border bg-raised px-2 py-1 text-base text-text" />
+        <input aria-label="Chat title" autoFocus value={draft} disabled={saving} onChange={(e) => setDraft(e.target.value)} maxLength={120} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setEditing(false); } }} className="min-w-0 flex-1 rounded border border-border bg-raised px-2 py-1 text-base text-text" />
         <Button type="submit" disabled={saving || !draft.trim()}>Save</Button><Button disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
       </form> : <h1 title={savedTitle} className="!shrink min-w-[min(12rem,45%)] flex-1 basis-0 truncate text-[17px] leading-[24px] font-medium tracking-[-0.01em] text-text">{savedTitle}</h1>}
       {!TEAM && (liveId || chatKey) && !editing && <IconButton className="@max-[34rem]:!hidden" icon={Pencil} label="Rename chat" onClick={() => { setDraft(savedTitle); setEditing(true); }} />}
@@ -267,6 +274,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
   const renamed = info?.renamed ? info.title : undefined;
   const title = renamed || synopsis || cleanTitle(firstAsk || info?.title || session?.project || (info?.cwd ? basename(info.cwd) : 'Chat'));
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
+    <div className="dg-field-pin !absolute inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
     <style>{markdownStyles}</style>
     <Header title={title} loading={loading} liveId={liveId} chatKey={chatKey} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} onUpdated={refresh}
       onFiles={!TEAM && session?.session_id ? () => setFilesOpen(true) : undefined}
@@ -316,7 +324,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
           <ArrowDown size={14} aria-hidden />Latest
         </button>
       )}
-      <Composer liveId={liveId} cwd={info?.cwd ?? session?.cwd ?? undefined} info={info} handle={handle} active={active} refresh={refresh} text={draft} setText={setDraft} textarea={textarea} mascot={mascot} busy={!!busy} />
+      <Composer liveId={liveId} cwd={info?.cwd ?? session?.cwd ?? undefined} host={session?.host ?? info?.host} info={info} handle={handle} active={active} refresh={refresh} text={draft} setText={setDraft} textarea={textarea} mascot={mascot} busy={!!busy} />
     </div>
   </section>;
 }

@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import { createHash } from "node:crypto";
 
 const MAX_PAYLOAD = 1 << 20;
+const MAX_BACKLOG = 4 << 20;
 const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
 function frame(opcode, payload) {
@@ -48,7 +49,10 @@ export function acceptWebSocket(req, socket) {
     ws.emit("close");
   };
   const write = (data) => {
-    if (!socket.destroyed && socket.writable) socket.write(data);
+    if (socket.destroyed || !socket.writable) return;
+    // A client that stopped reading would make the server buffer without limit.
+    if (socket.writableLength > MAX_BACKLOG) { socket.destroy(); return finish(); }
+    socket.write(data);
   };
   ws.send = (text) => {
     if (ws.open) write(frame(0x1, Buffer.from(String(text))));

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { formatKeys } from '../shortcuts';
 
@@ -23,6 +23,9 @@ export const startTour = () => window.dispatchEvent(new Event(TOUR_EVENT));
 export function Tour() {
   const [step, setStep] = useState<number | null>(() => (navigator.webdriver || localStorage.getItem(KEY) ? null : 0));
   const [rect, setRect] = useState<DOMRect | null>(null);
+  const next = useRef<HTMLButtonElement>(null);
+  // Focus Next on every step so the card is the first stop for the keyboard.
+  useEffect(() => { next.current?.focus(); }, [step]);
   useEffect(() => {
     const start = () => setStep(0);
     window.addEventListener(TOUR_EVENT, start);
@@ -74,7 +77,7 @@ export function Tour() {
         <button type="button" className="nk-btn nk-btn-ghost" onClick={finish}>Skip tour</button>
         <span className="ml-auto" />
         {step > 0 && <button type="button" className="nk-btn nk-btn-default" onClick={() => setStep(step - 1)}>Back</button>}
-        <button type="button" autoFocus className="nk-btn nk-btn-primary" onClick={() => (last ? finish() : setStep(step + 1))}>{last ? 'Done' : 'Next'}</button>
+        <button type="button" ref={next} className="nk-btn nk-btn-primary" onClick={() => (last ? finish() : setStep(step + 1))}>{last ? 'Done' : 'Next'}</button>
       </div>
     </section>
   </>, document.body);

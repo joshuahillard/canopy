@@ -13,7 +13,7 @@
 .nk-page-header-row { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 0 4px; }
 .nk-banner + .nk-page-header-row { margin-top: -36px; }
 .nk-page-title { margin: 0; font-size: var(--fs-page); font-weight: var(--fw-bold); letter-spacing: -0.02em; line-height: 1.2; color: var(--text); }
-.nk-page-sub { margin: 8px 0 0; font-size: 14px; color: color-mix(in srgb, var(--text-2) 65%, var(--text)); }
+.nk-page-sub { margin: 8px 0 0; font-size: 14px; color: var(--text); }
 .nk-page-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 
 .nk-section-title { display: flex; align-items: center; justify-content: space-between; font-size: 18px; font-weight: var(--fw-semibold); color: var(--text); margin: 24px 0 12px; line-height: 1.3; }

@@ -495,3 +495,70 @@ test('with storage full, a transient send failure keeps the other queued message
     assert.deepEqual(s.render().queue, ['A', 'B']);
   } finally { localStorage.setItem = realSet; }
 });
+
+test('a steer that fails after leaving the chat is back in the saved queue', async () => {
+  const a = openSwitchable('steer4');
+  sockets.at(-1).onmessage({ data: JSON.stringify({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] }) });
+  a.render().steer('keep me');
+  a.go(null);
+  sends().at(-1).fail('offline');
+  await tick();
+  assert.deepEqual(open('steer4').render().queue, ['keep me']);
+});
+
+const busyReplay = { type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] };
+
+test('a steer that fails after the chat opened again joins that queue and a later send keeps it', async () => {
+  const a = openSwitchable('steer6');
+  sockets.at(-1).onmessage({ data: JSON.stringify(busyReplay) });
+  a.render().steer('keep me');
+  const steered = sends().at(-1);
+  a.go(null);
+  const b = open('steer6');
+  b.frame(busyReplay);
+  steered.fail('offline');
+  await tick();
+  b.render().send('next');
+  assert.deepEqual(b.render().queue, ['keep me', 'next']);
+});
+
+test('a steer that fails after Stop in the chat opened again is dropped', async () => {
+  const a = openSwitchable('steer7');
+  sockets.at(-1).onmessage({ data: JSON.stringify(busyReplay) });
+  a.render().steer('drop me');
+  const steered = sends().at(-1);
+  a.go(null);
+  const b = open('steer7');
+  b.frame(busyReplay);
+  void b.render().stop();
+  steered.fail('offline');
+  await tick();
+  assert.deepEqual(b.render().queue, []);
+  assert.ok(!(JSON.parse(storage.get('canopy.queues') ?? '{}').steer7 ?? []).includes('drop me'));
+});
+
+test('Steer now takes a queued message out once, even when clicked again', () => {
+  const s = open('steer5');
+  s.frame({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] });
+  s.render().send('A');
+  s.render().send('B');
+  const h = s.render();
+  assert.equal(h.unqueue(0, 'A'), true);
+  assert.equal(h.unqueue(0, 'A'), false);
+  assert.deepEqual(s.render().queue, ['B']);
+});
+
+test('a send that fails with a 5xx on an idle chat is tried once more on its own', async () => {
+  const mine = () => sends().filter((p) => p.url.includes('/retry1/'));
+  const s = open('retry1');
+  s.frame({ type: 'replay', events: [] });
+  s.render().send('again');
+  mine()[0].fail('busy', 503);
+  await tick();
+  assert.equal(mine().length, 1);
+  await new Promise((r) => setTimeout(r, 2100));
+  assert.equal(mine().length, 2);
+  mine()[1].fail('busy', 503);
+  await new Promise((r) => setTimeout(r, 2100));
+  assert.equal(mine().length, 2);
+});
