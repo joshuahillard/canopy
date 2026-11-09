@@ -496,8 +496,8 @@ export function Sidebar(p: {
               onFocus={(e) => e.currentTarget.select()}
               onBlur={() => finishRename(r, true)}
               onKeyDown={(e) => {
-                const done = e.key === 'Enter' ? !composing(e.nativeEvent) : e.key === 'Escape';
-                if (done) { finishRename(r, e.key === 'Enter'); refocusTile(r.key); }
+                const enter = e.key === 'Enter' && !composing(e.nativeEvent);
+                if (enter || e.key === 'Escape') { finishRename(r, enter); refocusTile(r.key); }
               }}
               className="h-7 w-full rounded-[4px] border border-border bg-transparent px-2 text-[14px] text-text"
             />

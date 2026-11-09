@@ -156,8 +156,9 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
   // A portaled dialog (the folder browser) bubbles its keys here through React; its Escape closes only the dialog.
   return <section aria-labelledby="new-chat-heading" onKeyDown={e => { if (e.key === 'Escape' && !busy && e.currentTarget.contains(e.target as Node) && !composing(e.nativeEvent)) { e.preventDefault(); onCancel(); } }}
     className="relative isolate flex h-full min-h-0 flex-col overflow-y-auto bg-surface px-4 sm:px-8">
+    <div className="dg-field-pin !absolute inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
     <LeafBreeze />
-    <div className="mx-auto w-full max-w-[880px] pb-16 pt-[26vh]">
+    <div className="relative z-[1] mx-auto w-full max-w-[880px] pb-16 pt-[26vh]">
       <CanopyMark size={44} sprout className="mb-3 ml-1" />
       <h1 id="new-chat-heading" className="mb-3 px-1 text-[18px] font-medium text-text">What should we work on?</h1>
       <form onSubmit={e => { e.preventDefault(); void start(); }} className="cg-glass cg-composer relative rounded-[12px] px-3 pb-2.5 pt-2 transition-[border-color]">
@@ -173,7 +174,7 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
             <FolderPickButton start={cwd} disabled={busy} onChoose={setCwd} />
           </div>
         </div>
-        <textarea ref={promptBox} {...mentions.props} {...mentions.aria} aria-label="First prompt" autoFocus rows={2} value={prompt} disabled={busy} onChange={e => setPrompt(e.target.value)} placeholder="Ask or build. / prompts, @ files" {...slash.aria}
+        <textarea ref={promptBox} {...mentions.props} {...mentions.aria} aria-label="First prompt" autoFocus={!document.querySelector('.aw-tour')} rows={2} value={prompt} disabled={busy} onChange={e => setPrompt(e.target.value)} placeholder="Ask or build. / prompts, @ files" {...slash.aria}
           onKeyDown={e => { if (composing(e.nativeEvent) || slash.onKeyDown(e) || mentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void start(); } }}
           className="my-2 block min-h-12 w-full resize-none overflow-hidden border-0 bg-transparent px-1 text-[14.5px] leading-[1.6] text-text placeholder:text-text-3 focus:outline-none focus-visible:outline-none" />
         <div className="flex flex-wrap items-center gap-1.5">
