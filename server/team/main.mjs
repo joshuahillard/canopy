@@ -29,8 +29,8 @@ const sandbox = createSandboxManager({
   config,
   namespace: config.namespace,
   k8s: createK8sClient(),
-  onEvent: (sessionId, event) => app.onSandboxEvent(sessionId, event).catch((e) => telemetry.log("ERROR", `event handling failed: ${e.message}`, { "canopy.session": sessionId })),
-  log: (severity, body, attributes) => telemetry.log(severity, body, attributes),
+  onEvent: (sessionId, event) => app.onSandboxEvent(sessionId, event),
+  log: { warn: (body) => telemetry.log("WARN", body) },
 });
 app = createTeamApp({ config, store, bus, sandbox, telemetry, oidc, audit });
 

@@ -27,6 +27,9 @@ const ROUTES = [
   ["GET", "/api/sessions/:id/stream"], ["GET", "/api/audit"],
 ].map(([method, route]) => ({ method, route, re: new RegExp(`^${route.replace(":id", "([^/]+)")}$`) }));
 
+// Longer than the sandbox readiness wait (120s default), so no live start() is still running.
+const STARTING_STALE_SEC = 300;
+
 export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, audit, now = Date.now }) {
   const origin = new URL(config.publicUrl).origin;
   const secure = config.publicUrl.startsWith("https:");
@@ -227,16 +230,19 @@ export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, au
     if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 32_000) throw httpError(400, "prompt is required");
     if (model !== undefined && (typeof model !== "string" || model.length > 200)) throw httpError(400, "bad model");
     if (repo !== undefined) {
-      let ok = false;
-      try { ok = typeof repo === "string" && new URL(repo).protocol === "https:"; } catch { /* invalid */ }
-      if (!ok) throw httpError(400, "repo must be an https URL");
+      let u;
+      try { u = typeof repo === "string" ? new URL(repo) : null; } catch { /* invalid */ }
+      if (u?.protocol !== "https:") throw httpError(400, "repo must be an https URL");
+      if (u.username || u.password) throw httpError(400, "repo must not contain credentials");
     }
     if (!config.agents[agent]?.enabled) await denied("agent disabled", 403, "agent disabled by policy");
-    if (await store.countActive(a.user.sub) >= config.sandbox.maxSessionsPerUser) await denied("over limit", 429, "too many active sessions");
 
     const id = randomUUID();
     const child = telemetry.startSpan("session.start", { parent: span, attributes: { "canopy.agent": agent, "canopy.session": id } });
-    await store.createSession({ id, ownerSub: a.user.sub, ownerEmail: a.user.email, agent, model, status: "starting" });
+    if (!(await store.createSessionIfUnderLimit({ id, ownerSub: a.user.sub, ownerEmail: a.user.email, agent, model, status: "starting" }, config.sandbox.maxSessionsPerUser))) {
+      child.end();
+      await denied("over limit", 429, "too many active sessions");
+    }
     let podName;
     try {
       ({ podName } = await sandbox.start({ sessionId: id, agent, model, prompt, repo }));
@@ -416,6 +422,10 @@ export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, au
   }
 
   async function adopt() {
+    for (const s of await store.listStaleStarting(STARTING_STALE_SEC)) {
+      await sandbox.stop(s.id).catch(() => {});
+      await store.end(s.id);
+    }
     for (const s of await store.listActive()) {
       try {
         if (sandbox.following(s.id) || !(await store.tryFollowLock(s.id))) continue;

@@ -43,8 +43,23 @@ export function createStore(databaseUrl) {
     return c;
   }
 
+  // Run fn in one transaction holding a transaction-scoped advisory lock on key.
+  async function locked(key, fn) {
+    const c = await pool.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [key]);
+      const out = await fn(c);
+      await c.query("COMMIT");
+      return out;
+    } catch (e) {
+      await c.query("ROLLBACK").catch(() => {});
+      throw e;
+    } finally { c.release(); }
+  }
+
   return {
-    async migrate() { await q(SCHEMA); },
+    migrate: () => locked("canopy-migrate", (c) => c.query(SCHEMA)),
     ping: async () => { await q("SELECT 1"); return true; },
 
     async createWebSession({ sub, email, name, groups, expiresAt, refreshSealed = null }) {
@@ -74,9 +89,15 @@ export function createStore(databaseUrl) {
       return rows[0]?.groups ?? null;
     },
 
-    async createSession({ id, ownerSub, ownerEmail, agent, model, status = "starting", podName = null }) {
-      await q("INSERT INTO agent_sessions (id, owner_sub, owner_email, agent, model, status, pod_name) VALUES ($1,$2,$3,$4,$5,$6,$7)",
-        [id, ownerSub, ownerEmail, agent, model ?? null, status, podName]);
+    // Count and insert under one per-owner lock so replicas cannot both pass the limit. False when at the limit.
+    createSessionIfUnderLimit({ id, ownerSub, ownerEmail, agent, model, status = "starting" }, limit) {
+      return locked(`canopy-sessions:${ownerSub}`, async (c) => {
+        const { rows } = await c.query(`SELECT count(*)::int AS n FROM agent_sessions WHERE owner_sub=$1 AND status IN ${ACTIVE}`, [ownerSub]);
+        if (rows[0].n >= limit) return false;
+        await c.query("INSERT INTO agent_sessions (id, owner_sub, owner_email, agent, model, status) VALUES ($1,$2,$3,$4,$5,$6)",
+          [id, ownerSub, ownerEmail, agent, model ?? null, status]);
+        return true;
+      });
     },
     async getSession(id) {
       const { rows } = await q("SELECT * FROM agent_sessions WHERE id=$1", [id]);
@@ -88,10 +109,6 @@ export function createStore(databaseUrl) {
         : await q("SELECT * FROM agent_sessions ORDER BY created_at DESC LIMIT 500");
       return rows.map(sessionRow);
     },
-    async countActive(sub) {
-      const { rows } = await q(`SELECT count(*)::int AS n FROM agent_sessions WHERE owner_sub=$1 AND status IN ${ACTIVE}`, [sub]);
-      return rows[0].n;
-    },
     async setStatus(id, status, podName) {
       await q("UPDATE agent_sessions SET status=$2, pod_name=COALESCE($3, pod_name) WHERE id=$1", [id, status, podName ?? null]);
     },
@@ -100,6 +117,11 @@ export function createStore(databaseUrl) {
     },
     async listActive() {
       const { rows } = await q(`SELECT * FROM agent_sessions WHERE status = 'running'`);
+      return rows.map(sessionRow);
+    },
+    // Rows a dead server left in 'starting': start() never outlives its readiness wait.
+    async listStaleStarting(olderThanSec) {
+      const { rows } = await q("SELECT * FROM agent_sessions WHERE status='starting' AND created_at < now() - make_interval(secs => $1)", [olderThanSec]);
       return rows.map(sessionRow);
     },
 

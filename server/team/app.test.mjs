@@ -29,10 +29,17 @@ function fakeStore(clock) {
     async getWebSession(t) { return s.web.get(t) ?? null; },
     async deleteWebSession(t) { s.web.delete(t); },
     async latestGroups(sub) { return [...s.web.values()].reverse().find((w) => w.sub === sub)?.groups ?? null; },
-    async createSession(r) { s.sessions.set(r.id, { ...r, podName: null }); },
+    async createSession(r) { s.sessions.set(r.id, { ...r, podName: null, createdAt: clock.t }); },
+    // No await between count and insert, so concurrent callers cannot both pass the limit.
+    async createSessionIfUnderLimit(r, limit) {
+      const n = [...s.sessions.values()].filter((x) => x.ownerSub === r.ownerSub && x.status !== "ended").length;
+      if (n >= limit) return false;
+      s.sessions.set(r.id, { ...r, podName: null, createdAt: clock.t });
+      return true;
+    },
+    async listStaleStarting(sec) { return [...s.sessions.values()].filter((x) => x.status === "starting" && clock.t - x.createdAt > sec * 1000); },
     async getSession(id) { return s.sessions.get(id) ?? null; },
     async listSessions({ ownerSub } = {}) { return [...s.sessions.values()].filter((x) => !ownerSub || x.ownerSub === ownerSub); },
-    async countActive(sub) { return [...s.sessions.values()].filter((x) => x.ownerSub === sub && x.status !== "ended").length; },
     async setStatus(id, status, podName) { Object.assign(s.sessions.get(id), { status, podName }); },
     async end(id) { s.sessions.get(id).status = "ended"; },
     async listActive() { return [...s.sessions.values()].filter((x) => x.status !== "ended"); },
@@ -450,5 +457,42 @@ test("a refreshed token for another user ends the session", async () => {
     const bob = await login("bob");
     ctx.clock.t += 15 * 60_000;
     assert.equal((await req("/api/me", { cookie: bob.cookie })).status, 401);
+  });
+});
+
+test("concurrent starts from one user cannot exceed the session limit", async () => {
+  const ctx = setup({ maxPerUser: 2 });
+  await serve(ctx, async ({ req, login }) => {
+    const bob = await login("bob");
+    const post = () => req("/api/sessions", { method: "POST", cookie: bob.cookie, body: { agent: "claude", prompt: "hi" } });
+    const codes = (await Promise.all([post(), post(), post(), post()])).map((r) => r.status).sort();
+    assert.deepEqual(codes, [201, 201, 429, 429]);
+  });
+});
+
+test("adopt ends sessions a dead server left in starting", async () => {
+  const ctx = setup();
+  await ctx.store.createSession({ id: "old", ownerSub: "s", agent: "claude", status: "starting" });
+  ctx.clock.t += 301_000;
+  await ctx.store.createSession({ id: "new", ownerSub: "s", agent: "claude", status: "starting" });
+  await ctx.app.adopt();
+  assert.equal((await ctx.store.getSession("old")).status, "ended");
+  assert.equal((await ctx.store.getSession("new")).status, "starting");
+  assert.deepEqual(ctx.calls.stop, ["old"]);
+});
+
+test("a repo URL carrying credentials is rejected before anything starts", async () => {
+  const ctx = setup();
+  await serve(ctx, async ({ req, login }) => {
+    const bob = await login("bob");
+    const start = (repo) => req("/api/sessions", { method: "POST", cookie: bob.cookie, body: { agent: "claude", prompt: "hi", repo } });
+    for (const repo of ["https://user:tok@github.com/o/r", "https://tok@github.com/o/r"]) {
+      const r = await start(repo);
+      assert.equal(r.status, 400);
+      assert.equal((await r.json()).error, "repo must not contain credentials");
+    }
+    assert.equal((await start("http://github.com/o/r")).status, 400);
+    assert.equal(ctx.calls.start.length, 0);
+    assert.equal((await start("https://github.com/o/r")).status, 201);
   });
 });
