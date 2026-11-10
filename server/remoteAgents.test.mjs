@@ -248,3 +248,27 @@ test("the default runner passes a prompt with newlines and quotes intact through
     fs.rmSync(t.d, { recursive: true, force: true });
   }
 });
+
+test("a remote-control session whose turn ended reports working with status idle, and poll reads its answer", async () => {
+  const t = setup();
+  try {
+    const r = await t.ra.start("desk", { prompt: "1-1 owed check" });
+    const dir = path.join(t.login, "projects", t.project.replace(/[^A-Za-z0-9]/g, "-"));
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "s-1.jsonl"), JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "You owe 0." }] } }));
+    assert.equal((await t.ra.poll(r.id)).state, "running");
+    t.agents[0].status = "idle";
+    assert.deepEqual(await t.ra.poll(r.id), { state: "done", url: "https://claude.ai/code/session_01Xyz", text: "You owe 0." });
+  } finally { fs.rmSync(t.d, { recursive: true, force: true }); }
+});
+
+for (const [cli, canopy] of [["stopped", "ended"], ["failed", "ended"], ["blocked", "blocked"]]) {
+  test(`a ${cli} remote-control session polls as ${canopy}, not running`, async () => {
+    const t = setup();
+    try {
+      const r = await t.ra.start("desk", { prompt: "hi" });
+      t.agents[0].state = cli;
+      assert.equal((await t.ra.poll(r.id)).state, canopy);
+    } finally { fs.rmSync(t.d, { recursive: true, force: true }); }
+  });
+}

@@ -766,7 +766,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   } else if (listError) {
     content = <Empty title="Could not list boards" text={listError}><Button onClick={() => void refreshBoards()}>Retry</Button></Empty>;
   } else if (boards.length === 0) {
-    content = <Empty icon={<KanbanSquare size={28} aria-hidden />} title="No boards yet" text={`A board is a Kanban note in ${vault.boardsFolder}. Create one to start.`}>
+    content = <Empty icon={<KanbanSquare size={28} aria-hidden />} title="No boards yet" text={`${vault.path ?? 'The vault'} has no Kanban notes. Boards are Kanban notes anywhere in it; auto boards go in ${vault.boardsFolder}. Link a different folder in Settings, or create one here.`}>
       <Button variant="primary" icon={Plus} onClick={async () => { try { const f = await createBoard('Canopy Board'); await refreshBoards(); openBoard(f.path); } catch (e) { setNotice((e as Error).message); } }}>Create Canopy Board</Button>
     </Empty>;
   } else if (fileError) {

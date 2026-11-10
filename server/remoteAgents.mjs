@@ -162,7 +162,10 @@ export function createRemoteAgents({ file, overrides = () => ({}), dir = path.jo
         const s = list.find((x) => x.id === r.id);
         r.sessionId ??= s?.sessionId ?? null;
         if (!r.url) r.url = /https:\/\/claude\.ai\/code\/session_\w+/.exec(await run(["logs", r.id], { env: env(), cwd: home }).catch(() => ""))?.[0] ?? null;
-        r.state = !s ? "ended" : s.state === "done" ? "done" : "running";
+        // A remote-control session stays alive after its turn: the CLI reports it as working with status idle.
+        r.state = !s || s.state === "stopped" || s.state === "failed" ? "ended"
+          : s.state === "done" || s.status === "idle" ? "done"
+          : s.state === "blocked" ? "blocked" : "running";
       }
       save();
     })().finally(() => { refreshing = null; });

@@ -143,7 +143,7 @@ export interface SessionHandle {
   send: (text: string) => void;
   /** Puts the message into the running turn now; sends it as usual when idle. */
   steer: (text: string) => void;
-  answer: (allow: boolean, message?: string, requestId?: string) => Promise<void>;
+  answer: (allow: boolean, message?: string, requestId?: string, input?: unknown) => Promise<void>;
   stop: () => Promise<void>;
   /** Remove a queued message by index. */
   unqueue: (index: number) => void;
@@ -537,11 +537,11 @@ export function useSession(id: string | null): SessionHandle {
     publish();
   }, [id, publish, send, flush]);
 
-  const answer = useCallback(async (allow: boolean, message?: string, requestId = store.current.pending?.requestId) => {
+  const answer = useCallback(async (allow: boolean, message?: string, requestId = store.current.pending?.requestId, input?: unknown) => {
     const epoch = generation.current;
     if (!id || !requestId) return;
     try {
-      await answerPermission(id, requestId, allow, message);
+      await answerPermission(id, requestId, allow, message, input);
       if (generation.current !== epoch) return;
       const items = store.current.items.slice();
       applyPermission(items, { type: 'permission_answer', ts: new Date().toISOString(), requestId, allow });

@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  buildSpawnArgs, userMessage, controlRequest, controlResponse, permissionResult, parseLine, validModel, SESSION_MODES, engineOf,
+  buildSpawnArgs, userMessage, controlRequest, controlResponse, permissionResult, parseLine, validModel, SESSION_MODES, engineOf, isObj,
 } from "./claudeAdapter.mjs";
 import { buildCodexArgs, codexCommand, createCodexParser, cliCommand } from "./codexAdapter.mjs";
 import { buildCursorArgs, cursorCommand, createCursorParser } from "./cursorAdapter.mjs";
@@ -477,11 +477,13 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       return { queued: !!sendTurn(s, text) };
     },
 
-    permission(id, requestId, allow, message) {
+    permission(id, requestId, allow, message, input) {
       const s = need(id);
       const p = s.pending.get(requestId);
       if (!p) throw fail(404, "unknown permission request");
-      write(s, controlResponse(requestId, permissionResult(!!allow, p.input, message)));
+      // Only a question takes the user's answers back as input; every other tool keeps what the agent asked for.
+      const edited = p.toolName === "AskUserQuestion" && isObj(input) ? input : p.input;
+      write(s, controlResponse(requestId, permissionResult(!!allow, edited, message)));
       s.pending.delete(requestId);
       emit(s, { type: "permission_response", requestId, allow: !!allow });
       if (!s.pending.size) setStatus(s, "running");

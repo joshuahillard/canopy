@@ -1,7 +1,7 @@
 // Desktop-only window controls. The Tauri window has no native frame: the controls float at the right end of the app's own top row,
 // and blank space in that row drags the window (double-click maximizes).
 import { useEffect, useState } from 'react';
-import { Copy, Minus, Square, X } from 'lucide-react';
+import { Copy, Minimize2, Minus, Square, X } from 'lucide-react';
 
 type Internals = { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> };
 const internals = (): Internals | undefined =>
@@ -11,6 +11,23 @@ export const inDesktopApp = () => !!internals();
 export const isMac = () => /Mac/i.test(navigator.platform || navigator.userAgent);
 const ROW_H = 44;
 const call = (cmd: string) => internals()?.invoke(`plugin:window|${cmd}`, { label: 'main' });
+
+/** macOS hides the traffic lights and menu bar in full screen; on an external display they may never come back, so the page keeps its own way out. */
+function MacFullscreenExit() {
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const sync = () => { void call('is_fullscreen')?.then((v) => { if (alive) setFull(!!v); }).catch(() => {}); };
+    sync();
+    window.addEventListener('resize', sync);
+    return () => { alive = false; window.removeEventListener('resize', sync); };
+  }, []);
+  if (!full) return null;
+  return <header className="aw-titlebar">
+    <button type="button" className="aw-tb-btn" aria-label="Exit full screen" title="Exit full screen (Ctrl+Cmd+F)"
+      onClick={() => void internals()?.invoke('plugin:window|set_fullscreen', { label: 'main', value: false }).catch(() => {})}><Minimize2 size={14} aria-hidden /></button>
+  </header>;
+}
 
 export default function TitleBar() {
   const mac = isMac();
@@ -38,7 +55,7 @@ export default function TitleBar() {
     document.addEventListener('dblclick', dbl);
     return () => { document.removeEventListener('mousedown', down); document.removeEventListener('dblclick', dbl); };
   }, []);
-  if (mac) return null;
+  if (mac) return <MacFullscreenExit />;
   const btn = (label: string, run: () => void, icon: React.ReactNode, cls = '') => (
     <button type="button" className={`aw-tb-btn ${cls}`} aria-label={label} title={label} onClick={run}>{icon}</button>
   );
