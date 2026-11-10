@@ -203,6 +203,7 @@ export function createAutomations({
             if (s.url) r.url = s.url;
             if (s.state === "done") { if (s.text) { h.text.push(s.text); if (s.text.trim() === SENTINEL) h.quiet = true; } endRun(r, "done"); return; }
             if (s.state === "ended") { endRun(r, "failed", "The cloud session ended before it answered."); return; }
+            if (s.state === "blocked") { endRun(r, "failed", "The cloud session is waiting on a permission Canopy cannot answer."); return; }
           } catch { /* try again next time */ }
           if (ACTIVE.has(r.status) && live.has(r.id)) h.cloud = timer(poll, CLOUD_EVERY);
         };

@@ -149,7 +149,54 @@ function DispatchLine({ row, index, busy, anchor = 'rail' }: { row: DispatchRow;
   </div>;
 }
 
-type Answer = (allow: boolean, message?: string, requestId?: string) => Promise<void>;
+type Answer = (allow: boolean, message?: string, requestId?: string, input?: unknown) => Promise<void>;
+
+type Question = { question: string; header?: string; options: { label: string; description?: string }[]; multiSelect?: boolean };
+const questionsOf = (input: unknown): Question[] => {
+  const qs = (input as { questions?: unknown } | null)?.questions;
+  return Array.isArray(qs) ? qs.filter((q): q is Question => !!q && typeof q.question === 'string' && Array.isArray(q.options)) : [];
+};
+
+/** The agent asked a question with options: each is a button, more than one when the question allows it, plus a line for another answer. */
+function QuestionCard({ permission, onAnswer }: { permission: ToolPermission; onAnswer: Answer }) {
+  const questions = questionsOf(permission.input);
+  const [picked, setPicked] = useState<Record<string, string[]>>({});
+  const [other, setOther] = useState<Record<string, string>>({});
+  const [answering, setAnswering] = useState(false);
+  const answerOf = (q: Question) => [...(picked[q.question] ?? []), ...(other[q.question]?.trim() ? [other[q.question].trim()] : [])];
+  const toggle = (q: Question, label: string) => setPicked((p) => {
+    const cur = p[q.question] ?? [];
+    return { ...p, [q.question]: q.multiSelect ? (cur.includes(label) ? cur.filter((l) => l !== label) : [...cur, label]) : [label] };
+  });
+  const submit = async () => {
+    setAnswering(true);
+    try {
+      const answers = Object.fromEntries(questions.map((q) => [q.question, answerOf(q).join(', ')]));
+      await onAnswer(true, undefined, permission.requestId, { ...(permission.input as Record<string, unknown>), answers });
+    } finally { setAnswering(false); }
+  };
+  return <section aria-label="Question from the agent" className="cg-glass my-2 w-full rounded-[var(--r-card)] p-[var(--space-r-3)] text-[length:var(--fs-body)] text-text">
+    {questions.map((q) => <div key={q.question} className="mb-3 last:mb-0">
+      {q.header && <p className="text-[length:var(--fs-quiet)] uppercase tracking-wide text-text-3">{q.header}</p>}
+      <p className="break-words font-medium">{q.question}</p>
+      <div role={q.multiSelect ? 'group' : 'radiogroup'} aria-label={q.question} className="mt-2 flex flex-col gap-1.5">
+        {q.options.map((o) => {
+          const on = (picked[q.question] ?? []).includes(o.label);
+          return <button key={o.label} type="button" role={q.multiSelect ? 'checkbox' : 'radio'} aria-checked={on} onClick={() => toggle(q, o.label)}
+            className={`rounded-[var(--radius-s)] border px-3 py-2 text-left transition-colors hover:bg-hover ${on ? 'border-accent-text bg-hover' : 'border-border'}`}>
+            <span className="block">{o.label}</span>
+            {o.description && <span className="block text-[length:var(--fs-meta)] text-text-2">{o.description}</span>}
+          </button>;
+        })}
+        <input className="st-input" aria-label="Another answer" placeholder="Something else" value={other[q.question] ?? ''} onChange={(e) => setOther((s) => ({ ...s, [q.question]: e.target.value }))} />
+      </div>
+    </div>)}
+    <div className="mt-2 flex justify-end gap-2">
+      <Button variant="primary" disabled={answering || !questions.every((q) => answerOf(q).length)} onClick={() => void submit()}>Answer</Button>
+      <Button disabled={answering} onClick={() => void onAnswer(false, 'The user skipped the question.', permission.requestId)}>Skip</Button>
+    </div>
+  </section>;
+}
 
 function PermissionCard({ permission, label, onAnswer }: { permission: ToolPermission; label: string; onAnswer: Answer }) {
   const [answering, setAnswering] = useState(false);
@@ -189,7 +236,9 @@ export const ToolRun = memo(function ToolRun({ rows, busy, enter, onAnswer }: { 
     <div ref={container} className="relative ml-[20px] text-[length:var(--text-tool)] leading-[1.5] text-text">
       {layout && <Vine layout={layout} seed={seed} busy={busy} />}
       {rows.map((row, i) => row.kind === 'tools' ? <ToolSteps key={row.key} steps={row.steps} busy={busy} index={i} /> : <DispatchLine key={row.key} row={row} index={i} busy={busy} />)}
-      {rows.flatMap(permissionsOf).map(({ permission, label }) => <PermissionCard key={permission.requestId} permission={permission} label={label} onAnswer={answer} />)}
+      {rows.flatMap(permissionsOf).map(({ permission, label }) => permission.toolName === 'AskUserQuestion' && permission.state === 'pending'
+        ? <QuestionCard key={permission.requestId} permission={permission} onAnswer={answer} />
+        : <PermissionCard key={permission.requestId} permission={permission} label={label} onAnswer={answer} />)}
     </div>
   </Settle>;
 }, (a, b) => a.busy === b.busy && JSON.stringify(a.rows) === JSON.stringify(b.rows));

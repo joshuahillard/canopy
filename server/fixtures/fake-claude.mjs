@@ -52,7 +52,8 @@ async function runTurn(text) {
     const res = await waitResponse(requestId, t);
     if (t.aborted || !res) return;
     const allowed = res.response?.response?.behavior === "allow";
-    const content = allowed ? "hi" : res.response?.response?.message ?? "denied";
+    const answers = res.response?.response?.updatedInput?.answers;
+    const content = allowed ? (answers ? JSON.stringify(answers) : "hi") : res.response?.response?.message ?? "denied";
     out({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: toolId, content, is_error: !allowed }] } });
   }
   if (text.includes("slow")) {

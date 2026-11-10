@@ -37,6 +37,8 @@ function make(id: string, cwd: string, model: string | null, mode: PermissionMod
   return s;
 }
 
+const lastUser = (s: Sess) => String([...s.events].reverse().find((e) => e.type === 'user')?.text ?? '');
+
 function emit(s: Sess, ev: Record<string, unknown>) {
   const e = { seq: ++s.evSeq, ts: now(), ...ev };
   s.events.push(e);
@@ -115,8 +117,13 @@ function runTurn(s: Sess) {
     step(300, () => {
       const requestId = `${tid}_perm`;
       s.pending = { requestId };
-      emit(s, { type: 'tool_use', messageId: mid, id: `${tid}_edit`, name: 'Edit', input: { file_path: 'web/src/x.ts' } });
-      emit(s, { type: 'permission_request', requestId, toolName: 'Edit', input: { file_path: 'web/src/x.ts' }, toolUseId: `${tid}_edit` });
+      const ask = /question/i.test(lastUser(s));
+      const name = ask ? 'AskUserQuestion' : 'Edit';
+      const input = ask
+        ? { questions: [{ question: 'Which approach should I take?', header: 'Approach', multiSelect: false, options: [{ label: 'Patch in place', description: 'Smallest diff, same structure.' }, { label: 'Extract a helper', description: 'One shared function, three call sites.' }] }] }
+        : { file_path: 'web/src/x.ts' };
+      emit(s, { type: 'tool_use', messageId: mid, id: `${tid}_edit`, name, input });
+      emit(s, { type: 'permission_request', requestId, toolName: name, input, toolUseId: `${tid}_edit` });
       setStatus(s, 'waiting', true);
     });
   } else {

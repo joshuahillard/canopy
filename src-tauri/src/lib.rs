@@ -238,8 +238,10 @@ pub fn run() {
                 let edit = SubmenuBuilder::new(app, "Edit")
                     .undo().redo().separator().cut().copy().paste().select_all()
                     .build()?;
+                // Full screen hides the traffic lights; the View menu (Ctrl+Cmd+F) is the native way back.
+                let view = SubmenuBuilder::new(app, "View").fullscreen().build()?;
                 let window_menu = SubmenuBuilder::new(app, "Window").item(&close_tab).minimize().build()?;
-                app.set_menu(MenuBuilder::new(app).items(&[&app_menu, &edit, &window_menu]).build()?)?;
+                app.set_menu(MenuBuilder::new(app).items(&[&app_menu, &edit, &view, &window_menu]).build()?)?;
             }
             let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Canopy")

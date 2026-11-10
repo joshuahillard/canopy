@@ -122,10 +122,11 @@ test("full flow over HTTP and WebSocket with permission", async () => {
     assert.equal(perm.requestId, "perm-1");
     assert.equal((await waitStatus(call, id, "waiting")).pending[0].requestId, "perm-1");
 
-    const ok = await call("POST", `/api/sessions/${id}/permission`, { requestId: "perm-1", allow: true });
+    // An answer may replace the tool input, which is how AskUserQuestion gets the chosen options back.
+    const ok = await call("POST", `/api/sessions/${id}/permission`, { requestId: "perm-1", allow: true, input: { answers: { "Which one?": "Blue" } } });
     assert.equal(ok.status, 200);
     const tr = await w.waitFor((e) => e.type === "tool_result");
-    assert.equal(tr.content, "hi");
+    assert.equal(tr.content, JSON.stringify({ "Which one?": "Blue" }));
     const result = await w.waitFor((e) => e.type === "result");
     assert.equal(result.costUsd, 0.0123);
     assert.equal(result.total_cost_usd, 0.0123);

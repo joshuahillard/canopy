@@ -167,6 +167,10 @@ export function createVault({ configFile, obsidianConfig } = {}) {
     const ok = vaultOk();
     const out = { path: config.path, name: config.path ? path.basename(config.path) : null, ok, boardsFolder: config.boardsFolder, notesFolder: config.notesFolder, defaultBoard: config.defaultBoard, autoBoards: auto() };
     if (config.path && !ok) out.error = "The linked vault folder does not exist.";
+    else if (config.path) {
+      // macOS privacy can let a folder exist and stat while every read fails; the board would then show no boards and no reason.
+      try { fs.readdirSync(config.path); } catch (e) { out.ok = false; out.error = `Canopy cannot read the vault folder (${e.code ?? "error"}). On a Mac, allow Canopy under System Settings, Privacy & Security, Files and Folders, or link another folder.`; }
+    }
     return out;
   };
 

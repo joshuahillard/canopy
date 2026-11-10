@@ -7,6 +7,7 @@ import { setMark, useChatMarks } from '../qol/chatMarks';
 import type { LinkedIssue } from '../qol/chatMarks';
 import { runAction, useConnectors } from './api';
 import { safeHref } from '../safeHref';
+import { linearComment } from './linearComment';
 import { pickIssue } from './linearPick';
 import type { Picked } from './linearPick';
 
@@ -14,6 +15,7 @@ type Issue = LinkedIssue & { state?: string; stateType?: string };
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
 const picks = new Map<string, Picked<Issue>>();
+
 const exact = async (key: string) => (await runAction<{ issues: Issue[] }>('linear', 'issues', { query: key })).issues.find((i) => i.identifier === key) ?? null;
 
 /** Chat header button: comment on the Linear issue this chat is about (linked, branch, chat text or title), with a preview before posting. Hidden until Linear is connected. */
@@ -38,19 +40,18 @@ export function ChatLinearButton({ sessionKey, lastReply, branch, texts, title }
   const target: Picked<Issue> | null = linked ? { issue: linked, source: 'linked' } : picked;
   const label = target ? `Comment on ${target.issue.identifier}` : 'Link a Linear issue';
   return <>
-    <button type="button" onClick={() => setOpen(target ? 'preview' : 'pick')} title={target ? `${target.issue.title} (${target.source === 'linked' ? 'linked' : `found from ${target.source}`})` : label}
-      aria-label={label} className="nk-icon-btn inline-flex w-auto items-center gap-1.5 px-2 text-[length:var(--fs-meta)] text-text-2">
-      <BrandLogo kind="linear" size={14} />{target && <span className="aw-hdr-label">{label}</span>}
-    </button>
+    <Button variant="ghost" onClick={() => setOpen(target ? 'preview' : 'pick')} title={target ? `${target.issue.title} (${target.source === 'linked' ? 'linked' : `found from ${target.source}`})` : label} aria-label={label}>
+      <BrandLogo kind="linear" size={14} />{target && <span className="aw-hdr-label">{target.issue.identifier}</span>}
+    </Button>
     {target && <button type="button" onClick={() => setOpen('pick')} title="Change Linear issue" aria-label="Change Linear issue" className="nk-icon-btn"><Pencil size={13} aria-hidden /></button>}
-    {open && <LinearDialog sessionKey={sessionKey} target={target?.issue} linked={linked} lastReply={lastReply} startPicking={open === 'pick'} onClose={() => setOpen(false)} />}
+    {open && <LinearDialog sessionKey={sessionKey} target={target?.issue} linked={linked} draft={linearComment({ reply: lastReply, title, date: new Date() })} startPicking={open === 'pick'} onClose={() => setOpen(false)} />}
   </>;
 }
 
-function LinearDialog({ sessionKey, target, linked, lastReply, startPicking, onClose }: { sessionKey: string; target?: Issue; linked?: LinkedIssue; lastReply?: string; startPicking: boolean; onClose: () => void }) {
+function LinearDialog({ sessionKey, target, linked, draft, startPicking, onClose }: { sessionKey: string; target?: Issue; linked?: LinkedIssue; draft: string; startPicking: boolean; onClose: () => void }) {
   const titleId = useId();
   const [picking, setPicking] = useState(startPicking || !target);
-  const [body, setBody] = useState(lastReply ?? '');
+  const [body, setBody] = useState(draft);
   const [query, setQuery] = useState('');
   const [issues, setIssues] = useState<Issue[] | null>(null);
   const [error, setError] = useState('');
@@ -95,7 +96,7 @@ function LinearDialog({ sessionKey, target, linked, lastReply, startPicking, onC
       <a href={safeHref(target.url)} target="_blank" rel="noreferrer" className="mb-3 flex items-baseline gap-2 rounded-[var(--radius-s)] border border-border px-2 py-1.5 text-[length:var(--fs-body)] hover:bg-hover">
         <span className="shrink-0 text-text-3">{target.identifier}</span><span className="min-w-0 flex-1 truncate">{target.title}</span><ExternalLink size={12} aria-hidden className="shrink-0 text-text-3" />
       </a>
-      <textarea className="st-input mb-3 max-h-[30vh] min-h-24 w-full text-[length:var(--fs-meta)]" aria-label="Comment" placeholder="This chat has no reply to post yet." value={body} onChange={(e) => setBody(e.target.value)} />
+      <textarea className="st-input mb-3 max-h-[30vh] min-h-24 w-full text-[length:var(--fs-meta)]" aria-label="Comment" placeholder="TL;DR, Status, Next action, Grounding." value={body} onChange={(e) => setBody(e.target.value)} />
       {posted && <p role="status" className="mb-2 text-[length:var(--fs-meta)]">Posted. <a href={safeHref(posted)} target="_blank" rel="noreferrer" className="text-accent-text underline">Open the comment</a></p>}
     </>}
     {error && <p role="alert" className="mb-2 text-[length:var(--fs-meta)] text-stale">{error}</p>}

@@ -61,8 +61,19 @@ export function Pop({ testId, popId, label, trigger, children }: {
   </div>;
 }
 
+const resetMs = (at: string | number | null | undefined) => (typeof at === 'number' ? (at < 1e12 ? at * 1000 : at) : Date.parse(at ?? ''));
+
+/** The clock time a window opens again: "3:40 PM" today, "Thu 9:00 AM" on another day. */
+export function resetClock(at: string | number | null | undefined, now: number): string {
+  const ms = resetMs(at);
+  if (!Number.isFinite(ms)) return '';
+  const d = new Date(ms);
+  const sameDay = d.toDateString() === new Date(now).toDateString();
+  return d.toLocaleTimeString([], { ...(sameDay ? {} : { weekday: 'short' }), hour: 'numeric', minute: '2-digit' });
+}
+
 export function untilReset(at: string | number | null | undefined, now: number): string {
-  const ms = (typeof at === 'number' ? (at < 1e12 ? at * 1000 : at) : Date.parse(at ?? '')) - now;
+  const ms = resetMs(at) - now;
   if (!Number.isFinite(ms)) return '';
   const m = Math.max(0, Math.floor(ms / 60_000));
   const d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
@@ -81,24 +92,25 @@ export function UsageMeter({ limits, now, onRefresh, busy, mask = false, provide
   };
   const wins = limits?.status === 'ok' ? meterWindows(limits).map(({ name, w }) => {
     const used = Math.min(100, Math.max(0, Math.round(w.usedPercent)));
-    return { name, used, left: 100 - used, reset: untilReset(w.resetsAt, now) };
+    return { name, used, left: 100 - used, reset: untilReset(w.resetsAt, now), clock: resetClock(w.resetsAt, now) };
   }) : [];
   const age = limits?.updatedAt ? Math.max(1, Math.round((now - limits.updatedAt) / 60_000)) : null;
-  const who = [limits?.account && 'Default account', limits?.plan && cap(limits.plan), limits?.account].filter(Boolean).join(' · ');
+  const who = [limits?.plan && `${cap(limits.plan)} plan`, limits?.account].filter(Boolean).join(' · ');
   const whoShown = mask ? maskEmail(who) : who;
   const first = wins[0];
   return <>
     <Pop testId="usage-button" popId="usage-bubble" label={`${provider} usage`} trigger={<>
       <span className="aw-sb-meter" aria-hidden><span style={{ width: `${first?.left ?? 0}%` }} /></span>
-      <span>{wins.length ? wins.map((m) => `${m.name === 'Weekly' ? 'Wk' : m.name} ${m.left}%`).join(' · ') : 'Usage'}</span></>}>
+      <span>{wins.length ? wins.map((m) => `${m.name === 'Weekly' ? 'Wk' : m.name} ${m.left}% left`).join(' · ') : 'Usage'}</span></>}>
       <h2 className="aw-sb-title">{provider} usage</h2>
       <p className="aw-sb-sub">{age !== null ? `Updated ${age}m ago` : 'Not updated yet'}</p>
       {whoShown && <p className="aw-sb-sub">{whoShown}</p>}
       {wins.length ? wins.map((m) => <div key={m.name} className="aw-sb-card">
-        <div className="aw-sb-row"><strong>{m.name === 'Weekly' ? 'Weekly limit' : '5 hour limit'}</strong><span>{m.left}% remaining</span></div>
+        <div className="aw-sb-row"><strong>{m.name === 'Weekly' ? 'This week' : 'This 5 hour session'}</strong><span>{m.left}% left</span></div>
         <div className="aw-sb-bar" role="progressbar" aria-label={`${m.name} limit remaining`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={m.left}><span style={{ width: `${m.left}%` }} /></div>
-        <div className="aw-sb-row aw-sb-sub"><span>{m.used}% used</span><span>{m.reset ? `Resets in ${m.reset}` : 'Reset time unavailable'}</span></div>
+        <div className="aw-sb-row aw-sb-sub"><span>{m.used}% used</span><span>{m.reset ? `Resets ${m.clock} (in ${m.reset})` : 'Reset time unavailable'}</span></div>
       </div>) : <p className="aw-sb-note">{limits ? messages[limits.status] ?? messages.failed : 'Loading usage…'}</p>}
+      {wins.length > 0 && <p className="aw-sb-note">Both limits count every message. A window starts full again at its reset time.</p>}
     </Pop>
     <button type="button" data-testid="usage-refresh" className="aw-sb-btn aw-sb-icon" aria-label="Refresh usage" title="Refresh usage" disabled={busy} onClick={onRefresh}>
       <RotateCw size={14} aria-hidden className={busy ? 'aw-sb-spin' : ''} />

@@ -246,3 +246,20 @@ test("a pull write conflict retries its started chat instead of starting another
     assert.equal(calls, 2, "a later card with the same prompt may start after a successful save");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("a vault folder that exists but cannot be read reports ok false with the reason", async () => {
+  if (process.getuid?.() === 0) return; // root reads anything
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "vault-noread-"));
+  const locked = path.join(d, "Locked");
+  fs.mkdirSync(locked);
+  fs.writeFileSync(path.join(d, "vault.json"), JSON.stringify({ path: locked }));
+  fs.chmodSync(locked, 0o000);
+  const v = createVault({ configFile: path.join(d, "vault.json") });
+  const srv = http.createServer(async (req, res) => { if (!(await v.route(req, res, new URL(req.url, "http://x")))) { res.writeHead(404); res.end(); } });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  try {
+    const out = await (await fetch(`http://127.0.0.1:${srv.address().port}/api/vault`)).json();
+    assert.equal(out.ok, false);
+    assert.match(out.error, /cannot read the vault folder \(EACCES\)/);
+  } finally { srv.close(); fs.chmodSync(locked, 0o700); fs.rmSync(d, { recursive: true, force: true }); }
+});

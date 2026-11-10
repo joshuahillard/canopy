@@ -15,7 +15,8 @@
 .aw-sb-note { margin: 0; font-size: 13px; color: var(--text-2); }
 .aw-sb-card { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); }
 .aw-sb-row { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
-.aw-sb-row.aw-sb-sub { font-size: 12px; }
+.aw-sb-row.aw-sb-sub { font-size: 12px; white-space: nowrap; }
+.aw-sb-card + .aw-sb-note { margin-top: var(--space-r-3); }
 .aw-sb-bar { height: 6px; margin: 8px 0; border-radius: 999px; background: var(--border); overflow: hidden; }
 .aw-sb-facts { margin: 0; display: grid; gap: 6px; }
 .aw-sb-facts > div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }

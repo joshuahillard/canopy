@@ -61,3 +61,5 @@
 .fr-join { flex: none; align-self: center; width: min(28rem, 100%); align-items: stretch; gap: var(--space-r-3); padding: var(--space-r-6); margin-top: var(--space-r-6); }
 .fr-join .fr-mark { align-self: center; }
 @media (prefers-reduced-motion: reduce) { .fr-plan { transition: none; } .fr-plan:hover { transform: none; } }
+
+.fr-code { margin: 0; padding: var(--space-r-2) var(--space-r-3); border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); font-size: var(--fs-meta); color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
