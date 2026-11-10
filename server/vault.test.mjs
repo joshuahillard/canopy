@@ -247,8 +247,8 @@ test("a pull write conflict retries its started chat instead of starting another
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("a vault folder that exists but cannot be read reports ok false with the reason", async () => {
-  if (process.getuid?.() === 0) return; // root reads anything
+// chmod 0 does not block reads on Windows, and root reads anything.
+test("a vault folder that exists but cannot be read reports ok false with the reason", { skip: process.platform === "win32" || process.getuid?.() === 0 }, async () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "vault-noread-"));
   const locked = path.join(d, "Locked");
   fs.mkdirSync(locked);
