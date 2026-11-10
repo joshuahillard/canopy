@@ -310,9 +310,9 @@ export async function sendMessage(id: string, text: string, steer = false): Prom
   if (MOCK_SESSIONS) return mock.mockSend(id, text);
   await http('POST', `${sid(id)}/send`, steer ? { text, steer } : { text });
 }
-export async function answerPermission(id: string, requestId: string, allow: boolean, message?: string): Promise<void> {
+export async function answerPermission(id: string, requestId: string, allow: boolean, message?: string, input?: unknown): Promise<void> {
   if (MOCK_SESSIONS) return mock.mockPermission(id, requestId, allow, message);
-  await http('POST', `${sid(id)}/permission`, { requestId, allow, message });
+  await http('POST', `${sid(id)}/permission`, { requestId, allow, message, input });
 }
 export async function stopSession(id: string): Promise<void> {
   if (MOCK_SESSIONS) return mock.mockStop(id);

@@ -302,11 +302,14 @@ function JoinForest({ act }: { act: Act }) {
   };
   return (
     <FrPage>
-      <PageHeader title="Forest" subtitle="Share plans and what your agents are doing with your team." />
+      <PageHeader title="Forest" subtitle="A Forest is a shared space for a team: who is working on what, team plans, and team instructions every member's agents load. This Canopy is not in one yet." />
       <form className="fr-forest fr-join" onSubmit={join}>
         <CanopyMark size={40} />
         <h2 className="fr-title">Join a Forest</h2>
         <p className="fr-meta">Ask the Forest owner for the host address and an invite code. Nothing is shared until you pick projects in Team settings.</p>
+        <p className="fr-meta">Working alone? You do not need a Forest. Starting one for a team means running the host once on a reachable machine:</p>
+        <pre className="fr-code"><code>node server/forest/host.mjs init --name "Team" --owner "You"{'\n'}node server/forest/host.mjs</code></pre>
+        <p className="fr-meta">init prints the owner token and a first invite code. Then join from here with that machine's address.</p>
         <input className="st-input" value={hostUrl} onChange={(e) => setHostUrl(e.target.value)} placeholder="Host address, for example http://forest-host:8791" aria-label="Host address" />
         <input className="st-input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Invite code" aria-label="Invite code" />
         <input className="st-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" aria-label="Your name" />

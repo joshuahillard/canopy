@@ -70,6 +70,7 @@ export function createLimits({
   claudeJsonPath = defaultClaudeJson(),
   keychain = macKeychain,
   envOf = (id) => accounts().env(id),
+  claudeAccounts = () => accounts().list("claude").filter((a) => !a.default).map((a) => a.id),
   codexHome = () => process.env.CODEX_HOME || path.join(os.homedir(), ".codex"),
   now = Date.now,
   ttlMs = 300_000,
@@ -110,7 +111,17 @@ export function createLimits({
     const creds = readJson(credsFile) ?? keychainRead();
     const oauth = creds?.claudeAiOauth ?? creds;
     const token = typeof oauth?.accessToken === "string" ? oauth.accessToken.trim() : "";
-    if (!token) return result("signed-out");
+    if (!token) {
+      // No default sign-in: the only login on this machine may belong to one of Canopy's own account folders.
+      if (id) return result("signed-out");
+      let fallback = null;
+      for (const other of claudeAccounts()) {
+        const r = await load(other);
+        if (r.status === "ok") return r;
+        if (r.status !== "signed-out") fallback ??= r;
+      }
+      return fallback ?? result("signed-out");
+    }
     const account = readJson(jsonFile)?.oauthAccount?.emailAddress ?? null;
     const plan = typeof oauth.subscriptionType === "string" ? oauth.subscriptionType.toLowerCase() : null;
     const base = { account: typeof account === "string" ? account : null, plan };

@@ -15,7 +15,7 @@ const reply = (status, body) => ({ status, ok: status >= 200 && status < 300, js
 const usage = { five_hour: { utilization: 42, resets_at: "2026-11-02T20:00:00Z" }, seven_day: { utilization: 7.5, resets_at: "2026-11-05T00:00:00Z" } };
 const make = (fetch, o = {}) => {
   let t = 1000;
-  const l = createLimits({ fetch, credsPath: creds(), claudeJsonPath, keychain: () => null, now: () => t, ...o });
+  const l = createLimits({ claudeAccounts: () => [], fetch, credsPath: creds(), claudeJsonPath, keychain: () => null, now: () => t, ...o });
   return { l, tick: (ms) => { t += ms; } };
 };
 
@@ -91,11 +91,11 @@ test("429 is rate-limited; a transient failure keeps the last good reading", asy
 
 test("a Mac with no credentials file reads its sign-in from the Keychain", async () => {
   const keychain = () => ({ claudeAiOauth: { accessToken: FAKE_CRED, subscriptionType: "pro", expiresAt: 9e15 } });
-  const l = createLimits({ fetch: async () => reply(200, usage), credsPath: path.join(dir, "missing.json"), claudeJsonPath, keychain, now: () => 1000 });
+  const l = createLimits({ claudeAccounts: () => [], fetch: async () => reply(200, usage), credsPath: path.join(dir, "missing.json"), claudeJsonPath, keychain, now: () => 1000 });
   const r = await l.get();
   assert.equal(r.status, "ok");
   assert.equal(r.plan, "pro");
-  const none = createLimits({ fetch: async () => reply(200, usage), credsPath: path.join(dir, "missing.json"), claudeJsonPath, keychain: () => null, now: () => 1000 });
+  const none = createLimits({ claudeAccounts: () => [], fetch: async () => reply(200, usage), credsPath: path.join(dir, "missing.json"), claudeJsonPath, keychain: () => null, now: () => 1000 });
   assert.equal((await none.get()).status, "signed-out");
 });
 
@@ -105,7 +105,7 @@ test("the account name comes from .claude.json in a custom Claude config folder"
   const before = process.env.CLAUDE_CONFIG_DIR;
   process.env.CLAUDE_CONFIG_DIR = custom;
   try {
-    const l = createLimits({ fetch: async () => reply(200, usage), credsPath: creds(), keychain: () => null, now: () => 1000 });
+    const l = createLimits({ claudeAccounts: () => [], fetch: async () => reply(200, usage), credsPath: creds(), keychain: () => null, now: () => 1000 });
     assert.equal((await l.get()).account, "work@x.y");
   } finally {
     if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = before;
@@ -215,4 +215,19 @@ test("unknown account values never add cache entries", async () => {
   assert.equal(l.size, 0);
   await l.get({ account: "claude-abc123" });
   assert.equal(l.size, 1);
+});
+
+test("with no default sign-in, usage falls back to a Canopy Claude account that is signed in", async () => {
+  const home = fs.mkdtempSync(path.join(dir, "acct-"));
+  fs.writeFileSync(path.join(home, ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: FAKE_CRED, subscriptionType: "team", expiresAt: 9e15 } }));
+  fs.writeFileSync(path.join(home, ".claude.json"), JSON.stringify({ oauthAccount: { emailAddress: "work@example.com" } }));
+  const l = createLimits({
+    fetch: async () => reply(200, usage), credsPath: path.join(dir, "missing.json"), claudeJsonPath, keychain: () => null, now: () => 1000,
+    claudeAccounts: () => ["claude-000000", "claude-abc123"],
+    envOf: (id) => ({ CLAUDE_CONFIG_DIR: id === "claude-abc123" ? home : path.join(dir, "nowhere") }),
+  });
+  const r = await l.get();
+  assert.equal(r.status, "ok");
+  assert.equal(r.plan, "team");
+  assert.equal(r.account, "work@example.com");
 });
