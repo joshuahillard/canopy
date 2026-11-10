@@ -114,11 +114,13 @@ export function createLimits({
     if (!token) {
       // No default sign-in: the only login on this machine may belong to one of Canopy's own account folders.
       if (id) return result("signed-out");
+      let fallback = null;
       for (const other of claudeAccounts()) {
         const r = await load(other);
-        if (r.status !== "signed-out") return r;
+        if (r.status === "ok") return r;
+        if (r.status !== "signed-out") fallback ??= r;
       }
-      return result("signed-out");
+      return fallback ?? result("signed-out");
     }
     const account = readJson(jsonFile)?.oauthAccount?.emailAddress ?? null;
     const plan = typeof oauth.subscriptionType === "string" ? oauth.subscriptionType.toLowerCase() : null;

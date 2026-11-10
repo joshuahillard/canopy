@@ -12,6 +12,11 @@ const bundle = await build({
 });
 const { fileHref, safeHref, linearComment } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 
+test('a bare path with ? or # keeps them as path characters', () => {
+  assert.equal(fileHref('/Users/me/Notes/why?.md'), 'file:///Users/me/Notes/why%3F.md');
+  assert.equal(fileHref('/Users/me/Notes/#1.md'), 'file:///Users/me/Notes/%231.md');
+});
+
 test('a bare local path in a chat link opens as a file, never as a page on the Canopy server', () => {
   assert.equal(fileHref('/Users/me/Work/Vault/Note one.md'), 'file:///Users/me/Work/Vault/Note%20one.md');
   assert.equal(fileHref('C:\\work\\report.pdf'), 'file:///C:/work/report.pdf');

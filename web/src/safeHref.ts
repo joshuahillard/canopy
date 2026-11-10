@@ -16,8 +16,9 @@ export function fileTitle(href: string): string {
 /** A file:/// link in a chat, for openFileLink only. Never use it as a page href that navigates. */
 export function fileHref(href: string): string | undefined {
   // A bare absolute path (/Users/me/notes.md, C:\work\a.txt) is a file link too; the agent writes those more often than file:///.
-  if (/^\/(?!\/)/.test(href)) href = `file://${encodeURI(href)}`;
-  else if (/^[A-Za-z]:[\\/]/.test(href)) href = `file:///${encodeURI(href.replace(/\\/g, '/'))}`;
+  const enc = (p: string) => encodeURI(p).replace(/\?/g, '%3F').replace(/#/g, '%23'); // ? and # are path characters here, not a query or fragment
+  if (/^\/(?!\/)/.test(href)) href = `file://${enc(href)}`;
+  else if (/^[A-Za-z]:[\\/]/.test(href)) href = `file:///${enc(href.replace(/\\/g, '/'))}`;
   try { const url = new URL(href); return url.protocol === 'file:' && (!url.host || url.host === 'localhost') ? url.href : undefined; } catch { return undefined; }
 }
 

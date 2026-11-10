@@ -481,7 +481,9 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       const s = need(id);
       const p = s.pending.get(requestId);
       if (!p) throw fail(404, "unknown permission request");
-      write(s, controlResponse(requestId, permissionResult(!!allow, isObj(input) ? input : p.input, message)));
+      // Only a question takes the user's answers back as input; every other tool keeps what the agent asked for.
+      const edited = p.toolName === "AskUserQuestion" && isObj(input) ? input : p.input;
+      write(s, controlResponse(requestId, permissionResult(!!allow, edited, message)));
       s.pending.delete(requestId);
       emit(s, { type: "permission_response", requestId, allow: !!allow });
       if (!s.pending.size) setStatus(s, "running");

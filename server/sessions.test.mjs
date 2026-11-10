@@ -111,7 +111,7 @@ test("full flow over HTTP and WebSocket with permission", async () => {
   const t = await setup();
   const call = t.api(t.port);
   try {
-    const created = await call("POST", "/api/sessions", { cwd: t.cwd, prompt: "run a tool", model: "claude-opus-5-5" });
+    const created = await call("POST", "/api/sessions", { cwd: t.cwd, prompt: "run a tool question", model: "claude-opus-5-5" });
     assert.equal(created.status, 201);
     const id = created.body.id;
     const w = openWs(t.port, id);

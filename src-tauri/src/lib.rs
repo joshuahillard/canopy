@@ -122,6 +122,8 @@ fn titlebar_capability(url: &str) -> CapabilityBuilder {
         "core:window:allow-is-maximized",
         "core:window:allow-close",
         "core:window:allow-start-dragging",
+        "core:window:allow-is-fullscreen",
+        "core:window:allow-set-fullscreen",
     ]
     .into_iter()
     .fold(CapabilityBuilder::new("titlebar-server").remote(format!("{scheme}://{h}:*")).window("main"), |c, p| c.permission(p))

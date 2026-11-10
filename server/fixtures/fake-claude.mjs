@@ -45,10 +45,13 @@ async function runTurn(text) {
   out({ type: "assistant", message: { id, content: [{ type: "text", text: "Echo: " + text }] }, parent_tool_use_id: null, session_id: sessionId });
   if (text.includes("tool")) {
     const toolId = `toolu_${n}`;
-    const input = { command: "echo hi" };
-    out({ type: "assistant", message: { id, content: [{ type: "tool_use", id: toolId, name: "Bash", input }] }, parent_tool_use_id: null, session_id: sessionId });
+    // "question" asks the user to pick, through the same permission channel Claude Code uses for AskUserQuestion.
+    const ask = text.includes("question");
+    const name = ask ? "AskUserQuestion" : "Bash";
+    const input = ask ? { questions: [{ question: "Which one?", header: "Pick", multiSelect: false, options: [{ label: "Blue" }, { label: "Red" }] }] } : { command: "echo hi" };
+    out({ type: "assistant", message: { id, content: [{ type: "tool_use", id: toolId, name, input }] }, parent_tool_use_id: null, session_id: sessionId });
     const requestId = `perm-${n}`;
-    out({ type: "control_request", request_id: requestId, request: { subtype: "can_use_tool", tool_name: "Bash", input, tool_use_id: toolId } });
+    out({ type: "control_request", request_id: requestId, request: { subtype: "can_use_tool", tool_name: name, input, tool_use_id: toolId } });
     const res = await waitResponse(requestId, t);
     if (t.aborted || !res) return;
     const allowed = res.response?.response?.behavior === "allow";
