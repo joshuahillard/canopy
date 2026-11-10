@@ -3,6 +3,7 @@ import type { KeyboardEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Archive, ArchiveRestore, ArrowRightLeft, Folder, FolderMinus, Pencil, Trash2, X } from 'lucide-react';
 import { leafIn } from './ui/motion';
+import { Menu as KitMenu } from './ui';
 import type { LiveSessionInfo } from './api';
 import { hostLabel } from './machines';
 import { MarkMenuItems } from './qol/MarkUI';
@@ -14,7 +15,12 @@ export const navCls = 'flex h-[30px] w-full items-center gap-2 rounded-[var(--ra
 export function useOutside(ref: React.RefObject<HTMLElement | null>, close: () => void) {
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus();
-    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) close(); };
+    const down = (e: MouseEvent) => {
+      // A submenu is portaled out of ref; a click in it counts as inside only when a trigger in ref owns it.
+      const menu = (e.target as Element).closest?.('[role=menu]');
+      const owned = menu?.id && ref.current?.querySelector(`[aria-controls="${CSS.escape(menu.id)}"]`);
+      if (!ref.current?.contains(e.target as Node) && !owned) close();
+    };
     document.addEventListener('mousedown', down);
     return () => document.removeEventListener('mousedown', down);
   }, []);
@@ -23,7 +29,7 @@ export function useOutside(ref: React.RefObject<HTMLElement | null>, close: () =
 export function menuKeys(ref: React.RefObject<HTMLElement | null>, close: () => void) {
   return (e: KeyboardEvent) => {
     // A disabled button cannot take focus, so arrows skip it instead of stopping on it.
-    const items = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role=menuitem]:not(:disabled)') ?? []);
+    const items = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role=menuitem]:not(:disabled), button[aria-haspopup=menu]') ?? []);
     const i = items.indexOf(document.activeElement as HTMLElement);
     if (e.key === 'Escape') {
       e.stopPropagation();
@@ -136,7 +142,7 @@ export function Menu(p: {
   };
   const move = (id: string | null) => { p.onClose(false); p.onMove(id); };
   return (
-    <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, close)} className="cg-glass-sm fixed z-50 overflow-y-auto rounded-[var(--radius-m)] p-1">
+    <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, close)} onKeyDownCapture={(e) => { if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.target as Element).matches('button[aria-haspopup=menu]')) { e.stopPropagation(); menuKeys(ref, close)(e); } }} className="cg-glass-sm fixed z-50 overflow-y-auto rounded-[var(--radius-m)] p-1">
       <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onRename(); }}><Pencil size={14} aria-hidden />Rename</button>
       <MarkMenuItems chatKey={p.chatKey} onClose={(refocus) => p.onClose(refocus)} onTags={p.onTags} />
       <div className="my-1 h-px bg-border" role="separator" />
@@ -146,12 +152,15 @@ export function Menu(p: {
         </button>
       ))}
       {p.folderId && <button type="button" role="menuitem" className={itemCls} onClick={() => move(null)}><FolderMinus size={14} aria-hidden />Take out of folder</button>}
-      {p.projects?.map((x) => (
-        <button key={x.name} type="button" role="menuitem" className={`${itemCls} h-auto min-h-7 gap-2 py-1`} onClick={() => setProject(x.name, x.folder)}>
-          <Folder size={14} className="shrink-0" aria-hidden /> <span className="break-words">Move to project {x.name}</span>
-        </button>
-      ))}
-      {!!p.projects?.length && <button type="button" role="menuitem" className={itemCls} onClick={() => setProject(null, null)}><Folder size={14} aria-hidden />Project: Automatic</button>}
+      {!!p.projects?.length && (
+        <KitMenu
+          label="Move to project"
+          trigger={<><Folder size={14} aria-hidden />Move to project</>}
+          entries={[...p.projects.map((x) => ({ value: x.folder, label: x.name })), { value: '', label: 'Automatic' }]}
+          onSelect={(v) => { const x = p.projects?.find((y) => y.folder === v); setProject(x?.name ?? null, x?.folder ?? null); }}
+          className="!min-h-[var(--control-h-lg)] !w-full !border-0 !bg-transparent"
+        />
+      )}
       {!!p.handoffTargets?.length && (
         <>
           <div className="my-1 h-px bg-border" role="separator" />

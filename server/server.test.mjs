@@ -828,3 +828,34 @@ test("session send for a non-local device warms the injected connectors provider
     assert.deepEqual(warmed, ["pc2"]);
   } finally { await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("a terminal input frame sent in the same write as the upgrade is not lost", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-head-"));
+  const written = [];
+  const pty = { onData() {}, onExit() {}, write: (d) => written.push(d), resize() {}, kill() {} };
+  const server = createServer({ dataDir: dir, spawnPty: async () => pty });
+  const port = await listen(server);
+  const payload = Buffer.from(JSON.stringify({ t: "i", d: "ls\n" }));
+  const frame = Buffer.concat([Buffer.from([0x81, 0x80 | payload.length, 0, 0, 0, 0]), payload]);
+  const req = `GET /ws/terminal HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: http://127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`;
+  const s = net.connect(port, "127.0.0.1", () => s.write(Buffer.concat([Buffer.from(req), frame])));
+  try {
+    for (let i = 0; i < 40 && !written.length; i++) await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual(written, ["ls\n"]);
+  } finally { s.destroy(); await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("an event stream is dropped as soon as its backlog passes the bound", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-bp-"));
+  const server = createServer({ dataDir: dir, maxStreamBacklog: -1 });
+  const port = await listen(server);
+  const got = new Promise((r) => server.once("request", (req) => r(req.url)));
+  const s = net.connect(port, "127.0.0.1", () => s.write(`GET /api/stream HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n\r\n`));
+  s.on("error", () => {});
+  const closed = new Promise((r) => s.on("close", r));
+  const late = (msg) => new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), 3000).unref());
+  try {
+    assert.equal(await Promise.race([got, late("request not received")]), "/api/stream");
+    await Promise.race([closed, late("stream not dropped")]);
+  } finally { s.destroy(); await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
+});

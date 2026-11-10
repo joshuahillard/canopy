@@ -421,6 +421,7 @@ test("state and bounded event queries reuse compressed responses and invalidate 
 test("polling shares one loop per route and pauses while hidden or unsubscribed", async t => {
   const document = new EventTarget();
   document.hidden = false;
+  document.querySelector = () => null;
   const calls = [];
   const { sharedPollStore } = await browserModule("api", {
     location: { search: "" }, document,
@@ -511,6 +512,7 @@ test("live history catches up after reconnect from its last fetched cursor", asy
   class EventSource extends EventTarget { constructor() { super(); stream = this; } close() {} }
   const document = new EventTarget();
   document.hidden = false;
+  document.querySelector = () => null;
   const event = (ts, text) => ({ ts, host: "MAIN-PC", session_id: "s", event: "AssistantText", text });
   const first = event(new Date().toISOString(), "first");
   const missed = event(new Date(Date.parse(first.ts) + 1).toISOString(), "missed");

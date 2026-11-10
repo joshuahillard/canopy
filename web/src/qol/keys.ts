@@ -12,8 +12,3 @@ export function digitTabNumber(e: DigitKeyEvent, mac: boolean, editable: boolean
 export function parseOpenChat(d: string | { key?: string; justCreated?: boolean } | undefined): { key?: string; justCreated: boolean } {
   return typeof d === 'string' ? { key: d, justCreated: false } : { key: d?.key, justCreated: !!d?.justCreated };
 }
-
-/** Ask before a model or account switch stops the running chat. */
-export function confirmHandOff(busy: boolean, ask: (msg: string) => boolean): boolean {
-  return ask(busy ? 'Switching stops this chat, which is working right now, and continues in a new chat. Continue?' : 'Switching stops this chat and continues in a new chat. Continue?');
-}

@@ -1,0 +1,101 @@
+{{- $root := . -}}
+{{- $enabled := splitList "," (include "canopy.enabledAgents" .) -}}
+{{- if include "canopy.enabledAgents" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "canopy.fullname" . }}-egress
+  labels:
+    {{- include "canopy.labels" . | nindent 4 }}
+    app.kubernetes.io/component: egress-proxy
+spec:
+  replicas: {{ .Values.egressProxy.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "canopy.selectorLabels" (dict "root" . "component" "egress-proxy") | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include "canopy.configChecksum" . }}
+      labels:
+        {{- include "canopy.labels" . | nindent 8 }}
+        app.kubernetes.io/component: egress-proxy
+    spec:
+      serviceAccountName: {{ include "canopy.fullname" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "canopy.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: egress-proxy
+          image: {{ include "canopy.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["node", "server/sandbox/egressProxy.mjs"]
+          securityContext:
+            {{- include "canopy.securityContext" . | nindent 12 }}
+          env:
+            - name: CANOPY_EGRESS_CONFIG
+              value: /etc/canopy/egress.json
+          ports:
+            {{- range $name := $enabled }}
+            - name: {{ $name }}
+              containerPort: {{ (index $root.Values.agents $name).egress.port }}
+            {{- end }}
+          readinessProbe:
+            tcpSocket:
+              port: {{ index $enabled 0 }}
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: {{ index $enabled 0 }}
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          {{- with .Values.egressProxy.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/canopy
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "canopy.fullname" . }}
+            items:
+              - key: egress.json
+                path: egress.json
+        - name: tmp
+          emptyDir: {}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "canopy.fullname" . }}-egress
+  labels:
+    {{- include "canopy.labels" . | nindent 4 }}
+    app.kubernetes.io/component: egress-proxy
+spec:
+  type: ClusterIP
+  ports:
+    {{- range $name := $enabled }}
+    - name: {{ $name }}
+      port: {{ (index $root.Values.agents $name).egress.port }}
+      targetPort: {{ $name }}
+    {{- end }}
+  selector:
+    {{- include "canopy.selectorLabels" (dict "root" . "component" "egress-proxy") | nindent 4 }}
+{{- end }}

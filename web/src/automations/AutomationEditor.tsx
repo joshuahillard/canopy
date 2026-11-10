@@ -60,12 +60,15 @@ export function AutomationEditor({ initial, automation, timeZone, onSaved, onDel
     setBase(b);
   }, [automation?.enabled]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const submitting = useRef(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const problem = validate(draft);
     if (problem) { setError(problem); return; }
+    if (submitting.current) return;
+    submitting.current = true;
     setSaving(true);
-    const r = await saveAutomation(draft);
+    const r = await saveAutomation(draft).finally(() => { submitting.current = false; });
     setSaving(false);
     if (!r.ok || !r.data) { setError(r.error || 'Could not save the automation.'); return; }
     setBase(draft);
@@ -139,9 +142,9 @@ export function AutomationEditor({ initial, automation, timeZone, onSaved, onDel
                 <Heading>Session</Heading>
                 <div className="glass rounded-[var(--r-card)] border border-border">
                   <Row label="Project" hint="The folder Claude works in.">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Menu label="Project" width={220} trigger={known ? label(project, draft.cwd, '') : 'Choose a project'} value={draft.cwd} entries={project} onSelect={(v) => v && set({ cwd: v })} />
-                      <input className="st-input w-56" aria-label="Folder path" value={draft.cwd} onChange={(e) => set({ cwd: e.target.value })} />
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="whitespace-nowrap"><Menu label="Project" width={220} trigger={known ? label(project, draft.cwd, '') : 'Choose a project'} value={draft.cwd} entries={project} onSelect={(v) => v && set({ cwd: v })} /></span>
+                      <input className="st-input w-56" title={draft.cwd} aria-label="Folder path" value={draft.cwd} onChange={(e) => set({ cwd: e.target.value })} />
                     </div>
                   </Row>
                   <Row label="Model" hint="Which model answers each run.">

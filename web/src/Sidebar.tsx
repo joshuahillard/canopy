@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings, Trees, Wind, Workflow } from 'lucide-react';
+import { CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, Inbox, KanbanSquare, LogOut, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings, ShieldCheck, Trees, Wind, Workflow } from 'lucide-react';
+import { TEAM, openAudit, signOut, useAuditRoute, useTeamMe } from './team';
 import { IconButton, Segmented } from './ui';
 import { useAutomationList } from './automations/api';
 import { ProjectAutomations } from './projects/ProjectAutomations';
@@ -140,6 +141,8 @@ export function Sidebar(p: {
     }
   }, [lives, p.state.sessions, marks, seen]);
   const [draft, setDraft] = useState('');
+  // Set once an editor has saved or cancelled, so the blur from unmounting it does not save again.
+  const editDone = useRef(false);
   const [folders, setFolders] = useState<ChatFolder[]>(() => readJson(FOLDERS_KEY, []));
   const [folderOf, setFolderOf] = useState<Record<string, string>>(() => readJson(FOLDER_OF_KEY, {}));
   const [folderEdit, setFolderEdit] = useState<string | null>(null);
@@ -191,7 +194,10 @@ export function Sidebar(p: {
   const notify = (text: string, undo?: () => void) => setToast({ id: ++toastId.current, text, undo });
   const setArchived = (r: Row, on: boolean, quiet = false) => {
     if (on && !quiet) notify('Chat archived', () => setArchived(r, false));
-    setRowArchived(r, on, refresh, (e) => notify(`Could not ${on ? 'archive' : 'unarchive'} chat: ${e instanceof Error ? e.message : String(e)}`));
+    const closeTab = on && r.key === activeKey && !p.home;
+    const tab = p.activeKey;
+    void setRowArchived(r, on, refresh, (e) => notify(`Could not ${on ? 'archive' : 'unarchive'} chat: ${e instanceof Error ? e.message : String(e)}`))
+      .then((ok) => { if (ok && closeTab) window.dispatchEvent(new CustomEvent('canopy:close-tabs', { detail: { key: tab, mode: 'this' } })); });
   };
   const setProject = (r: Row, name: string | null, root: string | null) => {
     fetch('api/chats/project', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: r.key, name, root }) })
@@ -243,11 +249,13 @@ export function Sidebar(p: {
   const boardOpen = useBoardRoute().open; // board lane
   const autoOn = useAutomationsRoute() && !boardOpen && !p.settingsOpen;
   const breezeOn = useBreezeRoute() && !boardOpen && !p.settingsOpen;
+  const auditOn = useAuditRoute();
+  const me = useTeamMe();
   const forestOn = useForestRoute() && !boardOpen && !p.settingsOpen;
   // One menu item lights at a time: an open page (Settings, Board) wins over the list filter, which wins over Home.
   const boardOn = boardOpen && !p.settingsOpen;
   const inboxOn = useInboxRoute().open && !boardOpen && !p.settingsOpen;
-  const navFilter = boardOpen || inboxOn || autoOn || breezeOn || forestOn || p.settingsOpen ? '' : filter;
+  const navFilter = boardOpen || inboxOn || autoOn || breezeOn || forestOn || auditOn || p.settingsOpen ? '' : filter;
   const homeOn = p.home && navFilter !== '' && !['archived', STARRED_FILTER].includes(navFilter);
 
   const closeMenu = (refocus = true) => {
@@ -356,11 +364,11 @@ export function Sidebar(p: {
       placeholder="Folder or repo name"
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
-      onFocus={(e) => e.currentTarget.select()}
-      onBlur={() => finishProject(true)}
+      onFocus={(e) => { editDone.current = false; e.currentTarget.select(); }}
+      onBlur={() => { if (!editDone.current) finishProject(true); }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' && !composing(e.nativeEvent)) finishProject(true);
-        else if (e.key === 'Escape') finishProject(false);
+        const enter = e.key === 'Enter' && !composing(e.nativeEvent);
+        if (enter || (e.key === 'Escape' && !composing(e.nativeEvent))) { editDone.current = true; finishProject(enter); }
       }}
       className="h-7 min-w-0 flex-1 rounded-[4px] border border-border bg-transparent px-2 text-[13px] text-text placeholder:text-text-3"
     />
@@ -424,11 +432,11 @@ export function Sidebar(p: {
       placeholder="Folder name"
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
-      onFocus={(e) => e.currentTarget.select()}
-      onBlur={() => finishFolder(true)}
+      onFocus={(e) => { editDone.current = false; e.currentTarget.select(); }}
+      onBlur={() => { if (!editDone.current) finishFolder(true); }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' && !composing(e.nativeEvent)) finishFolder(true);
-        else if (e.key === 'Escape') finishFolder(false);
+        const enter = e.key === 'Enter' && !composing(e.nativeEvent);
+        if (enter || (e.key === 'Escape' && !composing(e.nativeEvent))) { editDone.current = true; finishFolder(enter); }
       }}
       className="h-7 min-w-0 flex-1 rounded-[4px] border border-border bg-transparent px-2 text-[13px] text-text placeholder:text-text-3"
     />
@@ -480,7 +488,7 @@ export function Sidebar(p: {
           onFocus={() => setRovingKey(r.key)}
           onContextMenu={(e) => {
           e.preventDefault();
-          setMenuKey(r.key);
+          if (!TEAM) setMenuKey(r.key);
         }}
       >
         {renaming === r.key ? (
@@ -490,11 +498,11 @@ export function Sidebar(p: {
               aria-label="Chat title"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              onFocus={(e) => e.currentTarget.select()}
-              onBlur={() => finishRename(r, true)}
+              onFocus={(e) => { editDone.current = false; e.currentTarget.select(); }}
+              onBlur={() => { if (!editDone.current) finishRename(r, true); }}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !composing(e.nativeEvent)) finishRename(r, true);
-                else if (e.key === 'Escape') finishRename(r, false);
+                const enter = e.key === 'Enter' && !composing(e.nativeEvent);
+                if (enter || (e.key === 'Escape' && !composing(e.nativeEvent))) { editDone.current = true; finishRename(r, enter); refocusTile(r.key); }
               }}
               className="h-7 w-full rounded-[4px] border border-border bg-transparent px-2 text-[14px] text-text"
             />
@@ -515,7 +523,7 @@ ${projectTip(r)}` : r.title}
             onKeyDown={(e) => {
               const order = navKeysRef.current;
               const at = order.indexOf(r.key);
-              if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey) || e.key === 'ArrowRight') {
+              if (!TEAM && (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey) || e.key === 'ArrowRight')) {
                 e.preventDefault();
                 setMenuKey(r.key);
                 return;
@@ -543,7 +551,7 @@ ${projectTip(r)}` : r.title}
             <span className="aw-chat-time">{ago(r.last, p.now)}</span>
           </button>
         )}
-        {renaming !== r.key && (
+        {!TEAM && renaming !== r.key && (
           <div className="aw-chat-actions absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
             <IconButton
               icon={MoreHorizontal}
@@ -563,7 +571,10 @@ ${projectTip(r)}` : r.title}
             folderId={folderOf[r.key]}
             onMove={(id) => moveChat(r.key, id)}
             archived={!!r.archived}
-            onArchive={(on) => setArchived(r, on)}
+            onArchive={(on) => {
+              if (on) { const order = navKeysRef.current; const i = order.indexOf(r.key); const next = order[i + 1] ?? order[i - 1]; if (next) focusKey(next); }
+              setArchived(r, on);
+            }}
             onRequestDelete={() => setDeleteKey(r.key)}
             chatKey={r.key}
             projects={projectChoices(machineProjects, r.host)}
@@ -644,6 +655,7 @@ ${projectTip(r)}` : r.title}
               <CanopyMark size={18} />
             </button>
           )}
+          {!TEAM && <>
           {/* board lane */}
           <button type="button" data-nav aria-current={boardOn ? 'page' : undefined} title="Board" onClick={() => openBoard()} className={`${navCls} ${boardOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <KanbanSquare size={16} />
@@ -661,10 +673,17 @@ ${projectTip(r)}` : r.title}
             <Trees size={16} />
             {!navCompact && 'Forest'}
           </button>
+          </>}
           <button type="button" data-nav aria-current={homeOn ? 'page' : undefined} title="Chats" onClick={() => { setFilter('all'); p.onHome(); }} className={`${navCls} ${homeOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <MessagesSquare size={16} />
             {!navCompact && 'Chats'}
           </button>
+          {TEAM ? me?.can.readAudit && (
+            <button type="button" data-nav aria-current={auditOn ? 'page' : undefined} title="Audit" onClick={openAudit} className={`${navCls} ${auditOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
+              <ShieldCheck size={16} />
+              {!navCompact && 'Audit'}
+            </button>
+          ) : <>
           <button type="button" data-nav aria-current={inboxOn ? 'page' : undefined} title="Inbox" onClick={() => openInbox()} className={`${navCls} ${inboxOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Inbox size={16} />
             {!navCompact && <>Inbox<Count n={waiting.length + inboxUnread} tone="var(--waiting)" /></>}
@@ -675,6 +694,7 @@ ${projectTip(r)}` : r.title}
               {!navCompact && c.name}
             </button>
           ))}
+          </>}
         </div>
 
         <div
@@ -682,10 +702,11 @@ ${projectTip(r)}` : r.title}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); setDropTarget(null); moveChat(e.dataTransfer.getData('text/canopy-chat'), null); }}
         >
-        <CanopiesSection compact={navCompact} settingsOpen={p.settingsOpen} />
+        {!TEAM && <CanopiesSection compact={navCompact} settingsOpen={p.settingsOpen} />}
 
         {ready && (
           <>
+            {!TEAM && (
             <div className={`aw-nav-section relative mt-4 flex items-center justify-between pb-1 ${navCompact ? 'px-2' : 'px-5'}`}>
               {navCompact ? <span className="text-[length:var(--fs-floor)] uppercase tracking-wider text-text-2" title={machinesLegend}>{heading || 'Projects'}</span> : <FoldTitle open={projectsOpen} onToggle={toggleProjects} label={heading || 'Projects'} title={machinesLegend} />}
               {!navCompact && (
@@ -699,7 +720,8 @@ ${projectTip(r)}` : r.title}
               )}
               {newProject && <NewProject onClose={() => setNewProject(false)} onCreated={(sp) => setFilter(sp.id)} />}
             </div>
-            {(navCompact || projectsOpen || !!query) && <div className={navCompact ? 'px-1' : 'px-3'}>
+            )}
+            {(navCompact || projectsOpen || TEAM || !!query) && <div className={navCompact ? 'px-1' : 'px-3'}>
               {!navCompact && (searchOpen || !!query) && (
                 <label className="aw-list-search flex h-8 min-w-0 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3 transition-[border-color] focus-within:border-border-strong">
                   <Search size={14} aria-hidden />
@@ -886,11 +908,19 @@ ${projectTip(r)}` : r.title}
           </button>
         )}
         <div className={`mt-auto flex items-center justify-between border-t border-border py-2 ${navCompact ? 'flex-col gap-1 px-1' : 'gap-2 px-3'}`}>
+          {TEAM ? <>
+            {!navCompact && <span className="min-w-0 px-2 leading-tight">
+              <span className="block truncate text-[length:var(--fs-body)] text-text">{me?.name || me?.email || ''}</span>
+              <span className="block text-[length:var(--fs-meta)] capitalize text-text-2">{me?.role ?? ''}</span>
+            </span>}
+            <IconButton icon={LogOut} label="Sign out" onClick={() => void signOut()} />
+          </> : <>
           <button type="button" title="Settings" onClick={p.onSettings} className={`flex h-8 items-center gap-2 rounded-[var(--radius-s)] px-2 text-[13px] text-text hover:bg-hover${navCompact ? ' w-full justify-center' : ''}`}>
             <Settings size={16} />
             {!navCompact && 'Settings'}
           </button>
           {!navCompact && p.footer}
+          </>}
         </div>
     </nav>
   );

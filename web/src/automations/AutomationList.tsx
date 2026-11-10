@@ -52,8 +52,8 @@ export function AutomationList(p: AutomationListProps) {
                 </span>
                 <span className="truncate text-[length:var(--fs-body)] font-semibold text-text">{a.name}</span>
                 <span className="flex items-center gap-1.5 text-[length:var(--fs-meta)] text-text-2">
-                  <span className="min-w-0 truncate">{p.projectName(a.cwd)}{a.lastRun ? ` · ${formatRunAt(a.lastRun.startedAt)}` : ''}</span>
-                  <span className="ml-auto shrink-0">{modelLine(a)}</span>
+                  <span className="flex min-w-0 flex-1"><span className="truncate">{p.projectName(a.cwd)}</span>{a.lastRun && <span className="shrink-0 whitespace-nowrap">&nbsp;· {formatRunAt(a.lastRun.startedAt)}</span>}</span>
+                  <span className="max-w-[40%] shrink-0 truncate text-right">{modelLine(a)}</span>
                 </span>
               </button>
               <div className="absolute right-3 top-2.5">

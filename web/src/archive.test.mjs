@@ -95,3 +95,14 @@ test('archive accepted, then a failed Undo keeps the chat archived', async () =>
   pending[2].resolve();
   await settle();
 });
+
+test('an archive that Undo replaced reports false, so the caller does not close the tab', async () => {
+  const pending = [];
+  answer = () => new Promise((resolve) => pending.push(resolve));
+  const before = row(false);
+  const archived = setRowArchived(before, true, () => {}, () => {});
+  const undone = setRowArchived(before, false, () => {}, () => {});
+  pending[0]();
+  pending[1]();
+  assert.deepEqual([await archived, await undone], [false, true]);
+});

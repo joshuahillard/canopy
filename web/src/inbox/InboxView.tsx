@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCheck, ChevronLeft, ExternalLink, RefreshCw, Search } from 'lucide-react';
 import { fetchInboxDetails, fetchInboxItems, githubPrAction, githubRepos, linearTeams, useConnectors } from '../connectors/api';
 import { applyInboxFilters, hasActiveInboxFilters, inboxFetchState, inboxItemRef, inboxItemStatus, loadInboxFilters, saveInboxFilters } from '../connectors/inboxFilters';
@@ -9,7 +9,7 @@ import { Markdown, markdownStyles } from '../markdown';
 import { useProjects } from '../projects/projects';
 import { safeHref } from '../safeHref';
 import { ago } from '../sidebarRows';
-import { Button, IconButton, Menu, Panel, Segmented } from '../ui';
+import { Button, IconButton, Menu, PageHeader, Panel, Segmented } from '../ui';
 import { InboxComments } from './InboxComments';
 import { InboxConnectMenu } from './InboxConnectMenu';
 import { InboxFiltersMenu } from './InboxFiltersMenu';
@@ -82,8 +82,10 @@ function Detail({ item, onChanged }: { item: InboxItem; onChanged: () => void })
   const href = safeHref(item.url);
   const actions = item.kind === 'pr' ? PR_ACTIONS[inboxItemStatus(item)] : [];
 
+  const inFlight = useRef(false);
   const run = async () => {
-    if (!confirm) return;
+    if (!confirm || inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     try {
       await githubPrAction(item, confirm.value);
@@ -91,7 +93,7 @@ function Detail({ item, onChanged }: { item: InboxItem; onChanged: () => void })
       onChanged();
     } catch (e) {
       setError(errText(e, 'That action did not work.'));
-    } finally { setBusy(false); }
+    } finally { inFlight.current = false; setBusy(false); }
   };
 
   return (
@@ -212,8 +214,9 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
   else body = shown.map((i) => <InboxMiniCard key={inboxKey(i)} item={i} active={current ? inboxKey(i) === inboxKey(current) : false} unseen={isInboxItemUnseen(seen, i)} onSelect={() => setSelected(inboxKey(i))} />);
 
   return (
-    <main id="main" tabIndex={-1} aria-label="Inbox" className="flex h-full flex-col gap-4 p-6">
-      <h1 className="nk-page-title">Inbox</h1>
+    <main id="main" tabIndex={-1} aria-label="Inbox" className="relative isolate flex h-full flex-col p-[var(--space-6)]">
+      <div className="dg-field-pin !absolute !-z-10 inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
+      <PageHeader title="Inbox" />
       <div className="ib-split flex min-h-0 flex-1 gap-4" data-reading={current && (!phone || selected) ? '' : undefined}>
         <Panel glass padded={false} className="ib-list flex w-96 shrink-0 flex-col">
           <div className="flex flex-col gap-2 p-3">

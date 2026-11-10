@@ -4,13 +4,14 @@
   "type": "module",
   "scripts": {
     "start": "node server/server.mjs",
-    "test": "node --import ./shared/test-env.mjs --test --test-timeout=120000 \"shared/*.test.mjs\" \"server/*.test.mjs\" \"server/connectors/*.test.mjs\" \"server/forest/*.test.mjs\" \"deploy/*.test.mjs\"",
+    "test": "node --import ./shared/test-env.mjs --test --test-timeout=120000 \"shared/*.test.mjs\" \"server/*.test.mjs\" \"server/connectors/*.test.mjs\" \"server/forest/*.test.mjs\" \"server/team/*.test.mjs\" \"server/infra/*.test.mjs\" \"server/sandbox/*.test.mjs\" \"deploy/*.test.mjs\"",
     "test:web": "node --test \"web/src/**/*.test.mjs\"",
     "test:py": "python -I -m unittest discover -s tools -p \"*test*.py\" && python -I -m unittest discover -s tailer -p \"*test*.py\"",
     "tauri": "tauri"
   },
   "dependencies": {
-    "@lydell/node-pty": "^1.2.0-beta.18"
+    "@lydell/node-pty": "^1.2.0-beta.18",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"

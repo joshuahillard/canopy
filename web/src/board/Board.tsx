@@ -139,7 +139,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     window.clearTimeout(retryTimer.current); retries.current = 0; setSaving('idle');
     if (!path) { setFile(null); return; }
     let live = true;
-    setFile(null); setFileError(null); setGrab(null); setEditingId(null); setDetailId(null); setArchiveOpen(false); setWork(null); setSelected(new Set()); setFieldsOpen(false);
+    setFile(null); setFileError(null); setGrab(null); setEditingId(null); setDetailId(null); setArchiveOpen(false); setWork(null); setSelected(new Set()); setFieldsOpen(false); setFilter({ machine: '', model: '', folder: '', tag: '', q: '' });
     const ac = new AbortController();
     const from = vault.path;
     getBoardFile(path, ac.signal).then((f) => { if (live && pathRef.current === path) { base.current = f.board; fileVault.current = from; setFile(f); } }, (e: Error) => { if (live) setFileError(e.message); });
@@ -291,10 +291,13 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   useEffect(() => {
     if (!path || !file) return;
     const ac = new AbortController();
+    let seq = 0;
     const tick = async () => {
       if (document.visibilityState !== 'visible' || busy || inflight.current || dirty.current) return;
+      const mine = ++seq;
       try {
         const res = await getBoardFile(path, ac.signal);
+        if (mine !== seq) return; // a newer poll started, so this one is stale
         const cur = fileRef.current;
         if (pathRef.current !== path || res.path !== path || !cur || cur.path !== path) return;
         if (res.version !== cur.version && !inflight.current && !dirty.current && !grabRef.current && !drag.current) {

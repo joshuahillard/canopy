@@ -99,7 +99,7 @@ function parseLessons(text) {
 // stage-bundle.mjs writes version.json next to the bundled server; a checkout has none and reports "dev".
 const APP_VERSION = (() => { try { return JSON.parse(fs.readFileSync(new URL("./version.json", import.meta.url), "utf8")).version || "dev"; } catch { return "dev"; } })();
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, openSpawn = spawnProcess, secretsDir, auth = createAuth(secretsDir), phone = createPhone({ dir: secretsDir ?? dataDir }), lookupTailscale = async () => "", topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze(), forestLink = createForestLink({ file: path.join(dataDir, "..", "forest.json") }), connectors = sharedConnectors, maxStreamClients = 64 } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, openSpawn = spawnProcess, secretsDir, auth = createAuth(secretsDir), phone = createPhone({ dir: secretsDir ?? dataDir }), lookupTailscale = async () => "", topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze(), forestLink = createForestLink({ file: path.join(dataDir, "..", "forest.json") }), connectors = sharedConnectors, maxStreamClients = 64, maxStreamBacklog = 4 << 20 } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -309,6 +309,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   };
   // The state is megabytes; encode its frame once per version, not once per open stream.
   const send = (res, type, data) => {
+    // A stream whose reader stopped would make the server buffer without limit: drop it.
+    if (res.sock.writableLength + res.writableLength + (res.readableLength ?? 0) > maxStreamBacklog) return res.sock.destroy();
     if (type !== "state" || data !== state) return res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
     const body = stateBody().body;
     return res.write(body.frame ??= Buffer.from(`event: state\ndata: ${body.text}\n\n`));
@@ -785,6 +787,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive", vary: "Accept-Encoding", ...(compress ? { "content-encoding": "gzip" } : {}) });
       const stream = compress ? createGzip({ flush: zlibConstants.Z_SYNC_FLUSH }) : res;
       if (compress) stream.pipe(res);
+      stream.sock = req.socket;
       send(stream, "state", settle());
       clients.add(stream);
       req.on("close", () => { clients.delete(stream); if (compress) stream.destroy(); });
@@ -838,7 +841,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const socketTimer = setInterval(() => { phone.sweep(); for (const token of phoneSockets.keys()) phone.touch(token); }, 60_000);
   socketTimer.unref();
   server.on("close", () => { clearInterval(tsTimer); clearInterval(socketTimer); });
-  server.on("upgrade", (req, socket) => {
+  server.on("upgrade", (req, socket, head) => {
+    if (head?.length) socket.unshift(head);
     const deny = (line) => { socket.write(`HTTP/1.1 ${line}\r\n\r\n`); socket.destroy(); };
     let wsPath;
     try { wsPath = new URL(req.url, "http://x").pathname; } catch { return deny("400 Bad Request"); }

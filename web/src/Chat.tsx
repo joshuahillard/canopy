@@ -5,7 +5,9 @@ import { ArrowDown, FileDiff, Network, Pencil, Pin, Star } from 'lucide-react';
 import type { Session, State } from './shared';
 import { Button, IconButton } from './ui';
 import { useReducedMotionLive } from './ui/motion';
-import { liveIdFromKey, liveKey, updateSession, type LiveSessionInfo } from './api';
+import { liveIdFromKey, liveKey, updateSession, type LiveSessionInfo, type LiveStatus } from './api';
+import { ENGINES, engineOf } from './models';
+import { TEAM } from './team';
 import { ChatVaultButtons } from './vault/ChatVaultButtons'; // board lane
 import { ChatBoardButton } from './board/ChatBoardButton'; // board lane
 import { COMMAND_EVENT } from './useShortcuts';
@@ -56,11 +58,18 @@ const MessageRow = memo(function MessageRow({ id, ts, text, mine, streaming, cap
   && a.first === b.first && a.retryText === b.retryText && a.onQuote === b.onQuote && a.link === b.link && a.ts === b.ts
   && a.onSend === b.onSend && a.onOpenTree === b.onOpenTree);
 
+const POD: Partial<Record<LiveStatus, string>> = { starting: 'Pod starting', ended: 'Pod ended', error: 'Pod failed' };
+/** Team chats: agent, repo, pod state and start time under the title. */
+const teamMeta = (info: LiveSessionInfo) => [
+  ENGINES.find((e) => e.id === engineOf(info.model))?.label, (info.cwd.length > 60 ? `${info.cwd.slice(0, 57)}...` : info.cwd) || 'No repository', POD[info.status] ?? 'Pod running',
+  `Started ${new Date(info.created).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`,
+].filter(Boolean).join(' · ');
+
 // Header buttons draw their own focus ring so it shows on the glass pill, the Files, Share and Canopy buttons included.
 const HEADER_FOCUS = '.aw-chat-head .nk-btn:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); border-radius: var(--radius-s); } .aw-chat-head .nk-btn:focus-visible::before { outline: none; }';
 
-function Header({ title, loading, liveId, chatKey, canopyOpen, onToggleCanopy, onUpdated, exportData, onFiles, extra }: {
-  extra?: ReactNode;
+function Header({ title, loading, liveId, chatKey, canopyOpen, onToggleCanopy, onUpdated, exportData, onFiles, extra, meta }: {
+  extra?: ReactNode; meta?: string;
   title: string; loading: boolean; liveId: string | null; chatKey?: string; canopyOpen?: boolean; onToggleCanopy?: () => void; onUpdated: () => void;
   exportData: () => { meta: ExportMeta; rows: ExportRow[] }; onFiles?: () => void;
 }) {
@@ -71,6 +80,13 @@ function Header({ title, loading, liveId, chatKey, canopyOpen, onToggleCanopy, o
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   useEffect(() => { setSavedTitle(title); }, [title]);
+  const head = useRef<HTMLElement>(null);
+  const wasEditing = useRef(false);
+  // Closing the editor (Esc, Cancel or Save) returns focus to Rename instead of dropping it to the page.
+  useEffect(() => {
+    if (wasEditing.current && !editing) head.current?.querySelector<HTMLElement>('[aria-label="Rename chat"]')?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
   const rename = async () => {
     if ((!liveId && !chatKey) || !draft.trim() || saving) return;
     setSaving(true); setError('');
@@ -81,16 +97,16 @@ function Header({ title, loading, liveId, chatKey, canopyOpen, onToggleCanopy, o
     catch (e) { setError(`Could not rename chat: ${errorText(e)}`); }
     finally { setSaving(false); }
   };
-  return <header className="aw-chat-head @container relative z-20 shrink-0 bg-surface px-6 pb-3 pt-5">
+  return <header ref={head} className="aw-chat-head @container relative z-20 shrink-0 px-6 pb-3 pt-5">
     <style>{HEADER_FOCUS}</style>
     <div className="flex flex-nowrap items-center gap-2 [&>*]:shrink-0">
       {editing ? <form className="!shrink flex min-w-0 flex-1 items-center gap-2" onSubmit={(e) => { e.preventDefault(); void rename(); }}>
-        <input aria-label="Chat title" autoFocus value={draft} disabled={saving} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setEditing(false); } }} className="min-w-0 flex-1 rounded border border-border bg-raised px-2 py-1 text-base text-text" />
+        <input aria-label="Chat title" autoFocus value={draft} disabled={saving} onChange={(e) => setDraft(e.target.value)} maxLength={120} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setEditing(false); } }} className="min-w-0 flex-1 rounded border border-border bg-raised px-2 py-1 text-base text-text" />
         <Button type="submit" disabled={saving || !draft.trim()}>Save</Button><Button disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
       </form> : <h1 title={savedTitle} className="!shrink min-w-[min(12rem,45%)] flex-1 basis-0 truncate text-[17px] leading-[24px] font-medium tracking-[-0.01em] text-text">{savedTitle}</h1>}
-      {(liveId || chatKey) && !editing && <IconButton className="@max-[34rem]:!hidden" icon={Pencil} label="Rename chat" onClick={() => { setDraft(savedTitle); setEditing(true); }} />}
-      {chatKey && !editing && <IconButton icon={Star} label={mark.starred ? 'Remove star' : 'Star chat'} active={!!mark.starred} className={`@max-[34rem]:!hidden${mark.starred ? ' aw-starred' : ''}`} onClick={() => setMark(chatKey, { starred: !mark.starred })} />}
-      {chatKey && !editing && <IconButton className="@max-[34rem]:!hidden" icon={Pin} label={mark.pinned ? 'Unpin chat' : 'Pin chat to top'} active={!!mark.pinned} onClick={() => setMark(chatKey, { pinned: !mark.pinned })} />}
+      {!TEAM && (liveId || chatKey) && !editing && <IconButton className="@max-[34rem]:!hidden" icon={Pencil} label="Rename chat" onClick={() => { setDraft(savedTitle); setEditing(true); }} />}
+      {!TEAM && chatKey && !editing && <IconButton icon={Star} label={mark.starred ? 'Remove star' : 'Star chat'} active={!!mark.starred} className={`@max-[34rem]:!hidden${mark.starred ? ' aw-starred' : ''}`} onClick={() => setMark(chatKey, { starred: !mark.starred })} />}
+      {!TEAM && chatKey && !editing && <IconButton className="@max-[34rem]:!hidden" icon={Pin} label={mark.pinned ? 'Unpin chat' : 'Pin chat to top'} active={!!mark.pinned} onClick={() => setMark(chatKey, { pinned: !mark.pinned })} />}
       {!editing && onFiles && <Button variant="ghost" icon={FileDiff} aria-label="Files changed" title="Files changed" onClick={onFiles}><span className="aw-hdr-label">Files</span></Button>}
       {/* Kept mounted while loading or renaming so palette export commands always have a listener. */}
       <ExportMenu data={exportData} hidden={editing} waiting={loading} />
@@ -98,6 +114,7 @@ function Header({ title, loading, liveId, chatKey, canopyOpen, onToggleCanopy, o
       {onToggleCanopy && <IconButton icon={Network} label="Canopy" className="aw-canopy-opener" aria-expanded={!!canopyOpen} aria-controls="aw-canopy-panel"
         title={canopyOpen ? 'Hide Canopy panel' : 'Show Canopy panel'} onClick={onToggleCanopy} />}
     </div>
+    {meta && <p title={meta} className="mt-0.5 truncate text-[length:var(--fs-meta)] text-text-2">{meta}</p>}
     {error && <p role="alert" className="mt-2 text-[13px] text-stale">{error}</p>}
   </header>;
 }
@@ -257,12 +274,14 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
   const renamed = info?.renamed ? info.title : undefined;
   const title = renamed || synopsis || cleanTitle(firstAsk || info?.title || session?.project || (info?.cwd ? basename(info.cwd) : 'Chat'));
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
+    <div className="dg-field-pin !absolute inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
     <style>{markdownStyles}</style>
     <Header title={title} loading={loading} liveId={liveId} chatKey={chatKey} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} onUpdated={refresh}
-      onFiles={session?.session_id ? () => setFilesOpen(true) : undefined}
+      onFiles={!TEAM && session?.session_id ? () => setFilesOpen(true) : undefined}
+      meta={TEAM && info ? teamMeta(info) : undefined}
       exportData={() => ({ rows, meta: { title, host: info?.host ?? session?.host ?? localHost(), cwd: info?.cwd ?? session?.cwd, branch: session?.git_branch, model: info?.model ?? session?.model,
         started: session?.started ?? info?.created, updated: session?.last_seen ?? info?.updated, tokens, cost, estimated, status: busy ? 'working' : session?.status ?? info?.status, partial: !!liveId && handle.hasEarlier } })}
-      extra={<>{/* board lane */}<ChatVaultButtons session={session} sessionKey={chatKey ?? ''} title={title} messages={rows.filter((row): row is Extract<Row, { kind: 'message' }> => row.kind === 'message' && !row.streaming).map((row) => ({ mine: row.mine, text: row.text }))} /><ChatBoardButton sessionKey={chatKey ?? ''} title={title} /><ChatLinearButton sessionKey={chatKey ?? ''} branch={session?.git_branch ?? undefined} title={title} texts={rows.filter((row): row is Extract<Row, { kind: 'message' }> => row.kind === 'message' && !row.streaming).map((row) => row.text).reverse()} lastReply={[...rows].reverse().find((row): row is Extract<Row, { kind: 'message' }> => row.kind === 'message' && !row.mine && !row.streaming)?.text} /></>} />
+      extra={!TEAM && <>{/* board lane */}<ChatVaultButtons session={session} sessionKey={chatKey ?? ''} title={title} messages={rows.filter((row): row is Extract<Row, { kind: 'message' }> => row.kind === 'message' && !row.streaming).map((row) => ({ mine: row.mine, text: row.text }))} /><ChatBoardButton sessionKey={chatKey ?? ''} title={title} /><ChatLinearButton sessionKey={chatKey ?? ''} branch={session?.git_branch ?? undefined} title={title} texts={rows.filter((row): row is Extract<Row, { kind: 'message' }> => row.kind === 'message' && !row.streaming).map((row) => row.text).reverse()} lastReply={[...rows].reverse().find((row): row is Extract<Row, { kind: 'message' }> => row.kind === 'message' && !row.mine && !row.streaming)?.text} /></>} />
     <div className="sr-only" aria-live="polite" aria-relevant="additions" aria-label="Assistant messages">
       {rows.filter(row => row.kind === 'message' && !row.mine && !row.streaming).slice(-1).map(row => row.kind === 'message' ? <p key={row.key}>Assistant: {row.text}</p> : null)}
     </div>
@@ -305,7 +324,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
           <ArrowDown size={14} aria-hidden />Latest
         </button>
       )}
-      <Composer liveId={liveId} cwd={info?.cwd ?? session?.cwd ?? undefined} info={info} handle={handle} active={active} refresh={refresh} text={draft} setText={setDraft} textarea={textarea} mascot={mascot} busy={!!busy} />
+      <Composer liveId={liveId} cwd={info?.cwd ?? session?.cwd ?? undefined} host={session?.host ?? info?.host} info={info} handle={handle} active={active} refresh={refresh} text={draft} setText={setDraft} textarea={textarea} mascot={mascot} busy={!!busy} />
     </div>
   </section>;
 }

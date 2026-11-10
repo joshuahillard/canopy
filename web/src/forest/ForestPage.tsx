@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { MessageSquare, Plus, Settings2, Trash2 } from 'lucide-react';
 import { Button, GlassOverlay, IconButton, PageHeader, Segmented } from '../ui';
 import { call } from '../settings/ui';
@@ -15,13 +15,19 @@ function Mark({ color, size = 28 }: { color: string; size?: number }) {
 
 const dotOf = (status?: string) => (status === 'working' ? 'is-busy' : status === 'waiting' ? 'is-wait' : '');
 const running = (a: Activity[]) => a.filter((x) => x.status === 'working' || x.status === 'waiting');
+const FrPage = ({ children }: { children: ReactNode }) => (
+  <div className="fr-page relative isolate !p-[var(--space-6)]">
+    <div className="dg-field-pin !absolute !-z-10 inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
+    {children}
+  </div>
+);
 
 export function ForestPage() {
   const { view, error, act } = useForest();
-  if (!view) return <div className="fr-page"><p className="fr-quiet" role="status">{error ?? 'Loading Forest…'}</p></div>;
+  if (!view) return <FrPage><p className="fr-quiet" role="status">{error ?? 'Loading Forest…'}</p></FrPage>;
   if (!view.linked) return <JoinForest act={act} />;
   const s = view.state;
-  if (!s) return <div className="fr-page"><PageHeader title={view.orgName || 'Forest'} subtitle="Waiting for the Forest host. Canopy keeps trying." /></div>;
+  if (!s) return <FrPage><PageHeader title={view.orgName || 'Forest'} subtitle="Waiting for the Forest host. Canopy keeps trying." /></FrPage>;
   return <Forest s={s} shareProjects={view.shareProjects} act={act} />;
 }
 
@@ -32,7 +38,7 @@ function Forest({ s, shareProjects, act }: { s: HostState; shareProjects: string
   const agents = s.members.reduce((n, m) => n + running(s.activity[m.id] ?? []).length, 0);
   const plan = s.plans.find((p) => p.id === openPlan) ?? null;
   return (
-    <div className="fr-page">
+    <FrPage>
       <PageHeader
         title={s.org?.name || 'Forest'}
         subtitle={`${s.members.length} ${s.members.length === 1 ? 'member' : 'members'}, ${agents} ${agents === 1 ? 'agent' : 'agents'} running`}
@@ -61,7 +67,7 @@ function Forest({ s, shareProjects, act }: { s: HostState; shareProjects: string
       {plan && <PlanSheet p={plan} s={s} act={act} onClose={() => setOpenPlan(null)} />}
       <NewPlan open={adding} act={act} onClose={() => setAdding(false)} />
       <TeamSettings open={settings} s={s} shareProjects={shareProjects} act={act} onClose={() => setSettings(false)} />
-    </div>
+    </FrPage>
   );
 }
 
@@ -295,10 +301,10 @@ function JoinForest({ act }: { act: Act }) {
     setBusy(false);
   };
   return (
-    <div className="fr-page">
+    <FrPage>
       <PageHeader title="Forest" subtitle="A Forest is a shared space for a team: who is working on what, team plans, and team instructions every member's agents load. This Canopy is not in one yet." />
       <form className="fr-forest fr-join" onSubmit={join}>
-        <Mark color="var(--accent-text)" size={40} />
+        <CanopyMark size={40} />
         <h2 className="fr-title">Join a Forest</h2>
         <p className="fr-meta">Ask the Forest owner for the host address and an invite code. Nothing is shared until you pick projects in Team settings.</p>
         <p className="fr-meta">Working alone? You do not need a Forest. Starting one for a team means running the host once on a reachable machine:</p>
@@ -310,6 +316,6 @@ function JoinForest({ act }: { act: Act }) {
         <Problem text={err} />
         <Button type="submit" variant="primary" disabled={busy || !hostUrl.trim() || !code.trim() || !name.trim()}>{busy ? 'Joining…' : 'Join'}</Button>
       </form>
-    </div>
+    </FrPage>
   );
 }

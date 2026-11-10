@@ -133,7 +133,7 @@ export function Column(p: ColumnProps) {
     header = (
       <input ref={nameEl} className="bd-col-rename" defaultValue={list.title} aria-label="List name"
         onKeyDown={(e) => {
-          if (e.key === 'Enter') { e.preventDefault(); const v = e.currentTarget.value.trim(); if (v) p.onRename(v); setRenaming(false); }
+          if (e.key === 'Enter') { e.preventDefault(); const v = e.currentTarget.value.trim(); if (v) p.onRename(v); cancelled.current = true; setRenaming(false); }
         }}
         onBlur={(e) => { if (cancelled.current) return; const v = e.currentTarget.value.trim(); if (v && v !== list.title) p.onRename(v); setRenaming(false); }} />
     );
