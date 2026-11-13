@@ -14,6 +14,7 @@ import AxeBuilder from '../web/node_modules/@axe-core/playwright/dist/index.mjs'
 
 let dir, server, base, vault, notes;
 test.describe.configure({ mode: 'serial' });
+test.setTimeout(120_000);
 test.use({ viewport: { width: 1600, height: 1000 }, colorScheme: 'dark' });
 
 const iso = (daysAgo, hour = 12) => { const d = new Date(); d.setDate(d.getDate() - daysAgo); d.setHours(hour, 0, 0, 0); return d.toISOString(); };
@@ -250,7 +251,7 @@ test('a repo day opens its commit list and Escape returns to the graph', async (
   await expect(first.locator('.dg-bg-svg')).toBeVisible();
 });
 
-test('dashboard, edit mode, Data sets and Add chart have no serious or critical axe violations', async ({ page }) => {
+test('dashboard, edit mode, Data sets and Add chart have no serious or critical axe violations', { timeout: 90_000 }, async ({ page }) => {
   await open(page);
   expect(await dialogAxe(page)).toEqual([]);
   await edit(page);

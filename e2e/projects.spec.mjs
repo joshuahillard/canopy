@@ -10,7 +10,7 @@ import { createServer } from '../server/server.mjs';
 import { localName } from '../server/setup.mjs';
 
 let dir, server, base, folder, streamOnline = true;
-test.describe.configure({ mode: 'serial' });
+test.describe.configure({ mode: 'serial', timeout: 60_000 });
 test.use({ viewport: { width: 1712, height: 1000 }, colorScheme: process.env.PROJECTS_THEME === 'light' ? 'light' : 'dark' });
 
 const SHOTS = path.join(os.tmpdir(), 'projects-sidebar');

@@ -14,7 +14,7 @@ const SIZES = [[1712, 1000], [2560, 1440]];
 const VARIANT = process.env.FOLLOW_VARIANT || 'final';
 const SHOTS = process.env.FOLLOW_SHOTS;
 let dir, server, base;
-test.describe.configure({ mode: 'default', retries: 0 });
+test.describe.configure({ mode: 'default', retries: 0, timeout: 120_000 });
 test.setTimeout(120_000);
 test.use({ colorScheme: 'dark', deviceScaleFactor: 1 });
 

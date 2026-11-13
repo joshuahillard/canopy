@@ -17,6 +17,8 @@ export type MenuEntry =
 
 export interface MenuProps {
   label: string;
+  /** Accessible name on the portaled menu; defaults to `label`. */
+  menuLabel?: string;
   title?: string;
   trigger: ReactNode;
   entries: MenuEntry[];
@@ -31,7 +33,8 @@ export interface MenuProps {
 type Item = Extract<MenuEntry, { value: string }>;
 const isItem = (e: MenuEntry): e is Item => 'value' in e;
 
-export function Menu({ label, title, trigger, entries, value, onSelect, disabled, className = '', width = 260, iconOnly = false }: MenuProps) {
+export function Menu({ label, menuLabel, title, trigger, entries, value, onSelect, disabled, className = '', width = 260, iconOnly = false }: MenuProps) {
+  const menuAria = menuLabel ?? label;
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; maxHeight: number }>({ left: 0, maxHeight: 320 });
@@ -66,9 +69,13 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
     else setPos({ left, top: r.bottom + 6, maxHeight: Math.min(360, below) });
   }, [open, width]);
 
-  useEffect(() => { if (open) list.current?.focus(); }, [open]);
   useEffect(() => {
-    if (open && active >= 0) document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: 'nearest' });
+    if (!open) return;
+    if (active >= 0) {
+      const el = document.getElementById(`${id}-${active}`);
+      el?.scrollIntoView({ block: 'nearest' });
+      el?.focus();
+    } else list.current?.focus();
   }, [open, active, id]);
 
   useEffect(() => {
@@ -97,10 +104,22 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
     setActive(enabled[next]);
   };
 
+  const tabAway = (back: boolean) => {
+    setOpen(false);
+    const el = btn.current;
+    if (!el) return;
+    window.setTimeout(() => {
+      const tabbable = Array.from(document.querySelectorAll<HTMLElement>('a[href],button,input,select,textarea,[tabindex]'))
+        .filter((n) => !(n as HTMLButtonElement).disabled && n.tabIndex >= 0 && n.getClientRects().length);
+      const i = tabbable.indexOf(el);
+      tabbable[i + (back ? -1 : 1)]?.focus();
+    }, 0);
+  };
+
   const onListKey = (e: KeyboardEvent) => {
     const stop = () => { e.preventDefault(); e.stopPropagation(); e.nativeEvent.stopPropagation(); };
     if (e.key === 'Escape') { stop(); close(true); }
-    else if (e.key === 'Tab') { stop(); close(true); }
+    else if (e.key === 'Tab') { stop(); tabAway(e.shiftKey); }
     else if (e.key === 'ArrowDown') { stop(); step(1); }
     else if (e.key === 'ArrowUp') { stop(); step(-1); }
     else if (e.key === 'Home') { stop(); if (enabled.length) setActive(enabled[0]); }
@@ -122,6 +141,7 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
 
   const onBtnKey = (e: KeyboardEvent) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openMenu(); }
+    else if ((e.key === 'Enter' || e.key === ' ') && !open) { e.preventDefault(); openMenu(); }
   };
 
   const current = value !== undefined ? items.find((it) => it.value === value)?.label : undefined;
@@ -154,7 +174,7 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
             ref={list}
             id={`${id}-menu`}
             role="menu"
-            aria-label={label}
+            aria-label={menuAria}
             aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}
             tabIndex={-1}
             onKeyDown={onListKey}
