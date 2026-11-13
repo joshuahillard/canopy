@@ -123,7 +123,6 @@ export function ContextMenuHost() {
     <div
       ref={ref}
       role="menu"
-      data-floating=""
       className="glass"
       aria-label="Context menu"
       tabIndex={-1}

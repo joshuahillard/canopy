@@ -157,7 +157,6 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
             animate="shown"
             exit="exit"
             style={{ position: 'fixed', left: pos.left, top: pos.top, bottom: pos.bottom, width, maxWidth: 'calc(100vw - 16px)', maxHeight: pos.maxHeight, zIndex: 1000 }}
-            data-floating=""
             className="glass overflow-y-auto rounded-[var(--radius-s)] border border-border p-1 shadow-xl outline-none"
           >
             {entries.map((en, k) => {
