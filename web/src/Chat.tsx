@@ -14,7 +14,7 @@ import { COMMAND_EVENT } from './useShortcuts';
 import { useFullTrails } from './canopy/useFullTrails';
 import { useLiveSessions, useSession, useSessionHistory, useTitles, type ChatItem } from './useSession';
 import { Markdown, markdownStyles } from './markdown';
-import { cleanTitle } from './sessions';
+import { openChatTitle } from './chatTitle';
 import { ChatActions, isAutomaticContinuation } from './chatActions';
 import { ChatLinearButton } from './connectors/ChatLinearButton';
 import { VineLeaf } from './canopy/Vine';
@@ -33,7 +33,7 @@ import { stepTurn } from './qol/turns';
 import type { ExportMeta, ExportRow } from './qol/exportChat';
 import { localHost } from './machines';
 
-import { basename, conversationRows, stepLabel, type Row, type ToolRow } from './chatRows';
+import { conversationRows, stepLabel, type Row, type ToolRow } from './chatRows';
 import { Grow, Settle, ToolRun, WorkingLeaves } from './ChatSteps';
 import { Composer, errorText } from './Composer';
 
@@ -130,8 +130,9 @@ function LoadAll({ load }: { load: () => Promise<void> }) {
 export const earlierMissing = (events: { event: string; source?: string }[]) =>
   events.length > 0 && !events.some((e) => e.event === 'SessionStart' && (!e.source || e.source === 'startup'));
 
-function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggleCanopy, active, refresh, mascot }: {
+function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggleCanopy, active, refresh, mascot, sessionKey, state, lives }: {
   session: Session | null; info: LiveSessionInfo | null; liveId: string | null; live: boolean; onOpenTree?: () => void; canopyOpen?: boolean; onToggleCanopy?: () => void; active: boolean; refresh: () => void; mascot: boolean;
+  sessionKey?: string; state: State; lives: LiveSessionInfo[];
 }) {
   const titles = useTitles();
   const handle = useSession(liveId);
@@ -267,12 +268,10 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
 
   const results = handle.items.filter((item): item is Extract<ChatItem, { kind: 'result' }> => item.kind === 'result');
   const { tokens, cost, estimated } = chatTotals(session, results);
-  const firstUser = handle.items.find(item => item.kind === 'user' && item.text.trim() && !item.text.trimStart().startsWith('<') && !isAutomaticContinuation(item.text));
-  const firstAsk = (history.firstAsk && !isAutomaticContinuation(history.firstAsk) ? history.firstAsk : undefined) || (firstUser?.kind === 'user' ? firstUser.text : undefined)
-    || session?.trail.find(t => t.kind === 'ask' && !t.agent_id && t.iteration === 1 && !isAutomaticContinuation(t.text))?.text;
-  const synopsis = session ? titles[session.key] : undefined;
-  const renamed = info?.renamed ? info.title : undefined;
-  const title = renamed || synopsis || cleanTitle(firstAsk || info?.title || session?.project || (info?.cwd ? basename(info.cwd) : 'Chat'));
+  const title = useMemo(
+    () => (sessionKey ? openChatTitle(sessionKey, state, lives, titles) : openChatTitle(session?.key ?? '', state, lives, titles)),
+    [sessionKey, session?.key, state, lives, titles],
+  );
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
     <div className="dg-field-pin !absolute inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
     <style>{markdownStyles}</style>
@@ -339,5 +338,6 @@ export function Chat({ session, state, live, onOpenTree, canopyOpen, onToggleCan
   const info = sessions.find((s) => s.id === liveId) ?? null;
   const current = selected ?? (info?.claudeSessionId ? Object.values(state.sessions).find((s) => s.session_id === info.claudeSessionId) ?? null : null);
   if (!liveId && !current) return <div className="flex h-full items-center justify-center text-sm text-text-2">Choose a chat from the sidebar.</div>;
-  return <ChatPane key={liveId ?? current?.key} session={current} info={info} liveId={liveId} live={live} onOpenTree={onOpenTree} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} active={active} refresh={refresh} mascot={mascot} />;
+  return <ChatPane key={liveId ?? current?.key} session={current} info={info} liveId={liveId} live={live} onOpenTree={onOpenTree} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} active={active} refresh={refresh} mascot={mascot}
+    sessionKey={sessionKey} state={state} lives={sessions} />;
 }

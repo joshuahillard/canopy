@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sessionTitle } from './synopsis.ts';
+import { plainChatTitle, sessionTitle } from './synopsis.ts';
 
 const t = (kind, text, extra = {}) => ({ ts: 't', kind, text, iteration: 0, ...extra });
 
@@ -12,6 +12,11 @@ test('a chat with no prompt is named by its first own tool step, cut at a word t
 test('with no tool step, the first sentence of the first reply names it', () => {
   assert.equal(sessionTitle({ ask: '', trail: [t('say', 'Daily brief written. Six items need you.')] }), 'Daily brief written');
   assert.equal(sessionTitle({ ask: '', trail: [t('say', '**Usage** is rising fast: 593.5M tokens on 11-01')] }), 'Usage is rising fast: 593.5M tokens');
+});
+
+test('plainChatTitle strips markdown and leading quote markers', () => {
+  assert.equal(plainChatTitle('> Astra and Fable produced the [plan](file:///tmp/x.md)'), 'Astra and Fable produced the plan');
+  assert.equal(plainChatTitle('**Usage** is rising'), 'Usage is rising');
 });
 
 test('a prompt wins, and a chat with nothing to show stays New session', () => {

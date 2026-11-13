@@ -1,5 +1,5 @@
 import { chatAliases, openTabFor } from './chatKeys';
-import { cleanTitle } from './sessions';
+import { cleanTitle, plainChatTitle } from './sessions';
 
 type Lives = Parameters<typeof chatAliases>[1];
 type Hooks = Parameters<typeof chatAliases>[2];
@@ -9,8 +9,11 @@ export const rowKeyOf = (key: string, lives: Lives, sessions: Hooks): string =>
   chatAliases(key, lives, sessions).find((k) => sessions[k]) ?? key;
 
 /** A tab's and the window's title: the sidebar row's title (renames first), then the first ask. */
-export const chatLabel = (row: { title: string } | undefined, ask: string | null | undefined): string =>
-  row?.title.trim() || (ask?.trim() ? cleanTitle(ask) : 'New chat');
+export const chatLabel = (row: { title: string } | undefined, ask: string | null | undefined): string => {
+  const titled = row?.title.trim();
+  if (titled) return plainChatTitle(titled);
+  return ask?.trim() ? cleanTitle(ask) : 'New chat';
+};
 
 export type ProjectPick = { project: string; root: string };
 const samePath = (a: string | null | undefined, b: string) => (a ?? '').replace(/\\/g, '/') === b.replace(/\\/g, '/');

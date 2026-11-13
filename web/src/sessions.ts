@@ -1,4 +1,4 @@
-export { cleanTitle, sessionTitle } from './synopsis';
+export { cleanTitle, plainChatTitle, sessionTitle } from './synopsis';
 
 export function fmtElapsed(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));

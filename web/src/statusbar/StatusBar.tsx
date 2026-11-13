@@ -1,5 +1,5 @@
 import { SquareTerminal } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Session, State } from '../shared';
 import { BrandLogo, logoFor } from '../logos';
 import { engineOf } from '../models';
@@ -8,7 +8,10 @@ import { chatTotals, ESTIMATED_COST_BASIS, sessionDuration } from '../numbers';
 import { shortAge, tokensLabel } from '../canopy/live';
 import { workingAgents } from '../FlowPanel';
 import { hostLabel } from '../machines';
+import { useLiveSessions } from '../useSession';
+import { parseRoute } from '../appRoute';
 import { Pop, UsageMeter, useLimits } from './UsageMeter';
+import { resolveStatusSession } from './resolveSession';
 import { TEAM } from '../team';
 
 const PROVIDER = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor' } as Record<string, string>;
@@ -21,7 +24,13 @@ export function StatusBar({ session, state, account, mask, termOpen, onToggleTer
     const timer = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 30_000);
     return () => clearInterval(timer);
   }, []);
-  const current = session ? state.sessions[session.key] ?? session : null;
+  const { sessions: lives } = useLiveSessions();
+  const active = parseRoute().active;
+  const resolved = useMemo(
+    () => resolveStatusSession(state, lives, session, active),
+    [state, lives, session, active],
+  );
+  const current = resolved ? state.sessions[resolved.key] ?? resolved : null;
   // The meter follows the open chat: its provider, and its account when it is not the default.
   const engine = current ? engineOf(current.model) : 'claude';
   const { limits, busy, load } = useLimits(!TEAM && (engine === 'claude' || engine === 'codex') ? account ?? engine : null);

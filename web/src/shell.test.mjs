@@ -33,6 +33,7 @@ test('hook keys and chats with no hook yet keep their own key', () => {
 });
 test('the label follows the sidebar row title, then the first ask', () => {
   assert.equal(chatLabel({ title: 'Renamed' }, 'fix the build'), 'Renamed');
+  assert.equal(chatLabel({ title: '[Docs](http://x)' }, null), 'Docs');
   assert.equal(chatLabel(undefined, 'fix the build'), 'fix the build');
   assert.equal(chatLabel(undefined, '  '), 'New chat');
 });
