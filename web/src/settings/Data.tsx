@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button } from '../ui';
-import { Field, Hint, call } from './ui';
+import { Field, Hint, Row, call } from './ui';
 
 interface SetupView { historySince?: string | null }
 
@@ -39,14 +39,23 @@ export function DataSection() {
     <>
       <Field label="Chat history">
         <Hint>{loadErr ? `Could not read the history setting: ${loadErr}.` : since === undefined ? 'Loading' : since ? `Showing chats since ${new Date(since).toLocaleString()}.` : 'Showing every chat.'}</Hint>
-        {!asking && <div><Button className="st-danger" variant="ghost" title="Hides chats that began before now, on every device. Nothing is deleted." onClick={() => setAsking(true)}>Start fresh</Button></div>}
-        {since && !asking && <div><Button variant="ghost" disabled={busy} title="Undoes Start fresh and lists every chat again." onClick={showAll}>Show hidden chats</Button></div>}
+        {!asking && (
+          <Row label="Start fresh" hint="Hides chats that began before now, on every device. Nothing is deleted.">
+            <Button className="st-danger" variant="ghost" onClick={() => setAsking(true)}>Start fresh</Button>
+          </Row>
+        )}
+        {since && !asking && (
+          <Row label="Show hidden chats" hint="Undoes Start fresh and lists every chat again.">
+            <Button variant="ghost" disabled={busy} onClick={() => void showAll()}>Show all</Button>
+          </Row>
+        )}
         {asking && (
-          <div role="group" aria-label="Confirm start fresh" className="flex items-center gap-2">
-            <span className="text-[13px] text-text">Hide all chats started before now?</span>
-            <Button className="st-danger" variant="ghost" disabled={busy} onClick={start}>{busy ? 'Working...' : 'Hide old chats'}</Button>
-            <Button variant="ghost" disabled={busy} onClick={() => setAsking(false)}>Cancel</Button>
-          </div>
+          <Row label="Confirm start fresh">
+            <div role="group" aria-label="Confirm start fresh" className="flex flex-wrap items-center justify-end gap-2">
+              <Button className="st-danger" variant="ghost" disabled={busy} onClick={() => void start()}>{busy ? 'Working...' : 'Hide old chats'}</Button>
+              <Button variant="ghost" disabled={busy} onClick={() => setAsking(false)}>Cancel</Button>
+            </div>
+          </Row>
         )}
         {err && <p role="alert" className="text-[length:var(--fs-meta)] text-stale">{err}</p>}
       </Field>

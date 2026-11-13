@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
-import { Button, IconButton, Segmented } from '../ui';
+import { Button, IconButton, Menu, Segmented } from '../ui';
 import { Field, Hint, Row, Switch, call } from '../settings/ui';
 import { saveVault, useVault, type AutoBoards, type AutoColumn } from '../vault/store';
 
@@ -112,14 +112,12 @@ export function BoardSection({ onOpenBoard }: { onOpenBoard: (path: string) => v
         {names.length === 0
           ? <Hint>No projects found yet. Start a chat, then refresh.</Hint>
           : <>
-            <Hint>Projects found in your chats, which can differ from the sidebar list. Checked ones get a board.</Hint>
-            <ul className="flex flex-col gap-1" aria-label="Detected projects">
-              {names.map((n) => (
-                <li key={n}>
-                  <label className="ab-done"><input type="checkbox" checked={!skip.includes(n)} onChange={(e) => setProject(n, e.target.checked)} />{n}</label>
-                </li>
-              ))}
-            </ul>
+            <Hint>Projects found in your chats, which can differ from the sidebar list. Turn on to create a board for that project.</Hint>
+            {names.map((n) => (
+              <Row key={n} label={n}>
+                <Switch on={!skip.includes(n)} label={`Include ${n}`} onChange={(on) => setProject(n, on)} />
+              </Row>
+            ))}
           </>}
       </Field>
 
@@ -154,7 +152,7 @@ export function BoardSection({ onOpenBoard }: { onOpenBoard: (path: string) => v
                     <input className="st-input" aria-label={`Column ${i + 1} name`} value={c.title}
                       onChange={(e) => setCols(editCol(i, { title: e.target.value }))}
                       onBlur={() => { if (!sameCols(cols, auto.columns)) saveCols(cols); }} />
-                    <label className="ab-done"><input type="checkbox" checked={c.done} onChange={(e) => saveCols(editCol(i, { done: e.target.checked }))} />Done</label>
+                    <Switch on={c.done} label={`Mark ${c.title} as done column`} onChange={(done) => saveCols(editCol(i, { done }))} />
                     <IconButton icon={ArrowUp} label={`Move ${c.title} up`} disabled={i === 0} onClick={() => { const n = [...cols]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; saveCols(n); }} />
                     <IconButton icon={ArrowDown} label={`Move ${c.title} down`} disabled={i === cols.length - 1} onClick={() => { const n = [...cols]; [n[i + 1], n[i]] = [n[i], n[i + 1]]; saveCols(n); }} />
                     <IconButton icon={Trash2} label={`Remove ${c.title}`} disabled={cols.length === 1} onClick={() => saveCols(cols.filter((_, j) => j !== i))} />
@@ -175,9 +173,13 @@ export function BoardSection({ onOpenBoard }: { onOpenBoard: (path: string) => v
       </Field>
 
       <Row label="Include chats from the last">
-        <select className="st-input vt-short" aria-label="Include chats from the last" value={auto.days} onChange={(e) => void save({ days: Number(e.target.value) })}>
-          {[1, 3, 7, 14, 30].map((d) => <option key={d} value={d}>{d} day{d === 1 ? '' : 's'}</option>)}
-        </select>
+        <Menu
+          label="Include chats from the last"
+          value={String(auto.days)}
+          trigger={<span>{auto.days} day{auto.days === 1 ? '' : 's'}</span>}
+          entries={[1, 3, 7, 14, 30].map((d) => ({ value: String(d), label: `${d} day${d === 1 ? '' : 's'}` }))}
+          onSelect={(v) => void save({ days: Number(v) })}
+        />
       </Row>
 
       <Row label="Hide test and trivial chats">

@@ -11,6 +11,7 @@ import { safeHref } from '../safeHref';
 import { ago } from '../sidebarRows';
 import { Button, IconButton, Menu, PageHeader, Panel, Segmented } from '../ui';
 import { InboxComments } from './InboxComments';
+import { GithubCommentBody } from './githubCommentRender';
 import { InboxConnectMenu } from './InboxConnectMenu';
 import { InboxFiltersMenu } from './InboxFiltersMenu';
 import { InboxLabelChip, InboxMiniCard, kindLabel, statusIcon } from './InboxMiniCard';
@@ -128,7 +129,9 @@ function Detail({ item, onChanged }: { item: InboxItem; onChanged: () => void })
       {error && <p role="alert" className="mt-3 text-[var(--text-2)]">{error}</p>}
       {!details && !error && <p role="status" className="mt-3 text-[var(--text-2)]">Loading</p>}
       {details && <>
-        <div className="mt-4">{body.trim() ? <Markdown text={body} /> : <p className="text-[var(--text-3)]">This item has no description.</p>}</div>
+        <div className="mt-4">{body.trim()
+          ? (item.provider === 'github' ? <GithubCommentBody text={body} /> : <Markdown text={body} />)
+          : <p className="text-[var(--text-3)]">This item has no description.</p>}</div>
         <InboxComments item={item} comments={details.comments} onPosted={() => setNonce((n) => n + 1)} />
       </>}
     </article>

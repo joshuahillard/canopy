@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { runAction } from '../connectors/api';
 import type { InboxComment, InboxItem } from '../connectors/inboxModel';
 import { Markdown } from '../markdown';
+import { GithubCommentBody } from './githubCommentRender';
 import { ago } from '../sidebarRows';
 import { Button } from '../ui';
 
@@ -47,7 +48,7 @@ function Entry({ item, c, depth, onPosted }: { item: InboxItem; c: InboxComment;
   return (
     <li className={depth ? 'ml-3 border-l border-[var(--border)] pl-3' : ''}>
       <div className="text-[length:var(--fs-meta)] text-[var(--text-2)]"><strong className="text-[var(--text)]">{c.author}</strong> · {ago(Date.parse(c.createdAt) || Date.now(), Date.now())}</div>
-      <Markdown text={c.body} />
+      {item.provider === 'github' ? <GithubCommentBody text={c.body} /> : <Markdown text={c.body} />}
       {depth === 0 && !replying && <button type="button" className="text-[length:var(--fs-meta)] text-[var(--text-2)] underline" onClick={() => setReplying(true)}>Reply</button>}
       {replying && <ReplyBox item={item} parent={c} start={quote} onDone={() => { setReplying(false); onPosted(); }} onCancel={() => setReplying(false)} />}
       {c.replies.length > 0 && <ul className="mt-2 flex flex-col gap-3">{c.replies.map((r) => <Entry key={r.id} item={item} c={r} depth={depth + 1} onPosted={onPosted} />)}</ul>}
