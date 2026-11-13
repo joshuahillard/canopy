@@ -14,14 +14,6 @@ export function buildWirePrompt(text, files) {
   return `${body}\n\n${block}`;
 }
 
-export const wirePrompt = buildWirePrompt;
-
-export function displayText(text, hasAttachments) {
-  const body = (text || "").trim();
-  if (body) return body;
-  return hasAttachments ? "" : body;
-}
-
 export function engineText(text, hasAttachments) {
   const body = (text || "").trim();
   if (body) return body;
@@ -43,8 +35,6 @@ export function buildClaudeUserMessage(text, resolved) {
   return userMessage(lineText, images);
 }
 
-export const claudeBlocks = buildClaudeUserMessage;
-
 export function codexStdinPrompt(text, resolved) {
   const prompt = engineText(text, resolved.length > 0);
   const files = resolved.filter((f) => f.kind !== "image" || !isImageMime(f.mime));
@@ -55,11 +45,7 @@ export function codexImagePaths(resolved) {
   return resolved.filter((f) => f.kind === "image" && isImageMime(f.mime)).map((f) => f.abs);
 }
 
-export const codexPrompt = codexStdinPrompt;
-export const codexImages = codexImagePaths;
-
 export function cursorStdinPrompt(text, resolved) {
   return buildWirePrompt(engineText(text, resolved.length > 0), resolved);
 }
 
-export const cursorPrompt = cursorStdinPrompt;

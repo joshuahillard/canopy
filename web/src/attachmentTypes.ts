@@ -22,6 +22,7 @@ export type StagedAttachment = {
   textPreview?: string;
   progress?: number;
   file?: File;
+  uploadToken?: string;
 };
 
 export type AttachmentDisplayStyle = 'chips' | 'cards';

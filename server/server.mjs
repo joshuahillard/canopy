@@ -214,11 +214,13 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const wsClients = new Set();
   const listFiles = createFileLister();
   const attachmentRoot = path.join(path.dirname(dataDir), "attachments");
-  let attachmentStore = null;
+  const sessionIds = { has: () => false };
+  const attachmentStore = createAttachmentStore({ root: attachmentRoot, sessions: sessionIds });
   const sessions = createSessionManager({ dir: sessionsDir, command: claudeCommand, env: claudeEnv, machines: () => setup.get().machines,
     connectorEnv: (device) => connectors({ extraDir: setup.get().connectorsDir }).env(device),
-    attachments: new Proxy({}, { get: (_, p) => attachmentStore?.[p] }) });
-  attachmentStore = createAttachmentStore({ root: attachmentRoot, sessions: { has: (id) => sessions.has(id) } });
+    attachments: attachmentStore });
+  sessionIds.has = (id) => sessions.has(id);
+  setInterval(() => attachmentStore.sweepStaging(), 24 * 60 * 60 * 1000).unref();
   const remoteAgents = createRemoteAgents({ file: path.join(dataDir, "..", "cloud-agents.json"), overrides: (id) => canopies.runSettings(id) });
   const automations = createAutomations({ file: path.join(dataDir, "..", "automations.json"), sessions, remote: remoteAgents,
     connectors: { action: (...a) => connectors({ extraDir: setup.get().connectorsDir }).action(...a) } });

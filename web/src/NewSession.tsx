@@ -172,7 +172,6 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
       save(RECENT_KEY, JSON.stringify([cwd.trim(), ...readRecent().filter(p => p !== cwd.trim())].slice(0, 8)));
       save(REMEMBERED.model, model);
       save(REMEMBERED.permissionMode, mode);
-      att.clearReady();
       onStarted(liveKey(id));
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { starting.current = false; setBusy(false); }

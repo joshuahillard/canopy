@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { deleteAttachment, uploadAttachment, type AttachmentMeta } from './api';
 import { canTextPreview } from './attachmentDisplay';
 import { formatBytes, isJunkName, MAX_FILE_BYTES, MAX_FILES, MAX_MSG_BYTES, type StagedAttachment } from './attachmentTypes';
@@ -38,7 +38,6 @@ function limitMessage(name: string, rule: string) {
 export function useAttachments(chatKey: string) {
   const key = chatKey || '_draft';
   const [, bump] = useState(0);
-  const rev = useRef(0);
   useEffect(() => {
     const set = new Set<() => void>();
     const sub = () => { bump((n) => n + 1); };
@@ -66,7 +65,8 @@ export function useAttachments(chatKey: string) {
   const busy = items.some((i) => i.state === 'uploading');
   const hasError = items.some((i) => i.state === 'error');
 
-  const uploadOne = async (file: File, token: number) => {
+  const uploadOne = async (file: File) => {
+    const token = nextKey();
     const mime = file.type || 'application/octet-stream';
     let textPreview: string | undefined;
     if (canTextPreview(file.name, mime, file.size)) {
@@ -77,7 +77,7 @@ export function useAttachments(chatKey: string) {
     }
     const local: StagedAttachment = {
       key: nextKey(), name: file.name, mime, size: file.size, kind: kindOf(mime, file.name),
-      state: 'uploading', file, progress: 0, textPreview,
+      state: 'uploading', file, progress: 0, textPreview, uploadToken: token,
       preview: mime.startsWith('image/') ? URL.createObjectURL(file) : undefined,
     };
   st.items = [...st.items, local];
@@ -108,7 +108,7 @@ export function useAttachments(chatKey: string) {
         local.progress = pct;
         notify(key);
       });
-      if (rev.current !== token) return;
+      if (st.items.find((i) => i.key === local.key)?.uploadToken !== token) return;
       local.progress = 100;
       local.id = info.id;
       local.state = 'ready';
@@ -118,7 +118,7 @@ export function useAttachments(chatKey: string) {
       local.name = info.name;
       notify(key);
     } catch (e) {
-      if (rev.current !== token) return;
+      if (st.items.find((i) => i.key === local.key)?.uploadToken !== token) return;
       local.state = 'error';
       local.error = e instanceof Error ? e.message : String(e);
       notify(key);
@@ -126,12 +126,10 @@ export function useAttachments(chatKey: string) {
   };
 
   const addFiles = useCallback(async (raw: FileList | File[]) => {
-    rev.current++;
-    const token = rev.current;
     st.alert = '';
     try {
       const files = await fileList(raw);
-      for (const file of files) await uploadOne(file, token);
+      await Promise.all(files.map((file) => uploadOne(file)));
     } catch (e) {
       setAlert(e instanceof Error ? e.message : String(e));
     }

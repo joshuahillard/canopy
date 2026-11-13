@@ -116,7 +116,7 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
       {handle.queue.length > 0 && <div aria-label="Queued messages" className="mb-2 text-[13px] text-text-2">
         {handle.queue.map((q, i) => <div key={i} className="flex items-center gap-2 py-1">
           <span className="min-w-0 flex-1 truncate">Queued: {q.text || (q.attachmentMeta?.length ? `(${q.attachmentMeta.length} files)` : q.attachments.length ? `(${q.attachments.length} files)` : '')}{q.attachments.length > 0 && q.text ? ` · ${q.attachments.length} attached` : ''}</span>
-          <Button variant="ghost" onClick={() => { if (handle.unqueue(i, q.text)) { att.restoreMeta(q.attachmentMeta ?? []); handle.steer({ text: q.text, attachments: q.attachments, attachmentMeta: q.attachmentMeta }); } }}>Steer now</Button>
+          <Button variant="ghost" onClick={() => { if (handle.unqueue(i, q.text)) handle.steer({ text: q.text, attachments: q.attachments, attachmentMeta: q.attachmentMeta }); }}>Steer now</Button>
           <IconButton icon={X} label={`Remove queued message ${i + 1}`} onClick={() => handle.unqueue(i, q.text)} /></div>)}
       </div>}
       <ComposerAttachments placement="outside" items={att.items} alert={att.alert} onRemove={att.remove} onRetry={att.retry} cursorImageWarning={engineOf(model) === 'cursor' && att.items.some((i) => i.kind === 'image' && i.state === 'ready')} />

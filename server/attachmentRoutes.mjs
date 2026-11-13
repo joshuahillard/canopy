@@ -3,6 +3,12 @@ import { crossSite } from "./httpGuard.mjs";
 import { json } from "./http.mjs";
 import { readStreamUpload, LIMITS } from "./attachments.mjs";
 
+export function contentDispositionHeader(inline, name) {
+  const ascii = name.replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "_") || "file";
+  const enc = encodeURIComponent(name).replace(/['()]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`).replace(/\*/g, "%2A");
+  return `${inline ? "inline" : "attachment"}; filename="${ascii}"; filename*=UTF-8''${enc}`;
+}
+
 export function createAttachmentRoutes({ attachments, sessions, deviceOf }) {
   return function attachmentRoute(req, res, pathname, url) {
     if (!pathname.startsWith("/api/attachments") && !/^\/api\/sessions\/[^/]+\/attachments\//.test(pathname)) return false;
@@ -28,7 +34,7 @@ export function createAttachmentRoutes({ attachments, sessions, deviceOf }) {
         res.writeHead(200, {
           "content-type": hit.mime,
           "content-length": hit.size,
-          "content-disposition": `${hit.inline ? "inline" : "attachment"}; filename="${hit.name.replace(/"/g, "")}"`,
+          "content-disposition": contentDispositionHeader(hit.inline, hit.name),
           "x-content-type-options": "nosniff",
         });
         fs.createReadStream(hit.file).pipe(res);
@@ -44,7 +50,7 @@ export function createAttachmentRoutes({ attachments, sessions, deviceOf }) {
         try {
           const chatId = chat.trim() || null;
           if (chatId && !sessions.has(chatId)) return json(res, 404, { error: "unknown chat" });
-          const info = attachments.upload({ name: decodeURIComponent(name || ""), mime, chatId, body });
+          const info = attachments.upload({ name: name || "", mime, chatId, body });
           json(res, 201, info);
         } catch (err) { json(res, err.status ?? 500, { error: err.message }); }
       });

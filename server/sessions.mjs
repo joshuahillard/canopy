@@ -14,7 +14,7 @@ import { handoffBrief } from "./modelHandoff.mjs";
 import { fail } from "./http.mjs";
 import { LIVE, launch, checkTuning, defaultTitle } from "./sessionHelpers.mjs";
 import { save, readLog, loadLog, metaPath, logPath } from "./sessionLog.mjs";
-import { claudeBlocks, codexPrompt, codexImages, cursorPrompt, displayText } from "./attachmentDelivery.mjs";
+import { buildClaudeUserMessage, codexStdinPrompt, codexImagePaths, cursorStdinPrompt } from "./attachmentDelivery.mjs";
 
 export function createSessionManager({ dir, command, env, engineCommands = {}, autoResume = true, machines = () => [], spawnFn = spawn, accounts = sharedAccounts(), connectorEnv = () => ({}), attachments } = {}) {
   const cmd = command?.length ? command : cliCommand("claude");
@@ -25,16 +25,32 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
   const localHost = () => machines().find((m) => m.local)?.name ?? platform.machineName;
   const hostOf = (s) => s.meta.host ?? localHost();
 
-  const normTurn = (t) => (typeof t === "string" ? { text: t, attachments: [] } : { text: t?.text ?? "", attachments: Array.isArray(t?.attachments) ? t.attachments : [] });
+  const normTurn = (t) => (typeof t === "string"
+    ? { text: t, attachments: [], packed: null }
+    : { text: t?.text ?? "", attachments: Array.isArray(t?.attachments) ? t.attachments : [], packed: t?.packed ?? null });
   const turnReady = (t) => !!normTurn(t).text.trim() || normTurn(t).attachments.length > 0;
 
-  function packTurn(chatId, text, attIds) {
-    const body = (text || "").trim();
-    const ids = Array.isArray(attIds) ? attIds : [];
-    if (!body && !ids.length) throw fail(400, "text is required");
-    const resolved = ids.length && attachments ? attachments.resolveForSend(chatId, ids) : [];
-    const pub = resolved.map((a) => ({ id: a.id, name: a.name, mime: a.mime, size: a.size, kind: a.kind }));
-    return { text: displayText(body, pub.length), resolved, ids, pub };
+  function acceptTurn(chatId, turn) {
+    const t = normTurn(turn);
+    if (t.packed) return t;
+    const body = (t.text || "").trim();
+    if (!body && !t.attachments.length) throw fail(400, "text is required");
+    const packed = t.attachments.length && attachments ? attachments.packForSend(chatId, body, t.attachments) : { text: body, resolved: [], ids: [], pub: [] };
+    return { ...t, text: body, packed };
+  }
+
+  function livePacked(s, packed) {
+    const resolved = [];
+    const pub = [];
+    const ids = [];
+    for (const r of packed.resolved) {
+      if (fs.existsSync(r.abs)) {
+        resolved.push(r);
+        pub.push({ id: r.id, name: r.name, mime: r.mime, size: r.size, kind: r.kind });
+        ids.push(r.id);
+      } else emit(s, { type: "error", message: `Attachment ${r.name} is no longer available.` });
+    }
+    return { text: packed.text, resolved, ids, pub };
   }
 
   function emit(s, event) {
@@ -220,7 +236,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
   }
 
   function sendTurn(s, turn) {
-    const t = normTurn(turn);
+    const t = turn.packed ? normTurn(turn) : acceptTurn(s.meta.id, turn);
     if (["model", "mode", "effort", "fast"].some((k) => s.spawnOptions[k] !== s.meta[k])) {
       s.queue.unshift(t);
       s.restarting = true;
@@ -228,8 +244,8 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       endInput(s);
       return;
     }
-    const packed = packTurn(s.meta.id, t.text, t.attachments);
-    const msg = claudeBlocks(t.text, packed.resolved);
+    const packed = livePacked(s, t.packed);
+    const msg = buildClaudeUserMessage(t.text, packed.resolved);
     if (!write(s, msg)) {
       s.child.inputClosed = true;
       s.queue.unshift(t);
@@ -246,15 +262,15 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
 
   // Codex and Cursor run one process per turn and resume by the id their first turn reports.
   function runTurn(s, turn) {
-    const t = normTurn(turn);
-    const packed = packTurn(s.meta.id, t.text, t.attachments);
+    const t = turn.packed ? normTurn(turn) : acceptTurn(s.meta.id, turn);
+    const packed = livePacked(s, t.packed);
     const engine = engineOf(s.meta.model);
     const { model, mode, cwd } = s.meta;
     const resume = s.meta.claudeSessionId || undefined;
     const base = engineCommands[engine] ?? (engine === "codex" ? codexCommand() : cursorCommand());
-    const prompt = engine === "codex" ? codexPrompt(t.text, packed.resolved) : cursorPrompt(t.text, packed.resolved);
+    const prompt = engine === "codex" ? codexStdinPrompt(t.text, packed.resolved) : cursorStdinPrompt(t.text, packed.resolved);
     const args = engine === "codex"
-      ? buildCodexArgs({ model, mode, cwd, resume, images: codexImages(packed.resolved) })
+      ? buildCodexArgs({ model, mode, cwd, resume, images: codexImagePaths(packed.resolved) })
       : buildCursorArgs({ model, mode, cwd, resume, prompt });
     const parse = engine === "codex" ? createCodexParser({ model }) : createCursorParser({ model });
     const acctEnv = accountEnv(s);
@@ -380,12 +396,14 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
   // A child from before a restart is not ours to attach to. End it when it is provably ours, otherwise wait for it to
   // exit, then resume with what was sent meanwhile.
   function waitForOrphan(s, turn, kill) {
-    const t = normTurn(turn);
-    s.queue.push(t);
+    let t;
     try {
-      const p = packTurn(s.meta.id, t.text, t.attachments);
-      emit(s, { type: "queued", text: p.text, attachments: p.pub });
+      t = acceptTurn(s.meta.id, turn);
+      s.queue.push(t);
+      emit(s, { type: "queued", text: t.packed.text, attachments: t.packed.pub });
     } catch {
+      t = normTurn(turn);
+      s.queue.push(t);
       emit(s, { type: "queued", text: t.text, attachments: [] });
     }
     save(dir, s);
@@ -486,16 +504,24 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       if (!SESSION_MODES.includes(mode)) throw fail(400, "invalid mode");
       checkTuning({ effort, fast });
       const now = new Date().toISOString();
+      const id = randomUUID();
+      if (attIds.length && attachments) attachments.moveStagingToChat(attIds, id);
       const s = newState({
-        id: randomUUID(), host: host ?? localHost(), cwd, model: model || null, mode, effort: effort || null, fast: !!fast, account: account ?? null, device,
+        id, host: host ?? localHost(), cwd, model: model || null, mode, effort: effort || null, fast: !!fast, account: account ?? null, device,
         title: (typeof title === "string" && title.trim()) || defaultTitle(prompt.trim() || "Attached files"),
         claudeSessionId: null, status: "starting", created: now, last: now, archived: false, note: null,
       });
       sessions.set(s.meta.id, s);
       s.log = [];
       save(dir, s);
-      if (attIds.length && attachments) attachments.moveStagingToChat(attIds, s.meta.id);
-      const turn = { text: prompt, attachments: attIds };
+      let turn;
+      try { turn = acceptTurn(s.meta.id, { text: prompt, attachments: attIds }); }
+      catch (err) {
+        sessions.delete(s.meta.id);
+        fs.rmSync(metaPath(dir, s.meta.id), { force: true });
+        if (attachments) attachments.deleteChatFolder(s.meta.id);
+        throw err;
+      }
       if (turnEngine(s)) { runTurn(s, turn); return view(s); }
       spawnChild(s);
       if (alive(s)) sendTurn(s, turn);
@@ -512,9 +538,13 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         cwd: s.meta.cwd, model, account, mode: s.meta.mode, title: s.meta.title, device: s.meta.device,
         prompt: handoffBrief(s.meta, loadLog(dir, s), from),
       });
-      if (attachments) try { attachments.copyChatFolder(id, next.id); } catch { /* no files */ }
+      if (attachments) {
+        try { attachments.copyChatFolder(id, next.id); } catch (err) {
+          this.remove(next.id);
+          throw err;
+        }
+      }
       this.stop(id);
-      if (attachments) attachments.copyChatFolder(id, next.id);
       const t = sessions.get(next.id);
       t.meta.handoffFrom = id;
       save(dir, t);
@@ -526,12 +556,11 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
 
     send(id, text, { steer, attachments: attachmentIds } = {}) {
       const s = need(id);
-      const turn = normTurn({ text: typeof text === "string" ? text : "", attachments: attachmentIds });
-      try { packTurn(s.meta.id, turn.text, turn.attachments); } catch (err) { throw err; }
+      const turn = acceptTurn(s.meta.id, { text: typeof text === "string" ? text : "", attachments: attachmentIds });
       // Claude takes a message mid-turn on stdin; Codex and Cursor run one process per turn, so they queue it.
       if (steer && s.busy && !turnEngine(s) && !s.restarting && alive(s) && !s.child.stopped && !s.child.inputClosed) {
-        const packed = packTurn(s.meta.id, turn.text, turn.attachments);
-        if (write(s, claudeBlocks(turn.text, packed.resolved))) {
+        const packed = livePacked(s, turn.packed);
+        if (write(s, buildClaudeUserMessage(turn.text, packed.resolved))) {
           if (packed.ids.length && attachments) attachments.markUsed(s.meta.id, packed.ids);
           emit(s, { type: "user", text: packed.text, attachments: packed.pub });
           return { queued: false, steered: true };
@@ -542,7 +571,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         if (ours !== false) return waitForOrphan(s, turn, ours);
         delete s.meta.pid;
       }
-      const queueEv = (t) => { const p = packTurn(s.meta.id, t.text, t.attachments); emit(s, { type: "queued", text: p.text, attachments: p.pub }); };
+      const queueEv = (t) => { const p = t.packed ?? acceptTurn(s.meta.id, t).packed; emit(s, { type: "queued", text: p.text, attachments: p.pub }); };
       if (s.busy || s.restarting || (turnEngine(s) ? alive(s) : alive(s) && (s.child.stopped || s.child.inputClosed))) {
         s.queue.push(turn);
         queueEv(turn);

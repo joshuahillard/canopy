@@ -23,6 +23,11 @@ export function sanitizeName(raw) {
   return name;
 }
 
+/** On-disk filename; commas break Codex `-i` parsing. */
+export function storageFileName(displayName) {
+  return displayName.replace(/,/g, "_");
+}
+
 export function isImageMime(mime) {
   return IMAGE_MIME.has(String(mime || "").toLowerCase());
 }
@@ -79,8 +84,6 @@ export function readStreamUpload(req, res, maxBytes, cb) {
   req.on("error", () => { if (!over) deny(400, "upload failed"); });
 }
 
-export const readRawBody = readStreamUpload;
-
 export function createAttachmentStore({ root, sessions }) {
   fs.mkdirSync(root, { recursive: true });
 
@@ -102,7 +105,8 @@ export function createAttachmentStore({ root, sessions }) {
   }
 
   function upload({ name, mime, chatId, body }) {
-    const safe = sanitizeName(name);
+    const display = sanitizeName(name);
+    const stored = storageFileName(display);
     const attId = randomUUID();
     const staging = !chatId;
     if (chatId && sessions && !sessions.has(chatId)) throw httpFail(404, "unknown chat");
@@ -110,18 +114,24 @@ export function createAttachmentStore({ root, sessions }) {
     if (!safeUnder(chatRoot({ root }, staging ? null : chatId), base)) throw httpFail(400, "bad path");
     if (body.length > MAX_FILE) throw httpFail(413, "file too large");
     fs.mkdirSync(base, { recursive: true });
-    const file = path.join(base, safe);
+    const file = path.join(base, stored);
     const tmp = path.join(base, `.${randomUUID()}.part`);
     fs.writeFileSync(tmp, body);
     if (fs.statSync(tmp).size !== body.length) { fs.rmSync(tmp, { force: true }); throw httpFail(400, "upload incomplete"); }
     fs.renameSync(tmp, file);
-    const meta = { id: attId, name: safe, mime: mime || "application/octet-stream", size: body.length, kind: kindOf(mime), chatId: staging ? null : chatId, used: false, created: new Date().toISOString(), file };
+    const meta = { id: attId, name: display, stored, mime: mime || "application/octet-stream", size: body.length, kind: kindOf(mime), chatId: staging ? null : chatId, used: false, reserved: false, created: new Date().toISOString(), file };
     writeMeta(staging ? path.join(root, "_staging") : path.join(root, chatId), attId, meta);
     return publicOf(meta);
   }
 
-  function find(attId) {
+  function find(attId, chatHint) {
     if (!UUID.test(attId)) return null;
+    if (chatHint !== undefined) {
+      const folder = chatRoot({ root }, chatHint);
+      const meta = readMeta(folder, attId);
+      if (meta) return { meta, chatKey: chatHint, folder };
+      return null;
+    }
     const chats = fs.existsSync(root) ? fs.readdirSync(root).filter((d) => d !== "_staging" && fs.statSync(path.join(root, d)).isDirectory()) : [];
     for (const chat of ["_staging", ...chats]) {
       const folder = path.join(root, chat);
@@ -131,21 +141,35 @@ export function createAttachmentStore({ root, sessions }) {
     return null;
   }
 
+  function findInChat(chatId, attId) {
+    return find(attId, chatId === null ? null : chatId);
+  }
+
   function absPath(hit) {
-    const file = hit.meta.file || path.join(hit.folder, hit.meta.id, hit.meta.name);
+    const stored = hit.meta.stored ?? storageFileName(hit.meta.name);
+    const file = hit.meta.file || path.join(hit.folder, hit.meta.id, stored);
     if (!fs.existsSync(file)) {
-      const alt = path.join(hit.folder, hit.meta.id, hit.meta.name);
+      const alt = path.join(hit.folder, hit.meta.id, stored);
       if (fs.existsSync(alt)) return alt;
     }
     return file;
   }
 
   function remove(attId, chatId, silent) {
-    const hit = find(attId);
+    const hit = find(attId, chatId ?? undefined);
     if (!hit) { if (!silent) throw httpFail(404, "unknown attachment"); return; }
     if (chatId && hit.chatKey !== chatId) throw httpFail(404, "unknown attachment");
     if (hit.meta.used) throw httpFail(400, "attachment already used");
+    if (hit.meta.reserved) throw httpFail(400, "attachment is queued");
     fs.rmSync(path.join(hit.folder, attId), { recursive: true, force: true });
+  }
+
+  function setReserved(chatId, attIds, reserved) {
+    const folder = chatRoot({ root }, chatId);
+    for (const attId of attIds) {
+      const meta = readMeta(folder, attId);
+      if (meta) { meta.reserved = reserved; writeMeta(folder, attId, meta); }
+    }
   }
 
   function moveStagingToChat(attIds, chatId) {
@@ -153,13 +177,14 @@ export function createAttachmentStore({ root, sessions }) {
     fs.mkdirSync(destRoot, { recursive: true });
     const moved = [];
     for (const attId of attIds) {
-      const hit = find(attId);
+      const hit = findInChat(null, attId);
       if (!hit || hit.chatKey !== null) throw httpFail(400, "unknown attachment id");
       const src = path.join(hit.folder, attId);
       const dst = path.join(destRoot, attId);
       fs.renameSync(src, dst);
       hit.meta.chatId = chatId;
-      hit.meta.file = path.join(dst, hit.meta.name);
+      const stored = hit.meta.stored ?? storageFileName(hit.meta.name);
+      hit.meta.file = path.join(dst, stored);
       writeMeta(destRoot, attId, hit.meta);
       moved.push(publicOf(hit.meta));
     }
@@ -172,7 +197,7 @@ export function createAttachmentStore({ root, sessions }) {
     const out = [];
     for (const attId of attIds) {
       if (!UUID.test(attId)) throw httpFail(400, "unknown attachment id");
-      const hit = find(attId);
+      const hit = findInChat(chatId, attId);
       if (!hit || hit.chatKey !== chatId) throw httpFail(400, "unknown attachment id");
       if (hit.meta.used) throw httpFail(400, "attachment already used");
       total += hit.meta.size;
@@ -182,13 +207,38 @@ export function createAttachmentStore({ root, sessions }) {
     return out;
   }
 
-  const resolveForSend = resolveIds;
+  /** Resolve once for send/queue; reserves ids until markUsed clears reservation. */
+  function packForSend(chatId, text, attIds) {
+    const body = (text || "").trim();
+    const ids = Array.isArray(attIds) ? attIds : [];
+    const resolved = [];
+    const pub = [];
+    const okIds = [];
+    for (const attId of ids) {
+      if (!UUID.test(attId)) throw httpFail(400, "unknown attachment id");
+      const hit = findInChat(chatId, attId);
+      if (!hit || hit.chatKey !== chatId) throw httpFail(400, "unknown attachment id");
+      if (hit.meta.used) throw httpFail(400, "attachment already used");
+      const abs = absPath(hit);
+      if (!fs.existsSync(abs)) continue;
+      resolved.push({ ...hit.meta, abs });
+      pub.push(publicOf(hit.meta));
+      okIds.push(attId);
+    }
+    if (okIds.length) setReserved(chatId, okIds, true);
+    let total = resolved.reduce((n, r) => n + r.size, 0);
+    if (total > MAX_MSG) {
+      setReserved(chatId, okIds, false);
+      throw httpFail(400, "attachments exceed message limit");
+    }
+    return { text: body, resolved, ids: okIds, pub };
+  }
 
   function markUsed(chatId, attIds) {
     const folder = path.join(root, chatId);
     for (const attId of attIds) {
       const meta = readMeta(folder, attId);
-      if (meta) { meta.used = true; writeMeta(folder, attId, meta); }
+      if (meta) { meta.used = true; meta.reserved = false; writeMeta(folder, attId, meta); }
     }
   }
 
@@ -198,7 +248,7 @@ export function createAttachmentStore({ root, sessions }) {
   }
 
   function serve(chatId, attId) {
-    const hit = find(attId);
+    const hit = findInChat(chatId, attId);
     if (!UUID.test(attId)) throw httpFail(404, "unknown attachment");
     if (!hit || hit.chatKey !== chatId) throw httpFail(404, "unknown attachment");
     const file = absPath(hit);
@@ -207,7 +257,7 @@ export function createAttachmentStore({ root, sessions }) {
     const lstat = fs.lstatSync(file);
     if (!lstat.isFile()) throw httpFail(404, "file missing");
     const mime = isImageMime(hit.meta.mime) ? hit.meta.mime : "application/octet-stream";
-  return { file, mime, size: st.size, name: hit.meta.name, inline: isImageMime(hit.meta.mime) };
+    return { file, mime, size: st.size, name: hit.meta.name, inline: isImageMime(hit.meta.mime) };
   }
 
   function copyChatFolder(fromId, toId) {
@@ -219,9 +269,15 @@ export function createAttachmentStore({ root, sessions }) {
     for (const attId of fs.readdirSync(dst)) {
       if (!UUID.test(attId)) continue;
       const meta = readMeta(dst, attId);
-      if (meta) { meta.chatId = toId; meta.used = false; writeMeta(dst, attId, meta); }
+      if (!meta) continue;
+      const stored = meta.stored ?? storageFileName(meta.name);
+      meta.chatId = toId;
+      meta.used = false;
+      meta.reserved = false;
+      meta.file = path.join(dst, attId, stored);
+      writeMeta(dst, attId, meta);
     }
   }
 
-  return { upload, remove, find, resolveIds, resolveForSend, markUsed, moveStagingToChat, deleteChatFolder, copyChatFolder, serve, sweepStaging, publicOf };
+  return { upload, remove, find, findInChat, resolveIds, packForSend, markUsed, moveStagingToChat, deleteChatFolder, copyChatFolder, serve, sweepStaging, publicOf, setReserved };
 }
