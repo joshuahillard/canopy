@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Check, ListFilter } from 'lucide-react';
 import type { SessionStatus } from '../../shared/types';
-import { BodyPortal, IconButton } from './ui';
+import { BodyPortal } from './ui';
 
 export type Show = 'active' | 'archived' | 'both';
 export interface ChatFilter { stages: SessionStatus[]; show: Show; tags: string[] }
@@ -65,10 +65,11 @@ export function ChatFilterMenu({ value, onChange, tags = [] }: { value: ChatFilt
   const toggle = (id: SessionStatus) => onChange({ ...value, stages: value.stages.includes(id) ? value.stages.filter((s) => s !== id) : [...value.stages, id] });
   const toggleTag = (tag: string) => onChange({ ...value, tags: value.tags.includes(tag) ? value.tags.filter((t) => t !== tag) : [...value.tags, tag] });
   return <div ref={root} className="relative shrink-0">
-    <div className="relative">
-      <IconButton icon={ListFilter} label={n ? `Filter chats, ${n} on` : 'Filter chats'} active={open || n > 0} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} />
-      {n > 0 && <span aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--accent-fill)] px-[3px] text-[length:var(--fs-floor)] font-semibold leading-none tabular-nums text-[var(--on-accent)]">{n}</span>}
-    </div>
+    <button type="button" aria-haspopup="menu" aria-expanded={open} aria-label={n ? `Filter chats, ${n} on` : 'Filter chats'} title="Filter chats"
+      onClick={() => setOpen((o) => !o)} className={`nk-icon-btn relative${n || open ? ' is-active' : ''}`}>
+      <ListFilter size={16} aria-hidden />
+      {n > 0 && <span aria-hidden className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--accent-fill)] px-[3px] text-[length:var(--fs-floor)] font-semibold leading-none tabular-nums text-[var(--on-accent)]">{n}</span>}
+    </button>
     {open && <BodyPortal><div ref={menu} role="menu" aria-label="Filter chats" className="cg-glass-sm fixed z-50 w-56 overflow-y-auto rounded-[var(--radius-m)] p-1.5">
       <p className="px-2 pb-1 pt-1.5 text-[12px] font-medium text-text-2">Stage</p>
       {STAGES.map((s) => <Item key={s.id} on={value.stages.includes(s.id)} onClick={() => toggle(s.id)}>

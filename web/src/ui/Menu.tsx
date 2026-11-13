@@ -3,7 +3,13 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Check, ChevronDown } from 'lucide-react';
-import { leafIn } from './motion';
+import { leafEase } from './motion';
+
+const menuIn = {
+  hidden: { opacity: 0, y: -4, scale: 0.99 },
+  shown: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.16, ease: leafEase } },
+  exit: { opacity: 0, transition: { duration: 0.12, ease: leafEase } },
+};
 
 export type MenuEntry =
   | { heading: string }
@@ -94,7 +100,7 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
   const onListKey = (e: KeyboardEvent) => {
     const stop = () => { e.preventDefault(); e.stopPropagation(); e.nativeEvent.stopPropagation(); };
     if (e.key === 'Escape') { stop(); close(true); }
-    else if (e.key === 'Tab') { close(true); }
+    else if (e.key === 'Tab') { stop(); close(true); }
     else if (e.key === 'ArrowDown') { stop(); step(1); }
     else if (e.key === 'ArrowUp') { stop(); step(-1); }
     else if (e.key === 'Home') { stop(); if (enabled.length) setActive(enabled[0]); }
@@ -126,7 +132,7 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
     <button
       ref={btn}
       type="button"
-      aria-label={buttonLabel}
+      aria-label={iconOnly || label.includes(', permissions') ? label : buttonLabel}
       title={title ?? buttonLabel}
       aria-haspopup="menu"
       aria-expanded={open}
@@ -152,7 +158,7 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
             aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}
             tabIndex={-1}
             onKeyDown={onListKey}
-            variants={reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : leafIn}
+            variants={reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : menuIn}
             initial="hidden"
             animate="shown"
             exit="exit"
@@ -163,12 +169,13 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
               if (!isItem(en)) return <div key={`h${k}`} role="separator" aria-label={en.heading} className="px-2.5 pb-1 pt-2 text-[12px] font-medium uppercase tracking-wide text-text">{en.heading}</div>;
               const i = ++n;
               const sel = en.value === value;
+              const action = en.value.startsWith('__');
               return <div
                 key={en.value}
                 id={`${id}-${i}`}
-                role="menuitemradio"
+                role={action ? 'menuitem' : 'menuitemradio'}
                 tabIndex={-1}
-                aria-checked={sel}
+                aria-checked={action ? undefined : sel}
                 aria-disabled={en.disabled || undefined}
                 onMouseMove={() => !en.disabled && setActive(i)}
                 onClick={() => choose(i)}
@@ -179,7 +186,7 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
                   <span className="block break-words">{en.label}</span>
                   {en.secondary && <span className="block break-words text-[12px] text-text-3">{en.secondary}</span>}
                 </span>
-                {sel && <Check size={14} className="shrink-0 text-text-2" aria-hidden />}
+                {!action && sel && <Check size={14} className="shrink-0 text-text-2" aria-hidden />}
               </div>;
             })}
           </motion.div>

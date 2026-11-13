@@ -714,7 +714,7 @@ ${projectTip(r)}` : r.title}
               {!navCompact && (
                 <span className="aw-nav-section-actions">
                   {unreadShown && <IconButton icon={CheckCheck} label="Mark all as read" onClick={() => markAllSeen(Object.fromEntries(shown.map((r) => [r.key, r.last])))} />}
-                  <ChatFilterMenu value={chatFilter} onChange={setChatFilter} tags={tagChoices} />
+                  {!(searchOpen || query) && <ChatFilterMenu value={chatFilter} onChange={setChatFilter} tags={tagChoices} />}
                   <IconButton icon={FolderPlus} label="New folder" onClick={() => { setDraft(''); setFolderEdit('new'); }} />
                   {filter !== 'all' && <IconButton icon={MessagesSquare} label="All chats" onClick={() => setFilter('all')} />}
                   <IconButton icon={Plus} label="New project" aria-expanded={newProject} aria-haspopup="dialog" onClick={() => (serverProjects.available ? setNewProject((o) => !o) : (setDraft(''), setAdding(true)))} />
@@ -725,26 +725,29 @@ ${projectTip(r)}` : r.title}
             )}
             {(navCompact || projectsOpen || TEAM || !!query) && <div className={navCompact ? 'px-1' : 'px-3'}>
               {!navCompact && (searchOpen || !!query) && (
-                <label className="aw-list-search flex h-8 min-w-0 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3 transition-[border-color] focus-within:border-border-strong">
-                  <Search size={14} aria-hidden />
-                  <input
-                    ref={searchRef}
-                    type="search"
-                    aria-label="Search conversations"
-                    placeholder="Search conversations"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Escape') {
-                        // Clearing the search is all this Escape does; a chat selection stays.
-                        e.preventDefault();
-                        e.stopPropagation();
-                        if (query) setQuery(''); else setSearchOpen(false);
-                      }
-                    }}
-                    className="min-w-0 flex-1 bg-transparent text-[13px] text-text outline-none placeholder:text-text-3"
-                  />
-                </label>
+                <div className="mb-1 flex min-w-0 items-center gap-1">
+                  <label className="aw-list-search flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3 transition-[border-color] focus-within:border-border-strong">
+                    <Search size={14} aria-hidden />
+                    <input
+                      ref={searchRef}
+                      type="search"
+                      aria-label="Search conversations"
+                      placeholder="Search conversations"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          // Clearing the search is all this Escape does; a chat selection stays.
+                          e.preventDefault();
+                          e.stopPropagation();
+                          if (query) setQuery(''); else setSearchOpen(false);
+                        }
+                      }}
+                      className="min-w-0 flex-1 bg-transparent text-[13px] text-text outline-none placeholder:text-text-3"
+                    />
+                  </label>
+                  <ChatFilterMenu value={chatFilter} onChange={setChatFilter} tags={tagChoices} />
+                </div>
               )}
               {navCompact && machineProjects.map((x) => {
                 const mine = rows.filter((r) => inClosestProject(r, x, machineProjects));

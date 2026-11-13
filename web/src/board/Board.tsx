@@ -53,7 +53,12 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   useEffect(() => {
     if (!undo) return;
     let t = 0;
-    const tick = () => { const el = toastEl.current; if (el && (el.matches(':hover') || el.contains(document.activeElement))) t = window.setTimeout(tick, 1000); else setUndo(null); };
+    const tick = () => {
+      const el = toastEl.current;
+      const held = el && (el.matches(':hover') || el.contains(document.activeElement));
+      if (held) t = window.setTimeout(tick, 1000);
+      else setUndo(null);
+    };
     t = window.setTimeout(tick, 8000);
     return () => window.clearTimeout(t);
   }, [undo]);
@@ -894,7 +899,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       {createPortal(<>
         <div className="sr-only bd-live" aria-live="polite" aria-atomic="true"><span key={said.n}>{said.text}</span></div>
         {notice ? <div className="bd-notice glass" role="status">{notice}</div>
-          : undo && undo.path === path && undo.after === board && <div ref={toastEl} className="bd-notice glass">{undo.text}
+          : undo && undo.path === path && undo.after === board && <div ref={toastEl} tabIndex={-1} className="bd-notice glass">{undo.text}
             <button type="button" className="bd-notice-btn" aria-disabled={grab ? true : undefined} aria-keyshortcuts={undo.keys ? [...new Set(['Control', 'Meta'].map((m) => undo.keys.replace('Mod', m)))].join(' ') : undefined} onClick={undoLast}>Undo</button>
             {undo.keys && <kbd className="bd-notice-key">{formatKeys(undo.keys)}</kbd>}</div>}
       </>, document.body)}

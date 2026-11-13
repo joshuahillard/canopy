@@ -46,7 +46,7 @@ export function DataSection() {
         )}
         {since && !asking && (
           <Row label="Show hidden chats" hint="Undoes Start fresh and lists every chat again.">
-            <Button variant="ghost" disabled={busy} onClick={() => void showAll()}>Show all</Button>
+            <Button variant="ghost" disabled={busy} onClick={() => void showAll()}>Show hidden chats</Button>
           </Row>
         )}
         {asking && (

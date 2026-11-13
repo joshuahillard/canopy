@@ -38,7 +38,7 @@
   --text-primary: var(--text); --text-quiet: var(--text-3);
   --space-r-1: 0.25rem; --space-r-2: 0.5rem; --space-r-3: 0.75rem; --space-r-4: 1rem; --space-r-5: 1.5rem; --space-r-6: 2rem;
   --icon-col: 1.625rem;
-  --tab-min: 140px; --tab-max: 220px;
+  --tab-min: 140px; --tab-max: 200px;
   --r-control: var(--radius-s); --r-card: var(--radius-m); --r-chip: 4px;
   --fs-chip: var(--fs-floor); --control-h-lg: 32px; --space-half: 6px;
   --board-col-min: 232px; --board-col-max: 300px; --board-col-floor: 176px; --board-cols: 5; --board-add-w: 104px;
