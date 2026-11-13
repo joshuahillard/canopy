@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { deleteAttachment, uploadAttachment, type AttachmentMeta } from './api';
 import { canTextPreview } from './attachmentDisplay';
 import { formatBytes, isJunkName, MAX_FILE_BYTES, MAX_FILES, MAX_MSG_BYTES, type StagedAttachment } from './attachmentTypes';
@@ -52,13 +52,14 @@ export function useAttachments(chatKey: string) {
 
   const setAlert = (msg: string) => { st.alert = msg; notify(key); };
 
-  const totalBytes = useMemo(() => items.reduce((n, i) => n + i.size, 0), [items]);
+  // Uploads update items in place, so derive from the store on every render instead of memoizing on the array.
+  const totalBytes = items.reduce((n, i) => n + i.size, 0);
 
-  const readyMeta = useMemo((): AttachmentMeta[] => items
+  const readyMeta: AttachmentMeta[] = items
     .filter((i) => i.state === 'ready' && i.id)
-    .map((i) => ({ id: i.id!, name: i.name, mime: i.mime, size: i.size, kind: i.kind })), [items]);
+    .map((i) => ({ id: i.id!, name: i.name, mime: i.mime, size: i.size, kind: i.kind }));
 
-  const readyIds = useCallback(() => readyMeta.map((a) => a.id), [readyMeta]);
+  const readyIds = () => storeOf(key).items.filter((i) => i.state === 'ready' && i.id).map((i) => i.id!);
 
   const canSend = items.length > 0 && items.every((i) => i.state === 'ready') && items.length <= MAX_FILES && totalBytes <= MAX_MSG_BYTES;
 

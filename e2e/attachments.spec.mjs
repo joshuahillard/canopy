@@ -52,7 +52,12 @@ test('chips and cards styles, send, and transcript strip', async ({ page }) => {
   await pick(txt);
   await expect(page.getByLabel('Attached files')).toContainText('note.txt', { timeout: 15_000 });
   await page.getByLabel('First prompt').fill('see attachments');
-  await page.getByLabel('Send').click();
+  const [create] = await Promise.all([
+    page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/sessions'),
+    page.getByLabel('Send').click(),
+  ]);
+  // The send must carry both uploaded attachments, not only show them locally.
+  expect(create.postDataJSON().attachments).toHaveLength(2);
   await expect(page.getByLabel('Message Canopy')).toBeVisible({ timeout: 45_000 });
   await expect(page.locator('.aw-att-strip')).toBeVisible({ timeout: 45_000 });
   const chatUrl = page.url();
