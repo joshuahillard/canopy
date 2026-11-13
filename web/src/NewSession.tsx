@@ -21,7 +21,7 @@ import { useMachines } from './useMachines';
 import { composing } from './shortcuts';
 import { useProjects } from './projects/projects';
 import { useAccounts } from './connectors/api';
-import { maskEmail } from './connectors/accounts';
+import { maskEmail, visibleAccounts } from './connectors/accounts';
 
 const modeEntries: MenuEntry[] = PERMISSION_MODES.map((m) => ({ value: m.id, label: m.label, secondary: m.blurb }));
 
@@ -34,7 +34,7 @@ export function SessionPickers({ model, mode, effort, fast, account, disabled, h
   onAccount?: (account: string) => void;
 }) {
   const pm = PERMISSION_MODES.find((x) => x.id === mode);
-  const accounts = useAccounts(engineOf(model));
+  const accounts = visibleAccounts(useAccounts(engineOf(model)));
   const acct = accounts.find((a) => a.id === account) ?? accounts[0];
   useEngines(); // re-renders once the engines load, which fills agentModes in team mode
   if (TEAM) {

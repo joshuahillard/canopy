@@ -2,7 +2,7 @@ import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import type { State } from './shared';
 import type { CurrentTool, SessionStatus } from '../../shared/types';
-import { sessionTitle } from './sessions';
+import { plainChatTitle, sessionTitle } from './sessions';
 import { liveKey } from './api';
 import type { LiveSessionInfo } from './api';
 import { dashboardActivity, isWorking } from './numbers';
@@ -50,7 +50,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
   for (const s of Object.values(state.sessions)) {
     const last = Date.parse(s.last_seen);
     rows.set(s.key, {
-      key: s.key, title: titles[s.key] ?? sessionTitle({ ...s, ask: firstAsk(s) ?? s.ask }), host: s.host, project: s.content_project ?? s.project ?? 'Unknown project', cwd: s.cwd ?? '',
+      key: s.key, title: plainChatTitle(titles[s.key] ?? sessionTitle({ ...s, ask: firstAsk(s) ?? s.ask })), host: s.host, project: s.content_project ?? s.project ?? 'Unknown project', cwd: s.cwd ?? '',
       model: s.model, branch: s.git_branch ?? null, tool: s.current_tool, status: statuses.get(s.key)!, last,
       since: Date.parse(s.ask_at ?? s.started) || last,
       started: Date.parse(s.started) || last,
@@ -68,7 +68,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
     const key = hook?.key ?? liveKey(live.id);
     rows.set(key, {
       key,
-      title: (live.renamed && live.title) || titles[key] || live.title || hook?.title || 'New session',
+      title: plainChatTitle((live.renamed && live.title) || titles[key] || live.title || hook?.title || 'New session'),
       host: live.host,
       project: hook?.project ?? baseName(live.cwd),
       cwd: live.cwd,

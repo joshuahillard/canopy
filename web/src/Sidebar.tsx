@@ -39,7 +39,7 @@ import { useProjects } from './projects/projects';
 import { ProjectIcon, ProjectRow } from './projects/ProjectRow';
 import { NewProject } from './projects/NewProject';
 import { MarkBadges, TagEditor } from './qol/MarkUI';
-import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
+import { allTags, markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
 import { BulkBar, useChatSelection } from './qol/BulkBar';
 import { filterByQuery } from './listFilter';
 import { Toast, type ToastMessage } from './Toast';
@@ -228,7 +228,9 @@ export function Sidebar(p: {
   const base = show === 'archived' ? archived : show === 'both' ? [...rows, ...archived] : rows;
   const picked = filter === 'archived' ? archived : markFilter(filter, base, marks) ?? base;
   // A chat whose worker runs on after its own turn ended is working here too, as in the Working tray.
-  const scoped = chatFilter.stages.length ? picked.filter((r) => chatFilter.stages.includes(heldKeys.has(r.key) ? 'working' : r.status)) : picked;
+  const tagChoices = useMemo(() => allTags(marks), [marks]);
+  const staged = chatFilter.stages.length ? picked.filter((r) => chatFilter.stages.includes(heldKeys.has(r.key) ? 'working' : r.status)) : picked;
+  const scoped = chatFilter.tags.length ? staged.filter((r) => chatFilter.tags.some((t) => marks[r.key]?.tags?.includes(t))) : staged;
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     const hit = filterByQuery(scoped, q, (r) => `${r.title} ${r.host} ${r.project} ${r.branch ?? ''} ${(marks[r.key]?.tags ?? []).map((t) => `#${t}`).join(' ')}`);
@@ -712,7 +714,7 @@ ${projectTip(r)}` : r.title}
               {!navCompact && (
                 <span className="aw-nav-section-actions">
                   {unreadShown && <IconButton icon={CheckCheck} label="Mark all as read" onClick={() => markAllSeen(Object.fromEntries(shown.map((r) => [r.key, r.last])))} />}
-                  <ChatFilterMenu value={chatFilter} onChange={setChatFilter} />
+                  <ChatFilterMenu value={chatFilter} onChange={setChatFilter} tags={tagChoices} />
                   <IconButton icon={FolderPlus} label="New folder" onClick={() => { setDraft(''); setFolderEdit('new'); }} />
                   {filter !== 'all' && <IconButton icon={MessagesSquare} label="All chats" onClick={() => setFilter('all')} />}
                   <IconButton icon={Plus} label="New project" aria-expanded={newProject} aria-haspopup="dialog" onClick={() => (serverProjects.available ? setNewProject((o) => !o) : (setDraft(''), setAdding(true)))} />
@@ -844,8 +846,8 @@ ${projectTip(r)}` : r.title}
                                 {!busy && <Count n={mine.length} />}
                               </button>
                             )}
-                            {renamingProject !== x.id && newestCwd(mine) && <IconButton icon={Plus} label={`New chat in ${x.name}`} className="aw-proj-new" onClick={() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd: newestCwd(mine) } }))} />}
-                            {renamingProject !== x.id && <button type="button" className="aw-proj-chev" aria-expanded={open} aria-label={open ? `Collapse ${x.name}` : `Expand ${x.name}`} onClick={() => toggleProject(x.id)}><ChevronRight size={14} aria-hidden /></button>}
+                            {renamingProject !== x.id && newestCwd(mine) && <IconButton icon={Plus} label={`New chat in ${x.name}`} className="aw-proj-new" style={{ width: 'var(--icon-btn)', height: 'var(--icon-btn)' }} onClick={() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd: newestCwd(mine) } }))} />}
+                            {renamingProject !== x.id && <IconButton icon={ChevronRight} label={open ? `Collapse ${x.name}` : `Expand ${x.name}`} className="aw-proj-chev" aria-expanded={open} style={{ width: 'var(--icon-btn)', height: 'var(--icon-btn)' }} onClick={() => toggleProject(x.id)} />}
                             {projectMenu === x.id && (
                               <ProjectMenu
                                 project={x}
