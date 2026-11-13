@@ -16,7 +16,24 @@ export const useArchivedKeys = () => useSyncExternalStore(subscribe, () => archi
 export const useDeletedKeys = () => useSyncExternalStore(subscribe, () => deleted);
 
 export function mergeArchived(key: string, server: boolean | undefined, keys: Record<string, boolean>) {
-  return key in keys ? keys[key] : !!server;
+  const s = !!server;
+  if (!(key in keys)) return s;
+  const local = keys[key];
+  if (local === s) return s;
+  if (local === false && s) return calls.has(key) ? false : s;
+  if (local) return true;
+  return s;
+}
+
+/** Drop a browser override once the server flag matches it. */
+export function reconcileArchived(key: string, server: boolean | undefined) {
+  if (!(key in archived) || calls.has(key)) return;
+  const s = !!server;
+  if (archived[key] === s) {
+    const next = { ...archived };
+    delete next[key];
+    syncArchived(next);
+  }
 }
 
 export function markArchived(key: string, on: boolean) {
@@ -59,7 +76,15 @@ export function setRowArchived(r: Row, on: boolean, refresh: () => void, fail: (
   const n = call.latest = ++callCount;
   calls.set(r.key, call);
   return (on ? archiveSession(r.live.id) : unarchiveSession(r.live.id))
-    .then(() => { call.accepted = on; return call.latest === n; }, (e) => { if (call.latest === n) revertArchived(r.key, call.accepted); fail(e); return false; })
+    .then(() => {
+      call.accepted = on;
+      if (!on && call.latest === n) {
+        const next = { ...archived };
+        delete next[r.key];
+        syncArchived(next);
+      }
+      return call.latest === n;
+    }, (e) => { if (call.latest === n) revertArchived(r.key, call.accepted); fail(e); return false; })
     .finally(() => { if (call.latest === n) calls.delete(r.key); refresh(); });
 }
 
@@ -78,6 +103,6 @@ export function useChatRows(state: State) {
   const gone = useDeletedKeys();
   const rows = useMemo(() => byLast(mergeLive(state, lives, titles))
     .filter((r) => !gone[r.key] && !r.headless)
-    .map((r) => ({ ...r, archived: mergeArchived(r.key, r.archived, keys) })).reverse(), [state, lives, titles, keys, gone]);
+    .map((r) => { reconcileArchived(r.key, r.archived); return { ...r, archived: mergeArchived(r.key, r.archived, keys) }; }).reverse(), [state, lives, titles, keys, gone]);
   return { rows, refresh };
 }

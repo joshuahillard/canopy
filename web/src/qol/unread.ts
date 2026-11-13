@@ -37,9 +37,15 @@ function publish(next: Seen) {
 export const useSeen = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => seen);
 
 export function markSeen(key: string, at = Date.now()) {
-  if ((seen.at[key] ?? 0) >= at) return;
   const unread = { ...seen.unread };
+  const hadUnread = key in (seen.unread ?? {});
   delete unread[key];
+  const atCur = seen.at[key] ?? 0;
+  if (atCur >= at) {
+    if (!hadUnread) return;
+    publish({ ...seen, unread });
+    return;
+  }
   publish({ ...seen, unread, at: { ...seen.at, [key]: at } });
 }
 
@@ -49,18 +55,32 @@ export function markUnread(key: string) {
 
 /** A Canopy chat changes key from live:<id> to its hook key; carry the read time along. */
 export function moveSeen(from: string, to: string) {
+  if (from === to) return;
   const t = seen.at[from];
-  if (t === undefined || from === to) return;
-  const at = { ...seen.at, [to]: Math.max(seen.at[to] ?? 0, t) };
-  delete at[from];
-  publish({ ...seen, at });
+  const carryUnread = !!seen.unread?.[from];
+  if (t === undefined && !carryUnread) return;
+  const at = { ...seen.at };
+  if (t !== undefined) {
+    at[to] = Math.max(at[to] ?? 0, t);
+    delete at[from];
+  }
+  const unread = { ...seen.unread };
+  if (carryUnread) {
+    delete unread[from];
+    unread[to] = true;
+  }
+  publish({ ...seen, at, unread });
 }
 
 /** Takes each chat's own last-activity time, so the server's clock is the only clock that matters. */
 export function markAllSeen(lastByKey: Record<string, number>) {
   const at = { ...seen.at };
-  for (const [k, t] of Object.entries(lastByKey)) at[k] = Math.max(at[k] ?? 0, t);
-  publish({ ...seen, at });
+  const unread = { ...seen.unread };
+  for (const [k, t] of Object.entries(lastByKey)) {
+    at[k] = Math.max(at[k] ?? 0, t);
+    delete unread[k];
+  }
+  publish({ ...seen, at, unread });
 }
 
 /** The sidebar knows every chat, live ones included, so the palette asks it to mark all read. */

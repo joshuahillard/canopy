@@ -29,6 +29,7 @@ import { markSeen } from './qol/unread';
 import { loadDraft, saveDraft } from './qol/drafts';
 import { ExportMenu } from './qol/ExportMenu';
 import { FilesPanel } from './qol/FilesPanel';
+import { sessionHasFileEdits } from './qol/fileChanges';
 import { FindBar } from './qol/FindBar';
 import { stepTurn } from './qol/turns';
 import type { ExportMeta, ExportRow } from './qol/exportChat';
@@ -272,13 +273,15 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
 
   const results = handle.items.filter((item): item is Extract<ChatItem, { kind: 'result' }> => item.kind === 'result');
   const { tokens, cost, estimated } = chatTotals(session, results);
+  const fileSessionId = session?.session_id ?? info?.claudeSessionId;
+  const showFiles = Boolean(fileSessionId && session && sessionHasFileEdits(session));
   const titleKey = sessionKey ?? session?.key ?? '';
   const title = useMemo(() => openChatTitle(titleKey, state, lives, titles), [titleKey, state.sessions, lives, titles]);
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
     <div className="dg-field-pin !absolute inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
     <style>{markdownStyles}</style>
     <Header title={title} loading={loading} liveId={liveId} chatKey={chatKey} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} onUpdated={refresh}
-      onFiles={!TEAM && session?.session_id ? () => setFilesOpen(true) : undefined}
+      onFiles={!TEAM && showFiles ? () => setFilesOpen(true) : undefined}
       meta={TEAM && info ? teamMeta(info) : undefined}
       exportData={() => ({ rows, meta: { title, host: info?.host ?? session?.host ?? localHost(), cwd: info?.cwd ?? session?.cwd, branch: session?.git_branch, model: info?.model ?? session?.model,
         started: session?.started ?? info?.created, updated: session?.last_seen ?? info?.updated, tokens, cost, estimated, status: busy ? 'working' : session?.status ?? info?.status, partial: !!liveId && handle.hasEarlier } })}
@@ -319,7 +322,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
       </div>
     </div>
     </div>
-    <FilesPanel open={filesOpen} onClose={() => setFilesOpen(false)} host={session?.host ?? info?.host ?? localHost()} sessionId={session?.session_id} title={title} />
+    <FilesPanel open={filesOpen} onClose={() => setFilesOpen(false)} host={session?.host ?? info?.host ?? localHost()} sessionId={fileSessionId} title={title} />
     <div className="relative flex max-h-[85%] shrink-0 flex-col">
       {away && (
         <button type="button" onClick={jump} className="glass absolute bottom-full left-1/2 z-10 mb-2 inline-flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-full px-3 text-[13px] text-text hover:bg-[var(--hover)]">

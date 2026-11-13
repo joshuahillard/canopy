@@ -91,6 +91,7 @@ export function useFollowWorkers(enabled: boolean, running: string[], chatKey: s
   runningRef.current = running;
   useEffect(() => { setOn(false); setLeftWith(null); }, [chatKey]);
   useEffect(() => {
+    if (!enabled) return;
     if (runningRef.current.length) {
       if (followReenters(leftWith, runningRef.current)) { setLeftWith(null); setOn(true); }
       return;
@@ -98,7 +99,7 @@ export function useFollowWorkers(enabled: boolean, running: string[], chatKey: s
     setLeftWith(null);
     const timer = setTimeout(() => setOn(false), FOLLOW_LINGER_MS);
     return () => clearTimeout(timer);
-  }, [runningKey, leftWith]);
+  }, [enabled, runningKey, leftWith]);
   const leave = useCallback(() => { setLeftWith(runningRef.current); setOn(false); }, []);
   return [enabled && on, leave];
 }

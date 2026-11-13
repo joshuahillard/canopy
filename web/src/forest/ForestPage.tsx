@@ -210,6 +210,8 @@ function TeamSettings({ open, s, shareProjects, act, onClose }: { open: boolean;
   const [newCode, setNewCode] = useState<string | null>(null);
   const [role, setRole] = useState<Role>('member');
   const [err, setErr] = useState<string | null>(null);
+  const [leaveConfirm, setLeaveConfirm] = useState(false);
+  const forestName = s.org?.name || 'Forest';
   useEffect(() => {
     if (!open) return;
     setInstructions(s.org?.instructions ?? ''); setNewCode(null); setErr(null);
@@ -280,10 +282,20 @@ function TeamSettings({ open, s, shareProjects, act, onClose }: { open: boolean;
         ))}
         <Problem text={err} />
         <div className="fr-row fr-end">
-          <Button onClick={async () => { const r = await act('api/forest', 'DELETE'); if (r) setErr(r); else onClose(); }}>Leave Forest</Button>
+          <Button onClick={() => setLeaveConfirm(true)}>Leave Forest</Button>
           <Button variant="primary" onClick={onClose}>Done</Button>
         </div>
       </div>
+      <GlassOverlay open={leaveConfirm} onClose={() => setLeaveConfirm(false)} label="Leave Forest" className="fr-sheet">
+        <div className="fr-sheet-body">
+          <h2 className="fr-title">Leave {forestName}?</h2>
+          <p className="fr-meta">This Canopy stops sharing with the team. Your local projects stay on this PC.</p>
+          <div className="fr-row fr-end">
+            <Button onClick={() => setLeaveConfirm(false)}>Cancel</Button>
+            <Button variant="primary" onClick={async () => { const r = await act('api/forest', 'DELETE'); if (r) { setErr(r); setLeaveConfirm(false); } else onClose(); }}>Leave {forestName}</Button>
+          </div>
+        </div>
+      </GlassOverlay>
     </GlassOverlay>
   );
 }

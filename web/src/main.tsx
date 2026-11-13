@@ -37,6 +37,7 @@ import { liveIdFromKey } from './api';
 import { MODELS } from './models';
 import { LIMITS, ReopenRail, Splitter, BP_NAV, BP_LIST, BP_PHONE, FOLLOW_CHAT, shellGeometry, useFollowWorkers, useLayout, usePageLayout, useViewportWidth, centerColumnMin } from './layout';
 import { workingWorkerIds } from './FlowPanel';
+import { resolveStatusSession } from './statusbar/resolveSession';
 import { Tabs } from './Tabs';
 import { ContextMenuHost } from './ui/ContextMenu';
 import { mergeLive } from './Sidebar';
@@ -49,7 +50,7 @@ import { ProjectPage } from './projects/ProjectPage';
 import { closeBreeze, keepBreezeUrl, openBreeze, useBreezeRoute } from './breeze/route';
 import { closeForest, keepForestUrl, openForest, useForestRoute } from './forest/route';
 import { PhoneBar, type PhonePage } from './phone/PhoneBar';
-import { useArchivedKeys, useDeletedKeys } from './archive';
+import { mergeArchived, useArchivedKeys, useDeletedKeys } from './archive';
 import { linkItem } from './breeze/api';
 import type { BreezeLink } from './breeze/BreezePage';
 import { useCanopies } from './canopies/api';
@@ -449,7 +450,17 @@ function App() {
   }, [closeTab, pushRoute, openSettings]);
 
   const clock = MOCK || !live ? t : Math.max(wall, dataAt);
-  const session = home ? null : state.sessions[rowKeyOf(active, lives, state.sessions)] ?? null;
+  const session = useMemo(() => {
+    if (home) return null;
+    const rowKey = rowKeyOf(active, lives, state.sessions);
+    const row = state.sessions[rowKey] ?? null;
+    const resolved = resolveStatusSession(state, lives, row, active);
+    if (resolved) return state.sessions[resolved.key] ?? resolved;
+    const id = liveIdFromKey(active);
+    const info = id ? lives.find((s) => s.id === id) : undefined;
+    if (!info?.claudeSessionId) return null;
+    return Object.values(state.sessions).find((s) => s.session_id === info.claudeSessionId && s.host === info.host) ?? null;
+  }, [home, active, state, lives]);
   const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !inbox.open && !autoOpen && !breezeOpen && !forestOpen && !canopyId && !auditOpen && !settingsOpen;
   chatShownRef.current = chatRoute && !home;
   const narrow = shellGeometry(layout, vw, true, listDrawerOpen).panelOverlay;
@@ -531,7 +542,7 @@ function App() {
   }, [phoneNav]);
   // Counted the way the sidebar's Needs you list counts: no script runs, no archived or deleted chats.
   const phoneWaiting = useMemo(() => (phone ? mergeLive(state, lives, titles)
-    .filter((r) => r.status === 'waiting' && !r.headless && !r.archived && !archivedKeys[r.key] && !deletedKeys[r.key]).length : 0), [phone, state, lives, titles, archivedKeys, deletedKeys]);
+    .filter((r) => r.status === 'waiting' && !r.headless && !mergeArchived(r.key, r.archived, archivedKeys) && !deletedKeys[r.key]).length : 0), [phone, state, lives, titles, archivedKeys, deletedKeys]);
   const phonePage: PhonePage = newChat ? 'new' : board.open ? 'board' : inbox.open ? 'inbox'
     : home && !autoOpen && !breezeOpen && !forestOpen && !canopyId && !projectFolder ? 'dashboard' : null;
 

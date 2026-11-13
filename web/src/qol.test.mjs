@@ -175,6 +175,29 @@ test('markUnread on a never-opened chat persists and mark read clears it', async
   assert.equal(JSON.parse(localStorage.getItem('canopy.seen')).unread?.cold, undefined);
 });
 
+test('markSeen clears explicit unread even when read time is already newer', async () => {
+  const { markSeen, markUnread } = await import('./qol/unread.ts');
+  markSeen('hot', 2000);
+  markUnread('hot');
+  markSeen('hot', 100);
+  assert.equal(JSON.parse(localStorage.getItem('canopy.seen')).unread?.hot, undefined);
+});
+
+test('markAllSeen and moveSeen carry or clear the unread map', async () => {
+  const { markUnread, markAllSeen, moveSeen } = await import('./qol/unread.ts');
+  markUnread('bulk-a');
+  markUnread('bulk-b');
+  markAllSeen({ 'bulk-a': 1, 'bulk-b': 2 });
+  const afterAll = JSON.parse(localStorage.getItem('canopy.seen'));
+  assert.equal(afterAll.unread?.['bulk-a'], undefined);
+  assert.equal(afterAll.unread?.['bulk-b'], undefined);
+  markUnread('live:mv');
+  moveSeen('live:mv', 'MAIN-PC:mv');
+  const unread = JSON.parse(localStorage.getItem('canopy.seen')).unread ?? {};
+  assert.equal(unread['MAIN-PC:mv'], true);
+  assert.equal(unread['live:mv'], undefined);
+});
+
 test('budget warns once at 80% and once at 100%, highest first when both are crossed', async () => {
   const { nextWarning } = await import('./qol/budget.ts');
   assert.equal(nextWarning(7, 10, []), null);

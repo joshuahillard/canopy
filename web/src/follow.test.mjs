@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from '../node_modules/esbuild/lib/main.js';
 
 const bundle = await build({
-  stdin: { contents: "export { viewportWidth, shellGeometry, followReenters, FOLLOW_CHAT, NAV_RAIL } from './layout.tsx';", resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
+  stdin: { contents: "export { viewportWidth, shellGeometry, followReenters, FOLLOW_CHAT, NAV_RAIL, useFollowWorkers } from './layout.tsx';", resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
   bundle: true, write: false, format: 'esm', platform: 'browser',
   define: { 'process.env.NODE_ENV': '"production"' },
   loader: { '.css': 'empty' },
@@ -38,6 +39,16 @@ test('after leaving by hand, Follow workers returns only for a new worker', () =
   assert.equal(followReenters(['a', 'b'], ['b']), false);
   assert.equal(followReenters(['a'], ['a', 'c']), true);
   assert.equal(followReenters([], ['a']), true);
+});
+
+test('useFollowWorkers reacts when follow turns on while workers are running', () => {
+  assert.match(readFileSync(fileURLToPath(new URL('./layout.tsx', import.meta.url)), 'utf8'), /\[enabled, runningKey, leftWith\]/);
+});
+
+test('follow workers resolve the hook session for live tabs before counting workers', () => {
+  const main = readFileSync(fileURLToPath(new URL('./main.tsx', import.meta.url)), 'utf8');
+  assert.match(main, /resolveStatusSession\(state, lives, row, active\)/);
+  assert.match(main, /workingWorkerIds\(session, clock\)/);
 });
 
 test('viewportWidth converts window px to CSS px under page zoom', () => {

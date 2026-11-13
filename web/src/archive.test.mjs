@@ -30,12 +30,20 @@ globalThis.__api = (kind, id) => { calls.push(`${kind}:${id}`); return answer();
 
 const { setRowArchived, useArchivedKeys } = await import('./archive.ts');
 const settle = () => new Promise((r) => setTimeout(r, 0));
-const row = (archivedOnServer) => ({ key: 'MAIN-PC:s1', live: { id: 'L1', archived: archivedOnServer } });
+const row = (archivedOnServer, key = 'MAIN-PC:s1', id = 'L1') => ({ key, live: { id, archived: archivedOnServer } });
 
 test('a local unarchive wins over a stale server archived flag until sync', async () => {
+  const { mergeArchived } = await import('./archive.ts');
+  calls.length = 0;
+  answer = () => new Promise(() => {});
+  setRowArchived(row(true, 'MAIN-PC:p1', 'Lp1'), false, () => {});
+  assert.equal(mergeArchived('MAIN-PC:p1', true, useArchivedKeys()), false);
+});
+
+test('a stale local unarchive does not hide a chat archived on another device', async () => {
   const { markArchived, mergeArchived } = await import('./archive.ts');
   markArchived('MAIN-PC:s1', false);
-  assert.equal(mergeArchived('MAIN-PC:s1', true, useArchivedKeys()), false);
+  assert.equal(mergeArchived('MAIN-PC:s1', true, useArchivedKeys()), true);
 });
 
 test('Undo after archive unarchives on the server even though the row was read before the archive', async () => {
@@ -46,7 +54,7 @@ test('Undo after archive unarchives on the server even though the row was read b
   setRowArchived(before, false, () => {});
   await settle();
   assert.deepEqual(calls, ['archive:L1', 'unarchive:L1']);
-  assert.equal(useArchivedKeys()['MAIN-PC:s1'], false);
+  assert.equal(useArchivedKeys()['MAIN-PC:s1'], undefined);
 });
 
 test('a failed archive puts the chat back and reports the error', async () => {

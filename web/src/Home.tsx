@@ -254,8 +254,15 @@ export function Home(props: HomeProps) {
   const recent = chats.filter(chat => !chat.empty && !chat.archived).slice(0, 8)
     .map(({ key, title, host, cwd, since, last, status }) =>
       ({ key, title, host, project: projectOf(host || local, cwd, projects)?.name ?? '', since, last, status }));
-  // Hook chat keys end in the Claude session id, which is the transcript file name the usage scan reports.
-  const chatById = useMemo(() => new Map(chats.map(chat => [chat.key.slice(chat.key.lastIndexOf(':') + 1), chat])), [chats]);
+  // Usage rows name Claude transcript ids; match sidebar rows by hook suffix or live claudeSessionId.
+  const chatById = useMemo(() => {
+    const m = new Map<string, { key: string; title: string }>();
+    for (const chat of chats) {
+      if (!chat.key.startsWith('live:')) m.set(chat.key.slice(chat.key.lastIndexOf(':') + 1), { key: chat.key, title: chat.title });
+      if (chat.live?.claudeSessionId) m.set(chat.live.claudeSessionId, { key: chat.key, title: chat.title });
+    }
+    return m;
+  }, [chats]);
   const resolveChat = useCallback((id: string) => {
     const chat = chatById.get(id);
     return chat ? { key: chat.key, title: chat.title } : null;

@@ -4,7 +4,7 @@ import { useId, useState } from 'react';
 export const nameColor = (name: string) => `var(--cc-${([...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 7) + 1})`;
 
 /** `note` keeps a zero row in the legend with that word in place of its value (a subscription group costs $0 but is not empty). */
-export type DonutRow = { key: string; label: string; value: number; color: string; note?: string };
+export type DonutRow = { key: string; label: string; value: number; color: string; note?: string; pick?: boolean };
 
 /** Pie of parts of a whole: a ring with 2px gaps, the hovered or focused part in the center, a legend with percents. Rows past `max` fold into Other.
  * `detail` adds hover lines for a part; `onPick` makes its slice and legend row open it (Other is never picked). */
@@ -24,7 +24,7 @@ export function Donut({ rows, format, total, totalLabel = 'total', size = 120, m
   const R = 38, C = 2 * Math.PI * R, gap = shown.length > 1 ? 1.6 : 0;
   const hot = at === null ? null : shown[at];
   const center = hot ? pct(hot.value) : format(total ?? sum);
-  const pickable = (r: DonutRow) => onPick && r.key !== 'Other';
+  const pickable = (r: DonutRow) => onPick && r.key !== 'Other' && r.pick !== false;
   const lines = hot && detail && hot.key !== 'Other' ? detail(hot) : null;
   const hover = (i: number) => ({ onMouseEnter: () => setAt(i), onFocus: () => setAt(i), onBlur: () => setAt(null), 'aria-describedby': lines && at === i ? tipId : undefined });
   let acc = 0;

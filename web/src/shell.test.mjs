@@ -49,7 +49,7 @@ test('a project pick is dropped once the server row carries it, so a later move 
 
 test('the shell resolves live:<id> chats through rowKeyOf for the session, tabs, title and sidebar highlight', () => {
   const main = src('./main.tsx');
-  assert.match(main, /const session = home \? null : state\.sessions\[rowKeyOf\(active, lives, state\.sessions\)\]/);
+  assert.match(main, /resolveStatusSession\(state, lives, row, active\)/);
   assert.match(main, /chatLabel\(row, state\.sessions\[key\]\?\.ask\)/);
   assert.doesNotMatch(main, /session_id === managed\.claudeSessionId/);
   const tabs = src('./Tabs.tsx');

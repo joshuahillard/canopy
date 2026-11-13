@@ -1,5 +1,4 @@
 import { useCallback, useMemo } from 'react';
-import { liveKey } from '../api';
 import { HourHeatmap, MonthForecast, TopChats, type TokenKinds } from './MoreCharts';
 import { Panel, Pending } from './UsageWidgets';
 import { fmtCost } from '../components/homeParts';
@@ -70,7 +69,8 @@ export function TopChatsWidget({ usage, now, range, resolve, onOpen, tall = fals
     });
   }, [usage, facts, range, now, resolve, tall, kinds]);
   const openRow = useCallback((id: string) => {
-    onOpen(resolve(id)?.key ?? liveKey(id));
+    const chat = resolve(id);
+    if (chat) onOpen(chat.key);
   }, [resolve, onOpen]);
   return (
     <Panel id="dm-chats" title={`Top chats, ${rangeLabel}`} scanning={Boolean(usage?.scanning && rows.length)}>

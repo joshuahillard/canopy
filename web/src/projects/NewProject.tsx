@@ -19,15 +19,20 @@ export function NewProject({ onClose, onCreated }: { onClose: () => void; onCrea
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const local = host === localHost();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('input')?.focus();
-    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.('.nk-scrim')) onClose(); };
-    const esc = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+  }, []);
+
+  useEffect(() => {
+    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.('.nk-scrim')) onCloseRef.current(); };
+    const esc = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onCloseRef.current(); } };
     document.addEventListener('mousedown', down);
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', esc); };
-  }, [onClose]);
+  }, []);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();

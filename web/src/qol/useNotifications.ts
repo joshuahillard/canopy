@@ -2,7 +2,9 @@ import { useEffect, useRef } from 'react';
 import { reduce, type HookEvent, type State } from '../shared';
 import { cleanTitle } from '../sessions';
 import { useTitles } from '../useSession';
-import { useArchivedKeys, useDeletedKeys } from '../archive';
+import { mergeArchived, useArchivedKeys, useDeletedKeys } from '../archive';
+import { liveKey } from '../api';
+import { useLiveSessions } from '../useSession';
 import { changes, getNotify, inQuietHours, permission, showNotification, snapshot, useNotify, type Change, type Kind, type NotifyPrefs } from './notify';
 
 const HEADLINE: Record<Kind, string> = { waiting: 'Waiting on you', finished: 'Finished', agent: 'Agent returned' };
@@ -40,8 +42,19 @@ export function useNotifications(state: State, live: boolean) {
   titlesRef.current = titles;
   const archived = useArchivedKeys();
   const deleted = useDeletedKeys();
+  const { sessions: lives } = useLiveSessions();
+  const archivedRef = useRef(archived);
+  const deletedRef = useRef(deleted);
+  const livesRef = useRef(lives);
+  archivedRef.current = archived;
+  deletedRef.current = deleted;
+  livesRef.current = lives;
   const skip = useRef<(key: string) => boolean>(() => false);
-  skip.current = (key) => !!archived[key] || !!deleted[key];
+  skip.current = (key) => {
+    if (deletedRef.current[key]) return true;
+    const server = livesRef.current.find((l) => liveKey(l.id) === key)?.archived;
+    return mergeArchived(key, server, archivedRef.current);
+  };
 
   useEffect(() => {
     if (!live) { prev.current = null; return; }

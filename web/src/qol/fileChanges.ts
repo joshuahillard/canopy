@@ -130,3 +130,11 @@ export function lineDiff(a: string, b: string, context = 3): DiffLine[] {
 
 /** An editor link that opens the file in VS Code on this machine. */
 export const editorUrl = (path: string) => `vscode://file/${encodeURI(normPath(path)).replace(/[#?]/g, (c) => (c === '#' ? '%23' : '%3F'))}`;
+
+const FILE_EDIT_TOOLS = EDIT_TOOLS;
+
+/** File-editing tools seen in live hook trails, including workers. */
+export function sessionHasFileEdits(session: { trail: { kind: string; name?: string }[]; subagents: Record<string, { trail: { kind: string; name?: string }[] }> }): boolean {
+  const hit = (trail: { kind: string; name?: string }[]) => trail.some((t) => t.kind === 'tool' && t.name && FILE_EDIT_TOOLS.test(t.name));
+  return hit(session.trail) || Object.values(session.subagents).some((w) => hit(w.trail));
+}

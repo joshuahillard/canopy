@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Pencil, Plus, RotateCw, Terminal, Trash2 } from 'lucide-react';
 import type { AppSettings } from '../Settings';
-import { Button, IconButton, Menu, type MenuEntry } from '../ui';
+import { Button, GlassOverlay, IconButton, Menu, type MenuEntry } from '../ui';
 import { Switch } from './ui';
 import { BrandLogo } from '../logos';
 import { ConnectorIcon } from '../connectors/ConnectorIcon';
@@ -55,6 +55,7 @@ function AccountRow({ c, a, mask, showRemaining, limits, onChange }: {
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [removeConfirm, setRemoveConfirm] = useState(false);
   const si = useSignIn(c.id, () => void onChange(), a.default ? undefined : a.id);
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true); setErr('');
@@ -90,8 +91,18 @@ function AccountRow({ c, a, mask, showRemaining, limits, onChange }: {
         <SignControls c={c} a={a} si={si} busy={busy} onSignOut={() => void act(() => signOutConnector(c.id, a.id))} />
         {a.default && <span className="pv-badge pv-badge-quiet">Default</span>}
         <IconButton icon={Pencil} label={`Rename ${label}`} disabled={busy} onClick={() => setDraft(a.name)} />
-        {!a.default && <IconButton icon={Trash2} label={`Remove ${a.name}`} disabled={busy} onClick={() => void act(() => removeAccount(c.id, a.id))} />}
+        {!a.default && <IconButton icon={Trash2} label={`Remove ${a.name}`} disabled={busy} onClick={() => setRemoveConfirm(true)} />}
       </div>
+      <GlassOverlay open={removeConfirm} onClose={() => setRemoveConfirm(false)} label="Remove account" className="cn-dialog">
+        <div className="cn-form">
+          <h2 className="cn-title">Remove {label}?</h2>
+          <p className="cn-meta">Sign-in for this {c.name} account is removed from Canopy.</p>
+          <div className="cn-actions">
+            <Button onClick={() => setRemoveConfirm(false)}>Cancel</Button>
+            <Button variant="primary" disabled={busy} onClick={async () => { await act(() => removeAccount(c.id, a.id)); setRemoveConfirm(false); }}>Remove</Button>
+          </div>
+        </div>
+      </GlassOverlay>
     </div>
   );
 }

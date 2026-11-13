@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { collectChanges, editorUrl } from './fileChanges.ts';
+import { collectChanges, editorUrl, sessionHasFileEdits } from './fileChanges.ts';
 
 const post = (id, tool_name, tool_input, tool_response = {}) => ({ ts: id, event: 'PostToolUse', tool_name, tool_use_id: id, tool_input, tool_response });
 const big = 'x'.repeat(3000);
@@ -54,4 +54,14 @@ test('a new file whose content was clipped is marked new but not counted', () =>
 
 test('editorUrl encodes # and ? so the vscode link keeps the whole path', () => {
   assert.equal(editorUrl('C:\\r\\a b#c?d.ts'), 'vscode://file/C:/r/a%20b%23c%3Fd.ts');
+});
+
+test('sessionHasFileEdits is true for file tools on the chat or a worker', () => {
+  const base = { subagents: {} };
+  assert.equal(sessionHasFileEdits({ ...base, trail: [{ kind: 'tool', name: 'Edit' }] }), true);
+  assert.equal(sessionHasFileEdits({ ...base, trail: [{ kind: 'tool', name: 'Grep' }] }), false);
+  assert.equal(sessionHasFileEdits({
+    trail: [],
+    subagents: { w: { trail: [{ kind: 'tool', name: 'Write' }] } },
+  }), true);
 });
