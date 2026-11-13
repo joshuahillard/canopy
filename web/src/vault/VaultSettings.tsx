@@ -82,7 +82,7 @@ export function VaultSection() {
       <Row label="Vault folder">
         <form className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2" onSubmit={(e) => { e.preventDefault(); if (path.trim()) void save({ path: path.trim() }); }}>
           <input className="st-input min-w-0 flex-1 basis-48" aria-label="Vault folder path" placeholder="C:/Users/you/Documents/My Vault" value={path} onChange={(e) => setPath(e.target.value)} />
-          <FolderPickButton start={path} disabled={busy} onChoose={(p) => { setPath(p); void save({ path: p }); }} />
+          <FolderPickButton className="nk-btn nk-btn-default" start={path} disabled={busy} onChoose={(p) => { setPath(p); void save({ path: p }); }} />
           <Button type="submit" disabled={busy || !path.trim() || same(vault.path, path.trim())}>Save</Button>
         </form>
       </Row>

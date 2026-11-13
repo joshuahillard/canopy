@@ -161,7 +161,7 @@ export function ThemeSection() {
         )}
       </Field>
       <Field label="Install from GitHub">
-        <label className="flex flex-col gap-1 text-[12px] text-text-2">Theme URL
+        <label className="flex flex-col gap-1 text-[12px] text-text">Theme URL
           <input className="st-input" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://github.com/owner/repo" />
           <span className="text-text-3">Or a link to a .canopy-theme.json file.</span>
         </label>

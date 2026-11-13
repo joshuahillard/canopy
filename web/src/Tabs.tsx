@@ -19,7 +19,7 @@ const TAB_CSS = `
 .aw-tab.is-active::before { background: var(--hover); box-shadow: inset 0 -2px 0 var(--text); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .aw-tab-reorder { flex: 0 0 auto; width: max-content; min-width: min-content; }
 .aw-tab-item { flex: 0 0 auto; max-width: var(--tab-max); min-width: var(--tab-min); }
-.aw-tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; -webkit-mask-image: linear-gradient(to right, black calc(100% - var(--space-r-5)), transparent); mask-image: linear-gradient(to right, black calc(100% - var(--space-r-5)), transparent); }
+.aw-tab-title { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; -webkit-mask-image: linear-gradient(to right, black calc(100% - var(--space-r-5)), transparent); mask-image: linear-gradient(to right, black calc(100% - var(--space-r-5)), transparent); }
 .aw-tab .shimmer-text { animation: none; color: inherit; }
 .aw-tab-mark path, .aw-tab-mark rect { fill: var(--text-2); }
 .aw-tab.is-active .aw-tab-mark path, .aw-tab.is-active .aw-tab-mark rect { fill: var(--text); }

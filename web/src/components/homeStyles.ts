@@ -17,7 +17,7 @@ export const homeCss = `
 }
 
 .hm-tile { border-radius: var(--radius-m); padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 8px; min-height: 148px; height: 100%; min-width: 0; }
-.hm-label { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-label { margin: 0; font-size: 12px; line-height: 16px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hm-num { font-size: 44px; font-weight: var(--fw-medium); line-height: 48px; letter-spacing: -0.01em; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hm-context { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hm-tokenbar { display: flex; gap: 2px; height: 4px; margin-top: 4px; border-radius: 2px; overflow: hidden; }

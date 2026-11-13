@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Check, ListFilter } from 'lucide-react';
 import type { SessionStatus } from '../../shared/types';
-import { IconButton } from './ui';
+import { BodyPortal, IconButton } from './ui';
 
 export type Show = 'active' | 'archived' | 'both';
 export interface ChatFilter { stages: SessionStatus[]; show: Show; tags: string[] }
@@ -34,9 +34,20 @@ const Item = ({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 export function ChatFilterMenu({ value, onChange, tags = [] }: { value: ChatFilter; onChange: (f: ChatFilter) => void; tags?: { tag: string; count: number }[] }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  // Fixed under the trigger, clamped 8px inside the viewport, above it when there is no room below.
+  useLayoutEffect(() => {
+    const el = menu.current, a = root.current?.getBoundingClientRect();
+    if (!open || !el || !a) return;
+    const below = innerHeight - a.bottom - 14, above = a.top - 14;
+    const up = below < Math.min(el.scrollHeight, 448) && above > below;
+    el.style.left = `${Math.max(8, Math.min(a.left, innerWidth - el.offsetWidth - 8))}px`;
+    el.style.maxHeight = `${Math.max(96, Math.min(448, up ? above : below))}px`;
+    if (up) { el.style.top = ''; el.style.bottom = `${innerHeight - a.top + 6}px`; } else { el.style.bottom = ''; el.style.top = `${a.bottom + 6}px`; }
+  }, [open, tags.length, value]);
   useEffect(() => {
     if (!open) return;
-    const away = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+    const away = (e: MouseEvent) => { const t = e.target as Node; if (!root.current?.contains(t) && !menu.current?.contains(t)) setOpen(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('mousedown', away);
     document.addEventListener('keydown', esc);
@@ -50,7 +61,7 @@ export function ChatFilterMenu({ value, onChange, tags = [] }: { value: ChatFilt
       <IconButton icon={ListFilter} label={n ? `Filter chats, ${n} on` : 'Filter chats'} active={open || n > 0} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} />
       {n > 0 && <span aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--accent-fill)] px-[3px] text-[length:var(--fs-floor)] font-semibold leading-none tabular-nums text-[var(--on-accent)]">{n}</span>}
     </div>
-    {open && <div role="menu" aria-label="Filter chats" className="cg-glass-sm absolute left-0 top-full z-50 mt-1.5 max-h-[min(70vh,28rem)] w-56 overflow-y-auto rounded-[var(--radius-m)] p-1.5">
+    {open && <BodyPortal><div ref={menu} role="menu" aria-label="Filter chats" className="cg-glass-sm fixed z-50 w-56 overflow-y-auto rounded-[var(--radius-m)] p-1.5">
       <p className="px-2 pb-1 pt-1.5 text-[12px] font-medium text-text-2">Stage</p>
       {STAGES.map((s) => <Item key={s.id} on={value.stages.includes(s.id)} onClick={() => toggle(s.id)}>
         <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: s.color }} />{s.label}
@@ -65,6 +76,6 @@ export function ChatFilterMenu({ value, onChange, tags = [] }: { value: ChatFilt
       {SHOWS.map((s) => <Item key={s.id} on={value.show === s.id} onClick={() => onChange({ ...value, show: s.id })}>{s.label}</Item>)}
       {n > 0 && <><div className="my-1.5 border-t border-border" />
         <button type="button" onClick={() => onChange(NO_FILTER)} className="h-8 w-full rounded-[var(--radius-s)] px-2 text-left text-[13px] text-text-2 hover:bg-[var(--glass-fill-hover)] hover:text-text">Clear filters</button></>}
-    </div>}
+    </div></BodyPortal>}
   </div>;
 }

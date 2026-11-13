@@ -846,8 +846,8 @@ ${projectTip(r)}` : r.title}
                                 {!busy && <Count n={mine.length} />}
                               </button>
                             )}
-                            {renamingProject !== x.id && newestCwd(mine) && <IconButton icon={Plus} label={`New chat in ${x.name}`} className="aw-proj-new" style={{ width: 'var(--icon-btn)', height: 'var(--icon-btn)' }} onClick={() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd: newestCwd(mine) } }))} />}
-                            {renamingProject !== x.id && <IconButton icon={ChevronRight} label={open ? `Collapse ${x.name}` : `Expand ${x.name}`} className="aw-proj-chev" aria-expanded={open} style={{ width: 'var(--icon-btn)', height: 'var(--icon-btn)' }} onClick={() => toggleProject(x.id)} />}
+                            {renamingProject !== x.id && newestCwd(mine) && <IconButton icon={Plus} label={`New chat in ${x.name}`} className="aw-proj-new" onClick={() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd: newestCwd(mine) } }))} />}
+                            {renamingProject !== x.id && <IconButton icon={ChevronRight} label={open ? `Collapse ${x.name}` : `Expand ${x.name}`} className="aw-proj-chev" aria-expanded={open} onClick={() => toggleProject(x.id)} />}
                             {projectMenu === x.id && (
                               <ProjectMenu
                                 project={x}

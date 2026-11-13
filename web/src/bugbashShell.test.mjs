@@ -24,7 +24,7 @@ test('Flow menu drops stale action results after close and restores focus after 
 });
 
 test('outside-click handlers ignore the overlay scrim', () => {
-  for (const f of ['projects/NewProject.tsx', 'projects/ProjectRow.tsx']) assert.match(src(f), /closest\?\.\('\.nk-scrim'\)/);
+  for (const f of ['projects/NewProject.tsx', 'projects/ProjectRow.tsx']) assert.match(src(f), /closest\?\.\('\.nk-scrim[,']/);
 });
 
 test('project files show a retry on a failed fetch instead of "No files match"', () => {

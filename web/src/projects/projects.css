@@ -1,4 +1,4 @@
-.aw-proj-more { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: flex; opacity: 0; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: 4px; background: var(--raised); color: var(--text-2); }
+.aw-proj-more { position: absolute; right: 6px; top: calc(50% - var(--icon-btn) / 2); opacity: 0; background: var(--raised); color: var(--text-2); }
 .aw-proj:hover .aw-proj-more, .aw-proj-more:focus-visible, .aw-proj-more[aria-expanded="true"] { opacity: 1; }
 .aw-proj:hover .aw-proj-meta, .aw-proj:has(.aw-proj-more:focus-visible) .aw-proj-meta { visibility: hidden; }
 .aw-proj-more:hover { color: var(--text); background: var(--hover); }

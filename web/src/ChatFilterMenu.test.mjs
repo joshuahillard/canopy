@@ -17,3 +17,14 @@ test('filterCount includes stages, tags and non-default show', () => {
   assert.equal(filterCount({ ...NO_FILTER, tags: ['api'] }), 1);
   assert.equal(filterCount({ ...NO_FILTER, show: 'both', tags: ['a', 'b'], stages: ['ended'] }), 4);
 });
+
+test('the three menus render through BodyPortal and ProjectRow buttons are kit IconButtons', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  assert.match(src('./ChatFilterMenu.tsx'), /<BodyPortal>/);
+  const menus = src('./sidebarMenus.tsx');
+  assert.equal(menus.match(/<BodyPortal>/g).length, 2);
+  const row = src('./projects/ProjectRow.tsx');
+  assert.match(row, /<BodyPortal>/);
+  for (const c of ['aw-proj-chev', 'aw-proj-more', 'aw-proj-add']) assert.match(row, new RegExp(`<IconButton[^\n]*${c}`));
+});

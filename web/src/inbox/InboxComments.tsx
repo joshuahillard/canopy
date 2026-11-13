@@ -49,7 +49,7 @@ function Entry({ item, c, depth, onPosted }: { item: InboxItem; c: InboxComment;
     <li className={depth ? 'ml-3 border-l border-[var(--border)] pl-3' : ''}>
       <div className="text-[length:var(--fs-meta)] text-[var(--text-2)]"><strong className="text-[var(--text)]">{c.author}</strong> · {ago(Date.parse(c.createdAt) || Date.now(), Date.now())}</div>
       {item.provider === 'github' ? <GithubCommentBody text={c.body} /> : <Markdown text={c.body} />}
-      {depth === 0 && !replying && <button type="button" className="text-[length:var(--fs-meta)] text-[var(--text-2)] underline" onClick={() => setReplying(true)}>Reply</button>}
+      {depth === 0 && !replying && <button type="button" className="text-[length:var(--fs-meta)] text-[var(--text)] underline" onClick={() => setReplying(true)}>Reply</button>}
       {replying && <ReplyBox item={item} parent={c} start={quote} onDone={() => { setReplying(false); onPosted(); }} onCancel={() => setReplying(false)} />}
       {c.replies.length > 0 && <ul className="mt-2 flex flex-col gap-3">{c.replies.map((r) => <Entry key={r.id} item={item} c={r} depth={depth + 1} onPosted={onPosted} />)}</ul>}
     </li>
