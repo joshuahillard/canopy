@@ -11,3 +11,4 @@ export type { GlassOverlayProps } from './GlassOverlay';
 export { Menu } from './Menu';
 export type { MenuProps, MenuEntry } from './Menu';
 export { Shimmer } from './Shimmer';
+export { BodyPortal } from './BodyPortal';

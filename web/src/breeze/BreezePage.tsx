@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronRight, MessageSquare } from 'lucide-react';
-import { Button } from '../ui';
+import { Button, PageHeader } from '../ui';
 import { liveKey } from '../api';
 import { addToDefaultBoard } from '../board/api';
 import { chatCardText } from '../board/cardText';
@@ -61,12 +61,12 @@ export function BreezePage({ onStartChat, onOpenChat }: { onStartChat: (prompt: 
   } : null;
 
   return (
-    <div className="bz-page relative flex min-h-0 min-w-0 flex-1 text-text">
+    <div className="bz-page dg-page relative flex min-h-0 min-w-0 flex-1 flex-col text-text">
       <div className="dg-field-pin !absolute inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
-      <div className="bz-studio">
+      <PageHeader title="Breeze" />
+      <div className="bz-studio min-h-0 flex-1">
         <aside className="bz-rail glass" aria-label="Recordings">
           <div className="bz-rail-head">
-            <h1 className="bz-title">Breeze</h1>
             <div className="bz-recbar">
               <RecordButton phase={rec.phase} level={rec.level} disabled={!ready} onClick={() => void rec.toggle()} />
               <div className="min-w-0">

@@ -19,12 +19,13 @@ export interface MenuProps {
   disabled?: boolean;
   className?: string;
   width?: number;
+  iconOnly?: boolean;
 }
 
 type Item = Extract<MenuEntry, { value: string }>;
 const isItem = (e: MenuEntry): e is Item => 'value' in e;
 
-export function Menu({ label, title, trigger, entries, value, onSelect, disabled, className = '', width = 260 }: MenuProps) {
+export function Menu({ label, title, trigger, entries, value, onSelect, disabled, className = '', width = 260, iconOnly = false }: MenuProps) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; maxHeight: number }>({ left: 0, maxHeight: 320 });
@@ -130,10 +131,12 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
       disabled={disabled}
       onClick={() => (open ? close(false) : openMenu())}
       onKeyDown={onBtnKey}
-      className={`inline-flex min-h-8 items-center gap-1.5 rounded-[var(--radius-s)] border border-border bg-raised px-2.5 text-[13px] text-text transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] disabled:opacity-50 ${className}`}
+      className={iconOnly
+        ? `nk-icon-btn${open ? ' is-active' : ''} ${className}`
+        : `inline-flex min-h-8 items-center gap-1.5 rounded-[var(--radius-s)] border border-border bg-raised px-2.5 text-[13px] text-text transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] disabled:opacity-50 ${className}`}
     >
       {trigger}
-      <ChevronDown size={13} className={`shrink-0 text-text-3 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
+      {!iconOnly && <ChevronDown size={13} className={`shrink-0 text-text-3 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />}
     </button>
     {createPortal(
       <AnimatePresence>
@@ -151,10 +154,11 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
             animate="shown"
             exit="exit"
             style={{ position: 'fixed', left: pos.left, top: pos.top, bottom: pos.bottom, width, maxWidth: 'calc(100vw - 16px)', maxHeight: pos.maxHeight, zIndex: 1000 }}
+            data-floating=""
             className="glass overflow-y-auto rounded-[var(--radius-s)] border border-border p-1 shadow-xl outline-none"
           >
             {entries.map((en, k) => {
-              if (!isItem(en)) return <div key={`h${k}`} role="separator" aria-label={en.heading} className="px-2.5 pb-1 pt-2 text-[12px] font-medium uppercase tracking-wide text-text-3">{en.heading}</div>;
+              if (!isItem(en)) return <div key={`h${k}`} role="separator" aria-label={en.heading} className="px-2.5 pb-1 pt-2 text-[12px] font-medium uppercase tracking-wide text-text">{en.heading}</div>;
               const i = ++n;
               const sel = en.value === value;
               return <div

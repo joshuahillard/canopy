@@ -483,7 +483,7 @@ export function Home(props: HomeProps) {
       <div className="dg-field-pin" aria-hidden><div className="dg-field" /></div>
       <style>{homeCss + dashCss + moreCss + timeCss + toolCss + skeletonCss + dataSetCss + customCss + homeFixCss}</style>
       <span role="status" aria-live="polite" className="sr-only">{labelRanges(dash.announce)}</span>
-      <div className="hm-page dg-page mx-auto">
+      <div className="hm-page dg-page">
         <PageHeader title={greeting(user, new Date(now))} subtitle={date} actions={headerActions} />
         {!dash.editing && (
           <div className="dg-slab-wrap">
