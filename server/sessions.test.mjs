@@ -717,10 +717,18 @@ test("a chat on another machine spawns claude through ssh", async () => {
     assert.ok(ssh.at(-1).startsWith(["cd /d \"C:", "Users", "josh", "My Repo\" && claude --output-format stream-json "].join(String.fromCharCode(92))));
     assert.equal(calls[0].opts.cwd, undefined);
 
-    const local = mgr.create({ cwd: root, prompt: "hi" });
+    const attRoot = path.join(root, "attachments");
+    const attachments = createAttachmentStore({ root: attRoot, sessions: { has: () => true } });
+    const withAtt = createSessionManager({ dir: path.join(root, "s2"), machines: () => machines, spawnFn, command: ["claude-local"], attachments });
+    const local = withAtt.create({ cwd: root, prompt: "hi" });
     assert.equal(local.host, "A");
     assert.equal(calls[1].file, "claude-local");
     assert.equal(calls[1].opts.cwd, root);
+    assert.ok(calls[1].args.includes("--add-dir"));
+    const remoteAtt = withAtt.create({ host: "B", cwd: "C:/Users/josh/My Repo", prompt: "hi" });
+    assert.equal(remoteAtt.host, "B");
+    assert.ok(!calls[2].args.at(-1).includes("--add-dir"));
+    await withAtt.shutdown();
 
     assert.throws(() => mgr.create({ host: "B", cwd: "C:/x", prompt: "hi", model: "gpt-5" }), { status: 409 });
     assert.throws(() => mgr.create({ host: "Z", cwd: "C:/x", prompt: "hi" }), { status: 400 });
@@ -1031,6 +1039,25 @@ test("a Codex send right after Stop waits for the stopped child to close", async
   } finally {
     await t.m.shutdown();
     rmBestEffort(t.root);
+  }
+});
+
+test("attachment-only send after files were removed skips an empty Claude turn", async () => {
+  const attRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aw-attgone-"));
+  const attachments = createAttachmentStore({ root: attRoot, sessions: { has: () => true } });
+  const t = direct({ attachments });
+  try {
+    const { id } = t.m.create({ cwd: t.cwd, model: "claude-haiku-5-5", prompt: "start" });
+    await until(() => t.m.get(id).transcript.some((e) => e.type === "result"));
+    const up = attachments.upload({ name: "solo.txt", mime: "text/plain", chatId: id, body: Buffer.from("x") });
+    fs.rmSync(attachments.findInChat(id, up.id).meta.file, { force: true });
+    t.m.send(id, "", { attachments: [up.id] });
+    await until(() => t.m.get(id).transcript.some((e) => e.type === "error" && /attached files were removed/i.test(e.message)));
+    assert.ok(!t.m.get(id).transcript.some((e) => e.type === "user" && !e.text?.trim() && !(e.attachments?.length)));
+  } finally {
+    await t.m.shutdown();
+    rmBestEffort(t.root);
+    rmBestEffort(attRoot);
   }
 });
 

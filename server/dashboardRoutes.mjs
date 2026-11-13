@@ -6,9 +6,31 @@ export function createDashboardRoutes({ loadModule, setup, titler, localFolder, 
   let metricsPending = null;
   /** Cwds from the last usage answer, so /api/repos can return cached git counts without waiting for a full rescan. */
   let repoFolders = [];
+  let reposCache = null;
+  let reposScan = null;
+  let reposLastRefresh = 0;
 
   function reset() {
     metricsMemo = null;
+    reposCache = null;
+    repoFolders = [];
+    reposLastRefresh = 0;
+  }
+
+  async function refreshRepos() {
+    const usage = await (await loadModule("./usage.mjs")).getUsage({ hiddenFolders: setup.get().hiddenFolders, historySince: setup.get().historySince });
+    const folders = [...new Set(usage.days.flatMap((d) => Object.keys(d.byFolder)))];
+    repoFolders = folders;
+    const body = await (await loadModule("./repos.mjs")).getRepos({ folders });
+    reposCache = { at: Date.now(), body, folders };
+    reposLastRefresh = reposCache.at;
+    return reposCache;
+  }
+
+  function scheduleReposRefresh() {
+    if (reposScan || Date.now() - reposLastRefresh < 60_000) return;
+    reposLastRefresh = Date.now();
+    reposScan = refreshRepos().finally(() => { reposScan = null; });
   }
 
   async function dashboardRoute(req, res, pathname, url) {
@@ -32,14 +54,14 @@ export function createDashboardRoutes({ loadModule, setup, titler, localFolder, 
       }
       if (pathname === "/api/usage" || pathname === "/api/repos") {
         if (pathname === "/api/repos") {
-          const repos = await (await loadModule("./repos.mjs")).getRepos({ folders: repoFolders });
-          json(res, 200, repos);
-          void (async () => {
-            const usage = await (await loadModule("./usage.mjs")).getUsage({ hiddenFolders: setup.get().hiddenFolders, historySince: setup.get().historySince });
-            const folders = [...new Set(usage.days.flatMap((d) => Object.keys(d.byFolder)))];
-            repoFolders = folders;
-            await (await loadModule("./repos.mjs")).getRepos({ folders });
-          })();
+          if (!reposCache) {
+            reposScan ??= refreshRepos().finally(() => { reposScan = null; });
+            await reposScan;
+            json(res, 200, reposCache.body);
+            return true;
+          }
+          json(res, 200, reposCache.body);
+          scheduleReposRefresh();
           return true;
         }
         const usage = await (await loadModule("./usage.mjs")).getUsage({ hiddenFolders: setup.get().hiddenFolders, historySince: setup.get().historySince });

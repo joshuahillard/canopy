@@ -32,7 +32,7 @@ test("repos/day maps errors to status codes and keeps the body", async () => {
   assert.equal(ok.code, 200);
 });
 
-test("/api/repos answers from cached folders without waiting for usage", async () => {
+test("/api/repos awaits the first scan then serves cache without extra usage calls", async () => {
   let usageCalls = 0;
   const routes = createDashboardRoutes({
     loadModule: async (name) => {
@@ -45,11 +45,27 @@ test("/api/repos answers from cached folders without waiting for usage", async (
   });
   const out = await call(routes, "/api/repos", "");
   assert.equal(out.code, 200);
-  assert.deepEqual(JSON.parse(out.text), { generatedAt: 1, repos: [] });
-  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(JSON.parse(out.text), { generatedAt: 1, repos: ["/a"] });
   assert.equal(usageCalls, 1);
   const again = await call(routes, "/api/repos", "");
   assert.deepEqual(JSON.parse(again.text), { generatedAt: 1, repos: ["/a"] });
+  assert.equal(usageCalls, 1);
+});
+
+test("/api/repos dedupes concurrent cold loads", async () => {
+  let usageCalls = 0;
+  const routes = createDashboardRoutes({
+    loadModule: async (name) => {
+      if (name === "./repos.mjs") return { getRepos: async ({ folders }) => ({ generatedAt: 1, repos: folders }) };
+      if (name === "./usage.mjs") return { getUsage: async () => { usageCalls++; return { days: [{ day: "2026-01-01", byFolder: { "/b": {} } }] }; } };
+      throw new Error(name);
+    },
+    setup: { get: () => ({ contentNames: {}, hiddenFolders: [], historySince: null }) },
+    localName: () => "test",
+  });
+  const [a, b] = await Promise.all([call(routes, "/api/repos", ""), call(routes, "/api/repos", "")]);
+  assert.deepEqual(JSON.parse(a.text), JSON.parse(b.text));
+  assert.equal(usageCalls, 1);
 });
 
 test("an error that carries a status keeps it, others are 500", async () => {

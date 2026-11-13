@@ -23,10 +23,10 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
   const removing = new Set();
   let ctl = 0;
   const localHost = () => machines().find((m) => m.local)?.name ?? platform.machineName;
-  const attachDirs = (chatId) => {
-    if (!attachments?.chatDir) return [];
+  const attachDirs = (s) => {
+    if (hostOf(s) !== localHost() || !attachments?.chatDir) return [];
     // Created up front so a long-running Claude process can read attachments added after it started.
-    const dir = attachments.chatDir(chatId);
+    const dir = attachments.chatDir(s.meta.id);
     try { fs.mkdirSync(dir, { recursive: true }); return [dir]; } catch { return []; }
   };
   const hostOf = (s) => s.meta.host ?? localHost();
@@ -57,6 +57,14 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       } else emit(s, { type: "error", message: `Attachment ${r.name} is no longer available.` });
     }
     return { text: packed.text, resolved, ids, pub };
+  }
+
+  function skipRemovedAttachments(s, packed, hadFiles) {
+    if (!packed.text.trim() && !packed.resolved.length && hadFiles) {
+      emit(s, { type: "error", message: "The attached files were removed before this message could be sent." });
+      return true;
+    }
+    return false;
   }
 
   function emit(s, event) {
@@ -163,7 +171,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     s.stderrTail = "";
     let child;
     try {
-      const args = buildSpawnArgs({ model: s.meta.model || undefined, mode: s.meta.mode, resume, effort: s.meta.effort, fast: s.meta.fast, addDirs: attachDirs(s.meta.id) });
+      const args = buildSpawnArgs({ model: s.meta.model || undefined, mode: s.meta.mode, resume, effort: s.meta.effort, fast: s.meta.fast, addDirs: attachDirs(s) });
       const ssh = hostOf(s) === localHost() ? null : machines().find((m) => m.name === hostOf(s))?.ssh;
       if (hostOf(s) !== localHost() && !ssh) throw new Error(`${hostOf(s)} has no ssh target in Canopy's setup.`);
       child = ssh
@@ -250,7 +258,9 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       endInput(s);
       return;
     }
+    const hadFiles = (t.attachments?.length ?? 0) > 0 || (t.packed?.resolved?.length ?? 0) > 0;
     const packed = livePacked(s, t.packed);
+    if (skipRemovedAttachments(s, packed, hadFiles)) return false;
     const msg = buildClaudeUserMessage(t.text, packed.resolved);
     if (!write(s, msg)) {
       s.child.inputClosed = true;
@@ -269,14 +279,19 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
   // Codex and Cursor run one process per turn and resume by the id their first turn reports.
   function runTurn(s, turn) {
     const t = turn.packed ? normTurn(turn) : acceptTurn(s.meta.id, turn);
+    const hadFiles = (t.attachments?.length ?? 0) > 0 || (t.packed?.resolved?.length ?? 0) > 0;
     const packed = livePacked(s, t.packed);
+    if (skipRemovedAttachments(s, packed, hadFiles)) {
+      setStatus(s, "stopped", false);
+      return;
+    }
     const engine = engineOf(s.meta.model);
     const { model, mode, cwd } = s.meta;
     const resume = s.meta.claudeSessionId || undefined;
     const base = engineCommands[engine] ?? (engine === "codex" ? codexCommand() : cursorCommand());
     const prompt = engine === "codex" ? codexStdinPrompt(t.text, packed.resolved) : cursorStdinPrompt(t.text, packed.resolved);
     const args = engine === "codex"
-      ? buildCodexArgs({ model, mode, cwd, resume, images: codexImagePaths(packed.resolved), addDirs: attachDirs(s.meta.id) })
+      ? buildCodexArgs({ model, mode, cwd, resume, images: codexImagePaths(packed.resolved), addDirs: attachDirs(s) })
       : buildCursorArgs({ model, mode, cwd, resume, prompt });
     const parse = engine === "codex" ? createCodexParser({ model }) : createCursorParser({ model });
     const acctEnv = accountEnv(s);
@@ -565,7 +580,9 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       const turn = acceptTurn(s.meta.id, { text: typeof text === "string" ? text : "", attachments: attachmentIds });
       // Claude takes a message mid-turn on stdin; Codex and Cursor run one process per turn, so they queue it.
       if (steer && s.busy && !turnEngine(s) && !s.restarting && alive(s) && !s.child.stopped && !s.child.inputClosed) {
+        const hadFiles = (turn.attachments?.length ?? 0) > 0 || (turn.packed?.resolved?.length ?? 0) > 0;
         const packed = livePacked(s, turn.packed);
+        if (skipRemovedAttachments(s, packed, hadFiles)) return { queued: false, steered: false };
         if (write(s, buildClaudeUserMessage(turn.text, packed.resolved))) {
           if (packed.ids.length && attachments) attachments.markUsed(s.meta.id, packed.ids);
           emit(s, { type: "user", text: packed.text, attachments: packed.pub });

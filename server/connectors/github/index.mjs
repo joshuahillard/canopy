@@ -132,8 +132,6 @@ c.actions = {
     kind: "read", label: "Pull requests and issues",
     async run(ctx, { state = "open", mine = false } = {}) {
       if (!["open", "all"].includes(state)) throw bad("state must be open or all");
-      const st = await c.status(ctx);
-      if (!st.signedIn) throw fail(401, "Sign in to GitHub in Settings > Connections.");
       const search = async (kind, flags) => {
         const r = await ghCall(c, ctx, ["search", kind, "--involves=@me", ...(mine ? ["--assignee=@me"] : []), "--limit", "50", "--json", kind === "prs" ? `${FIELDS},isDraft` : FIELDS, ...flags], { timeout: 30_000 });
         return ghJson(r, `gh search ${kind} failed`);

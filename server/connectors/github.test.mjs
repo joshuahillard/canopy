@@ -83,11 +83,11 @@ test("items reports gh auth errors as 401, not an unhandled 500", async () => {
   await assert.rejects(github.actions.items.run(defaultCtx({ platform: mac, run, auth: async () => {} }), {}), (e) => e.status === 401 && /Sign in/.test(e.message));
 });
 
-test("items skips search when gh auth status says signed out", async () => {
+test("items does not preflight auth status; search auth errors map to 401", async () => {
   const run = async (file, args) => {
     if (file === "/bin/sh") return { code: 0, stdout: "gh\n", stderr: "" };
-    if (args[0] === "auth") return { code: 1, stdout: "", stderr: "not logged in" };
-    throw new Error("search should not run");
+    if (args[0] === "auth") throw new Error("auth status should not run");
+    return { code: 1, stdout: "", stderr: "not logged in" };
   };
   await assert.rejects(github.actions.items.run(defaultCtx({ platform: mac, run, auth: async () => {} }), {}), (e) => e.status === 401);
 });
