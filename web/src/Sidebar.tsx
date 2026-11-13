@@ -172,9 +172,10 @@ export function Sidebar(p: {
   // Chats keep their place: mergeLive sorts by recent activity (Home needs that), the list sorts by start time.
   const merged = useMemo(() => !ready ? [] : byLast(mergeLive(p.state, lives, titles)), [ready, p.state, lives, titles]);
   useEffect(() => { setProjectOf((m) => unconfirmedPicks(m, merged)); }, [merged, projectOf]);
+  const listCtx = useMemo(() => ({ lives, sessions: p.state.sessions }), [lives, p.state.sessions]);
   const all = useMemo(() => merged
-    .filter((r) => !deletedKeys[r.key] && (isListed(r, p.activeKey) || !!marks[r.key]?.pinned))
-    .map((r) => ({ ...r, ...projectOf[r.key], archived: !!(r.archived || archivedKeys[r.key]) })), [merged, archivedKeys, deletedKeys, p.activeKey, marks, projectOf]);
+    .filter((r) => !deletedKeys[r.key] && (isListed(r, p.activeKey, listCtx) || !!marks[r.key]?.pinned))
+    .map((r) => ({ ...r, ...projectOf[r.key], archived: !!(r.archived || archivedKeys[r.key]) })), [merged, archivedKeys, deletedKeys, p.activeKey, marks, projectOf, listCtx]);
   // Headless runs are not chats: they never reach the list, the working tray or the counts.
   const rows = useMemo(() => all.filter((r) => !r.archived && !r.headless), [all]);
   useEffect(() => {
@@ -208,7 +209,7 @@ export function Sidebar(p: {
       }), (e) => notify(`Could not move chat to project: ${e instanceof Error ? e.message : String(e)}`));
   };
   // Chats with any working agent, parent or subagent, in the last 30 minutes: the same rule Home uses for "N agents in M chats".
-  const workingKeys = useMemo(() => new Set(workingChats(rows, dashboardActivity(p.state, lives, p.now).chats, p.now).map((c) => c.key)), [rows, p.state, lives, p.now]);
+  const workingKeys = useMemo(() => new Set(workingChats(rows, dashboardActivity(p.state, lives, p.now).chats, p.now, p.activeKey, listCtx).map((c) => c.key)), [rows, p.state, lives, p.now, p.activeKey, listCtx]);
   // A chat stays in the working tray until its turn ends (its own status), not only while recent activity counts it.
   const traySeen = useRef(new Map<string, number>()).current;
   const heldKeys = holdWorking(rows, new Set(rows.filter((r) => workingKeys.has(r.key) || statusWorking(r, p.now)).map((r) => r.key)), traySeen, p.now);
@@ -579,6 +580,8 @@ ${projectTip(r)}` : r.title}
             }}
             onRequestDelete={() => setDeleteKey(r.key)}
             chatKey={r.key}
+            last={r.last}
+            status={r.status}
             projects={projectChoices(machineProjects, r.host)}
             onTags={() => setTagging(r.key)}
             onClose={closeMenu}

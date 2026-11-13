@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent, KeyboardEvent } from 'react';
+import type { FormEvent } from 'react';
 import { createProject, SWATCHES } from './projects';
 import type { ServerProject } from './projects';
 import { usePlaced } from './ProjectRow';
@@ -23,9 +23,11 @@ export function NewProject({ onClose, onCreated }: { onClose: () => void; onCrea
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('input')?.focus();
     const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.('.nk-scrim')) onClose(); };
+    const esc = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
     document.addEventListener('mousedown', down);
-    return () => document.removeEventListener('mousedown', down);
-  }, []);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', esc); };
+  }, [onClose]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -37,10 +39,8 @@ export function NewProject({ onClose, onCreated }: { onClose: () => void; onCrea
       (err: Error) => { setError(err.message); setBusy(false); },
     );
   };
-  const keys = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
-
   return (
-    <form ref={ref} role="dialog" aria-label="New project" onKeyDown={keys} onSubmit={submit} className="glass aw-proj-menu aw-proj-new">
+    <form ref={ref} role="dialog" aria-label="New project" onSubmit={submit} className="glass aw-proj-menu aw-proj-new">
       <label>Project name
         <input type="text" value={name} maxLength={60} required onChange={(e) => setName(e.target.value)} />
       </label>

@@ -118,7 +118,7 @@ export function HandoffConfirm(p: { folder: string; onMove: () => void; onCancel
 export function Menu(p: {
   live?: LiveSessionInfo; folders: ChatFolder[]; folderId?: string; archived: boolean; onArchive: (archived: boolean) => void;
   onMove: (folderId: string | null) => void; onClose: (refocus?: boolean) => void; onRename: () => void; onRequestDelete: () => void;
-  chatKey: string; onTags: () => void; projects?: Array<{ name: string; folder: string }>;
+  chatKey: string; last: number; status: string; onTags: () => void; projects?: Array<{ name: string; folder: string }>;
   handoffTargets?: string[]; handoffErr?: string | null; handoffBusy?: boolean; onHandoff?: (to: string) => void;
   onProject: (name: string | null, root: string | null) => void;
 }) {
@@ -149,7 +149,7 @@ export function Menu(p: {
     <BodyPortal>
     <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, close)} onKeyDownCapture={(e) => { if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.target as Element).matches('button[aria-haspopup=menu]')) { e.stopPropagation(); menuKeys(ref, close)(e); } }} className="cg-glass-sm fixed z-50 overflow-y-auto rounded-[var(--radius-m)] p-1">
       <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onRename(); }}><Pencil size={14} aria-hidden />Rename</button>
-      <MarkMenuItems chatKey={p.chatKey} onClose={(refocus) => p.onClose(refocus)} onTags={p.onTags} />
+      <MarkMenuItems chatKey={p.chatKey} last={p.last} status={p.status} onClose={(refocus) => p.onClose(refocus)} onTags={p.onTags} />
       <div className="my-1 h-px bg-border" role="separator" />
       {p.folders.filter((f) => f.id !== p.folderId).map((f) => (
         <button key={f.id} type="button" role="menuitem" className={`${itemCls} gap-2`} onClick={() => move(f.id)}>

@@ -4,12 +4,12 @@ import { fileURLToPath } from 'node:url';
 import { build } from '../node_modules/esbuild/lib/main.js';
 
 const bundle = await build({
-  stdin: { contents: "export { ago, mergeLive } from './sidebarRows.tsx';", resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
+  stdin: { contents: "export { ago, mergeLive, isListed, workingChats } from './sidebarRows.tsx'; export { dashboardActivity } from './numbers.ts';", resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
   bundle: true, write: false, format: 'esm', platform: 'browser',
   define: { 'location.search': '""', 'process.env.NODE_ENV': '"production"' },
   loader: { '.css': 'empty' },
 });
-const { ago, mergeLive } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+const { ago, mergeLive, isListed, workingChats, dashboardActivity } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 
 test('Yesterday is right on the day after the clocks change', () => {
   const tz = process.env.TZ;
@@ -32,6 +32,20 @@ test('a hook row titled by the live fallback keeps the first ask, not the latest
   const live = { id: 'L1', host: 'h', claudeSessionId: 's1', cwd: '/p', created: t(1000), updated: t(3000) };
   const [row] = mergeLive({ sessions: { 'h:1': session } }, [live]);
   assert.equal(row.title, 'first ask');
+});
+
+test('an empty hook row stays listed while its Canopy engine is attached', () => {
+  const t = (ms) => new Date(ms).toISOString();
+  const now = Date.now();
+  const hook = { key: 'MAIN-PC:s1', host: 'MAIN-PC', session_id: 'claude-1', cwd: '/p', project: 'p', started: t(now - 5000), last_seen: t(now - 1000), status: 'working', ask: null, trail: [], current_tool: 'Bash', empty: true };
+  const live = { id: 'L1', host: 'MAIN-PC', claudeSessionId: 'claude-1', cwd: '/p', created: t(now - 5000), updated: t(now - 1000), status: 'running', title: 'uxa draft' };
+  const ctx = { lives: [live], sessions: { 'MAIN-PC:s1': hook } };
+  const [row] = mergeLive({ sessions: { 'MAIN-PC:s1': hook } }, [live]);
+  assert.equal(row.empty, false);
+  assert.equal(row.key, 'MAIN-PC:s1');
+  assert.equal(isListed(row, 'live:L1', ctx), true, 'open under live:<id> before the row is focused by hook key');
+  const chats = dashboardActivity({ sessions: { 'MAIN-PC:s1': hook } }, [live], now).chats;
+  assert.equal(workingChats([row], chats, now, 'live:L1', ctx).length, 1);
 });
 
 test('a chat that works and then waits on a permission shows as waiting, with or without a hook row', () => {

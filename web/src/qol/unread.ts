@@ -39,6 +39,13 @@ export function markSeen(key: string, at = Date.now()) {
   publish({ ...seen, at: { ...seen.at, [key]: at } });
 }
 
+export function markUnread(key: string) {
+  if (seen.at[key] === undefined) return;
+  const at = { ...seen.at };
+  delete at[key];
+  publish({ ...seen, at });
+}
+
 /** A Canopy chat changes key from live:<id> to its hook key; carry the read time along. */
 export function moveSeen(from: string, to: string) {
   const t = seen.at[from];
