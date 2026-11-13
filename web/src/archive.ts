@@ -6,7 +6,7 @@ import { ARCHIVED_KEY, DELETED_KEY, mergeLive, readJson, type Row } from './side
 import { dropQueue, useLiveSessions, useTitles } from './useSession';
 
 /** Archived and deleted chats, shared by the sidebar and Settings > Archive so both agree. They live in this browser, like marks. */
-let archived: Record<string, true> = readJson(ARCHIVED_KEY, {});
+let archived: Record<string, boolean> = readJson(ARCHIVED_KEY, {});
 let deleted: Record<string, true> = Object.fromEntries(readJson<string[]>(DELETED_KEY, []).map((k) => [k, true] as const));
 const subs = new Set<() => void>();
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
@@ -15,12 +15,29 @@ const publish = () => subs.forEach((f) => f());
 export const useArchivedKeys = () => useSyncExternalStore(subscribe, () => archived);
 export const useDeletedKeys = () => useSyncExternalStore(subscribe, () => deleted);
 
+export function mergeArchived(key: string, server: boolean | undefined, keys: Record<string, boolean>) {
+  return key in keys ? keys[key] : !!server;
+}
+
 export function markArchived(key: string, on: boolean) {
   const next = { ...archived };
-  if (on) next[key] = true; else delete next[key];
+  if (on) next[key] = true;
+  else next[key] = false;
+  syncArchived(next);
+}
+
+function syncArchived(next: Record<string, boolean>) {
   archived = next;
-  localStorage.setItem(ARCHIVED_KEY, JSON.stringify(next));
+  const stored = Object.fromEntries(Object.entries(next).filter(([, v]) => v));
+  localStorage.setItem(ARCHIVED_KEY, JSON.stringify(stored));
   publish();
+}
+
+function revertArchived(key: string, accepted: boolean) {
+  const next = { ...archived };
+  if (accepted) next[key] = true;
+  else delete next[key];
+  syncArchived(next);
 }
 
 export function markDeleted(key: string) {
@@ -36,13 +53,13 @@ let callCount = 0;
 /** Archive or unarchive a chat here and on the server when it is a live Canopy chat. The row can be a snapshot from before an
  *  earlier change (Undo), so the server is always told. Only a failure of the newest call changes the mark, back to what the server last accepted. */
 export function setRowArchived(r: Row, on: boolean, refresh: () => void, fail: (e: unknown) => void = console.error): Promise<boolean> {
-  const call = calls.get(r.key) ?? { latest: 0, accepted: !!archived[r.key] };
+  const call = calls.get(r.key) ?? { latest: 0, accepted: mergeArchived(r.key, r.archived, archived) };
   markArchived(r.key, on);
   if (!r.live) return Promise.resolve(true);
   const n = call.latest = ++callCount;
   calls.set(r.key, call);
   return (on ? archiveSession(r.live.id) : unarchiveSession(r.live.id))
-    .then(() => { call.accepted = on; return call.latest === n; }, (e) => { if (call.latest === n) markArchived(r.key, call.accepted); fail(e); return false; })
+    .then(() => { call.accepted = on; return call.latest === n; }, (e) => { if (call.latest === n) revertArchived(r.key, call.accepted); fail(e); return false; })
     .finally(() => { if (call.latest === n) calls.delete(r.key); refresh(); });
 }
 
@@ -61,6 +78,6 @@ export function useChatRows(state: State) {
   const gone = useDeletedKeys();
   const rows = useMemo(() => byLast(mergeLive(state, lives, titles))
     .filter((r) => !gone[r.key] && !r.headless)
-    .map((r) => ({ ...r, archived: !!(r.archived || keys[r.key]) })).reverse(), [state, lives, titles, keys, gone]);
+    .map((r) => ({ ...r, archived: mergeArchived(r.key, r.archived, keys) })).reverse(), [state, lives, titles, keys, gone]);
   return { rows, refresh };
 }

@@ -32,6 +32,12 @@ const { setRowArchived, useArchivedKeys } = await import('./archive.ts');
 const settle = () => new Promise((r) => setTimeout(r, 0));
 const row = (archivedOnServer) => ({ key: 'MAIN-PC:s1', live: { id: 'L1', archived: archivedOnServer } });
 
+test('a local unarchive wins over a stale server archived flag until sync', async () => {
+  const { markArchived, mergeArchived } = await import('./archive.ts');
+  markArchived('MAIN-PC:s1', false);
+  assert.equal(mergeArchived('MAIN-PC:s1', true, useArchivedKeys()), false);
+});
+
 test('Undo after archive unarchives on the server even though the row was read before the archive', async () => {
   calls.length = 0;
   answer = () => Promise.resolve();
@@ -40,7 +46,7 @@ test('Undo after archive unarchives on the server even though the row was read b
   setRowArchived(before, false, () => {});
   await settle();
   assert.deepEqual(calls, ['archive:L1', 'unarchive:L1']);
-  assert.equal(useArchivedKeys()['MAIN-PC:s1'], undefined);
+  assert.equal(useArchivedKeys()['MAIN-PC:s1'], false);
 });
 
 test('a failed archive puts the chat back and reports the error', async () => {

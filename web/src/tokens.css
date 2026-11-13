@@ -78,3 +78,6 @@
 .nk-compact .st-row .nk-seg { height: 28px; }
 .nk-compact .nk-seg-item { padding-inline: 8px; font-size: var(--fs-meta); }
 .nk-compact .nk-btn { padding-inline: 6px; }
+
+/* Dense sidebar chat rows in Compact (icon buttons stay 32px via --icon-btn). */
+.nk-compact { --row-h-chat: 2rem; }

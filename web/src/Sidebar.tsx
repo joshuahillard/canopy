@@ -26,7 +26,7 @@ import { engineOf } from './models';
 import { useConnectors } from './connectors/api';
 import { ConnectorIcon } from './connectors/ConnectorIcon';
 import { useInboxUnread } from './inbox/useInboxUnread';
-import { markDeleted, setRowArchived, useArchivedKeys, useDeletedKeys } from './archive';
+import { markDeleted, mergeArchived, setRowArchived, useArchivedKeys, useDeletedKeys } from './archive';
 import { openBoard, useBoardRoute } from './board/route'; // board lane
 import { openInbox, useInboxRoute } from './inbox/route';
 import { openAutomations, useAutomationsRoute } from './automationsRoute';
@@ -175,7 +175,7 @@ export function Sidebar(p: {
   const listCtx = useMemo(() => ({ lives, sessions: p.state.sessions }), [lives, p.state.sessions]);
   const all = useMemo(() => merged
     .filter((r) => !deletedKeys[r.key] && (isListed(r, p.activeKey, listCtx) || !!marks[r.key]?.pinned))
-    .map((r) => ({ ...r, ...projectOf[r.key], archived: !!(r.archived || archivedKeys[r.key]) })), [merged, archivedKeys, deletedKeys, p.activeKey, marks, projectOf, listCtx]);
+    .map((r) => ({ ...r, ...projectOf[r.key], archived: mergeArchived(r.key, r.archived, archivedKeys) })), [merged, archivedKeys, deletedKeys, p.activeKey, marks, projectOf, listCtx]);
   // Headless runs are not chats: they never reach the list, the working tray or the counts.
   const rows = useMemo(() => all.filter((r) => !r.archived && !r.headless), [all]);
   useEffect(() => {

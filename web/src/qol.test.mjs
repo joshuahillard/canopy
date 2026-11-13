@@ -158,11 +158,21 @@ test('unread: only stopped chats newer than the last look or the first-run basel
 });
 
 test('markUnread clears the saved read time for one chat', async () => {
-  const { markSeen, markUnread } = await import('./qol/unread.ts');
+  const { markSeen, markUnread, isUnread } = await import('./qol/unread.ts');
   markSeen('ux', 1000);
   markUnread('ux');
   const raw = JSON.parse(localStorage.getItem('canopy.seen'));
-  assert.equal(raw.at.ux, undefined);
+  assert.equal(raw.unread.ux, true);
+  assert.equal(isUnread(raw, 'ux', 500, 'idle'), true);
+});
+
+test('markUnread on a never-opened chat persists and mark read clears it', async () => {
+  const { markUnread, markSeen, isUnread } = await import('./qol/unread.ts');
+  markUnread('cold');
+  const raw = JSON.parse(localStorage.getItem('canopy.seen'));
+  assert.equal(isUnread(raw, 'cold', 50, 'idle'), true);
+  markSeen('cold', 50);
+  assert.equal(JSON.parse(localStorage.getItem('canopy.seen')).unread?.cold, undefined);
 });
 
 test('budget warns once at 80% and once at 100%, highest first when both are crossed', async () => {

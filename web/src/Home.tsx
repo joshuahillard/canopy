@@ -10,6 +10,7 @@ const HostActivityChart = lazy(() => import('./Charts').then((m) => ({ default: 
 import { RecentChats, fmtCost, fmtSecs, fmtTokens, usePoll, type Metrics, type Pull } from './components/homeParts';
 import { dashboardActivity, ESTIMATED_COST_BASIS, HOME_USAGE_BASIS } from './numbers';
 import { homeCss } from './components/homeStyles';
+import { mergeArchived } from './archive';
 import { mergeLive, workingChats as busyChats } from './Sidebar';
 import { useLiveSessions, useTitles } from './useSession';
 import { useProjects } from './projects/projects';
@@ -236,7 +237,7 @@ export function Home(props: HomeProps) {
   const archivedKeys = useArchivedKeys();
   const deletedKeys = useDeletedKeys();
   const merged = useMemo(() => mergeLive(state, lives, titles).filter(r => !r.headless && !deletedKeys[r.key])
-    .map(r => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [state, lives, titles, archivedKeys, deletedKeys]);
+    .map(r => ({ ...r, archived: mergeArchived(r.key, r.archived, archivedKeys) })), [state, lives, titles, archivedKeys, deletedKeys]);
   const chats = useMemo(() => {
     const statuses = new Map(activity.chats.map(chat => [chat.key, chat.status]));
     return merged.map(chat => ({ ...chat, status: (statuses.get(chat.key) ?? chat.status) as typeof chat.status }));

@@ -5,13 +5,15 @@ import { useSyncExternalStore } from 'react';
  * The first visit sets a baseline so an existing history does not all show as unread.
  */
 const KEY = 'canopy.seen';
-type Seen = { since: number; at: Record<string, number> };
+type Seen = { since: number; at: Record<string, number>; unread?: Record<string, true> };
 const listeners = new Set<() => void>();
 
 function read(): Seen {
   try {
     const p = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    if (p && typeof p.since === 'number' && p.at && typeof p.at === 'object') return p;
+    if (p && typeof p.since === 'number' && p.at && typeof p.at === 'object') {
+      return { since: p.since, at: p.at, unread: p.unread && typeof p.unread === 'object' ? p.unread : undefined };
+    }
   } catch { /* fall through to a fresh baseline */ }
   const fresh = { since: Date.now(), at: {} };
   try { localStorage.setItem(KEY, JSON.stringify(fresh)); } catch { /* storage full or blocked */ }
@@ -36,14 +38,13 @@ export const useSeen = () => useSyncExternalStore((l) => { listeners.add(l); ret
 
 export function markSeen(key: string, at = Date.now()) {
   if ((seen.at[key] ?? 0) >= at) return;
-  publish({ ...seen, at: { ...seen.at, [key]: at } });
+  const unread = { ...seen.unread };
+  delete unread[key];
+  publish({ ...seen, unread, at: { ...seen.at, [key]: at } });
 }
 
 export function markUnread(key: string) {
-  if (seen.at[key] === undefined) return;
-  const at = { ...seen.at };
-  delete at[key];
-  publish({ ...seen, at });
+  publish({ ...seen, unread: { ...seen.unread, [key]: true } });
 }
 
 /** A Canopy chat changes key from live:<id> to its hook key; carry the read time along. */
@@ -68,5 +69,6 @@ export const MARK_ALL_EVENT = 'canopy:mark-all-read';
 /** Unread: the chat stopped (idle, waiting or ended) after Josh last opened it. A running chat is not unread yet. */
 export function isUnread(s: Seen, key: string, last: number, status: string): boolean {
   if (status === 'working' || !Number.isFinite(last)) return false;
+  if (s.unread?.[key]) return true;
   return last > Math.max(s.since, s.at[key] ?? 0);
 }

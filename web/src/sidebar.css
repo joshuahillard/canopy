@@ -43,8 +43,8 @@
 .aw-tree { margin-left: 1.25rem; padding-left: var(--space-2); }
 .aw-tree-label { padding: var(--space-2) var(--space-2) var(--space-1); font-size: var(--fs-floor); color: var(--text-2); }
 .aw-tree-empty { margin: 0; padding: var(--space-2); font-size: var(--fs-meta); color: var(--text-2); }
-.aw-nav [data-chat] { min-height: var(--icon-btn); }
-.aw-chat-btn { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--icon-btn); padding: 0 var(--space-2); border-radius: var(--r-control); text-align: left; color: var(--text-primary); }
+.aw-nav [data-chat] { min-height: var(--row-h-chat); }
+.aw-chat-btn { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--row-h-chat); padding: 0 var(--space-2); border-radius: var(--r-control); text-align: left; color: var(--text-primary); }
 .aw-chat-btn:hover, .aw-chat-btn.is-on { background: var(--glass-fill-hover); }
 .aw-chat-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-body); font-weight: var(--fw-regular); }
 .aw-chat-title.is-unread { font-weight: var(--fw-semibold); }

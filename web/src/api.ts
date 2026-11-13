@@ -375,7 +375,7 @@ export async function archiveSession(id: string): Promise<void> {
   await http('POST', `${sid(id)}/archive`, {});
 }
 export async function unarchiveSession(id: string): Promise<void> {
-  if (MOCK_SESSIONS) return;
+  if (MOCK_SESSIONS) return mock.mockUnarchive(id);
   await http('POST', `${sid(id)}/unarchive`, {});
 }
 /** POST /api/chats/delete: removes the chat's transcript and any Canopy session data for good. `key` is the sidebar row key. */

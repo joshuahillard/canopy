@@ -178,6 +178,7 @@ export async function mockStop(id: string): Promise<void> {
   setStatus(s, 'idle', false);
 }
 export async function mockArchive(id: string): Promise<void> { get(id).info.archived = true; }
+export async function mockUnarchive(id: string): Promise<void> { get(id).info.archived = false; }
 export async function mockUpdate(id: string, p: { title?: string; model?: string; mode?: PermissionMode }): Promise<void> {
   const s = get(id);
   if (p.title !== undefined) { s.info.title = p.title; emit(s, { type: 'title', title: p.title }); }
