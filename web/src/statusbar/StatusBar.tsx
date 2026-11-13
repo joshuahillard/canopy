@@ -9,15 +9,14 @@ import { shortAge, tokensLabel } from '../canopy/live';
 import { workingAgents } from '../FlowPanel';
 import { hostLabel } from '../machines';
 import { useLiveSessions } from '../useSession';
-import { parseRoute } from '../appRoute';
 import { Pop, UsageMeter, useLimits } from './UsageMeter';
 import { resolveStatusSession, resolveStatusModel } from './resolveSession';
 import { TEAM } from '../team';
 
 const PROVIDER = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor' } as Record<string, string>;
 
-export function StatusBar({ session, state, account, mask, termOpen, onToggleTerminal }: {
-  session: Session | null; state: State; account?: string | null; mask?: boolean; termOpen: boolean; onToggleTerminal: () => void;
+export function StatusBar({ session, state, account, mask, termOpen, onToggleTerminal, active }: {
+  session: Session | null; state: State; account?: string | null; mask?: boolean; termOpen: boolean; onToggleTerminal: () => void; active: string | null;
 }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -25,7 +24,6 @@ export function StatusBar({ session, state, account, mask, termOpen, onToggleTer
     return () => clearInterval(timer);
   }, []);
   const { sessions: lives } = useLiveSessions();
-  const active = parseRoute().active;
   const resolved = useMemo(
     () => resolveStatusSession(state, lives, session, active),
     [state, lives, session, active],

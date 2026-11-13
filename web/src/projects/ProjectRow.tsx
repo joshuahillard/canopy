@@ -55,10 +55,14 @@ function ProjectMenu({ project, editor, anchor, onClose }: { project: ServerProj
 
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus();
-    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.('.nk-scrim, .aw-proj-more')) onClose(); };
+    const down = (e: MouseEvent) => {
+      const t = e.target as Node;
+      const ownMore = anchor()?.querySelector('.aw-proj-more');
+      if (!ref.current?.contains(t) && !ownMore?.contains(t) && !(e.target as Element).closest?.('.nk-scrim')) onClose();
+    };
     document.addEventListener('mousedown', down);
     return () => document.removeEventListener('mousedown', down);
-  }, []);
+  }, [anchor]);
 
   const commitName = () => {
     const next = name.trim();

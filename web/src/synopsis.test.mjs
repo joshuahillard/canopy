@@ -17,6 +17,13 @@ test('with no tool step, the first sentence of the first reply names it', () => 
 test('plainChatTitle strips markdown and leading quote markers', () => {
   assert.equal(plainChatTitle('> Astra and Fable produced the [plan](file:///tmp/x.md)'), 'Astra and Fable produced the plan');
   assert.equal(plainChatTitle('**Usage** is rising'), 'Usage is rising');
+  assert.equal(plainChatTitle('> Astra [plan](</C:/x>)'), 'Astra plan');
+});
+
+test('plainChatTitle keeps hash, tilde and star in real titles', () => {
+  assert.equal(plainChatTitle('Fix #91 in C#'), 'Fix #91 in C#');
+  assert.equal(plainChatTitle('clean ~/Developer'), 'clean ~/Developer');
+  assert.equal(plainChatTitle('2*3 grid'), '2*3 grid');
 });
 
 test('a prompt wins, and a chat with nothing to show stays New session', () => {

@@ -10,6 +10,22 @@ const COMMENT = /<!--[\s\S]*?-->/g;
 const REL_TIME = /<relative-time\b([^>]*)>([\s\S]*?)<\/relative-time>/gi;
 const DETAILS = /<details\b[^>]*>([\s\S]*?)<\/details>/gi;
 const SUMMARY = /<summary\b[^>]*>([\s\S]*?)<\/summary>/i;
+const GUARDED = /(```[\s\S]*?```|`[^`\n]+`|<https?:\/\/[^>\s]+>)/g;
+
+function mapOutsideGuarded(s: string, fn: (chunk: string) => string): string {
+  const parts: { keep: boolean; text: string }[] = [];
+  let last = 0;
+  for (const m of s.matchAll(GUARDED)) {
+    const i = m.index ?? 0;
+    if (i > last) parts.push({ keep: false, text: s.slice(last, i) });
+    parts.push({ keep: true, text: m[0] });
+    last = i + m[0].length;
+  }
+  if (last < s.length) parts.push({ keep: false, text: s.slice(last) });
+  return parts.map((p) => (p.keep ? p.text : fn(p.text))).join('');
+}
+
+const stripEventAttrs = (s: string) => s.replace(/<[^>]+>/g, (tag) => tag.replace(EVENTS, ''));
 
 export function stripGithubHtmlComments(text: string): string {
   return text.replace(COMMENT, '');
@@ -29,16 +45,19 @@ export function githubRelativeTimes(text: string): string {
 /** Turn safe GitHub HTML fragments into markdown for the shared Markdown renderer. */
 export function githubHtmlToMarkdown(html: string): string {
   let s = githubRelativeTimes(stripGithubHtmlComments(html));
-  s = s.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
-  s = s.replace(UNSAFE, '').replace(EVENTS, '');
-  s = s.replace(/<br\s*\/?>/gi, '\n');
-  s = s.replace(/<\/p>\s*<p>/gi, '\n\n').replace(/<p>/gi, '').replace(/<\/p>/gi, '\n');
-  s = s.replace(/<a\s+[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (_, href: string, label: string) => {
-    const text = label.replace(/<[^>]+>/g, '').trim() || href;
-    const h = safeHref(href);
-    return h ? `[${text}](${h})` : text;
+  s = mapOutsideGuarded(s, (chunk) => {
+    let t = chunk.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+    t = t.replace(UNSAFE, '');
+    t = stripEventAttrs(t);
+    t = t.replace(/<br\s*\/?>/gi, '\n');
+    t = t.replace(/<\/p>\s*<p>/gi, '\n\n').replace(/<p>/gi, '').replace(/<\/p>/gi, '\n');
+    t = t.replace(/<a\s+[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (_, href: string, label: string) => {
+      const text = label.replace(/<[^>]+>/g, '').trim() || href;
+      const h = safeHref(href);
+      return h ? `[${text}](${h})` : text;
+    });
+    return t.replace(/<[^>]+>/g, '');
   });
-  s = s.replace(/<[^>]+>/g, '');
   return s.trim();
 }
 

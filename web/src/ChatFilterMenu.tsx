@@ -22,6 +22,13 @@ const SHOWS: { id: Show; label: string }[] = [
 
 export const filterCount = (f: ChatFilter) => f.stages.length + f.tags.length + (f.show === 'active' ? 0 : 1);
 
+/** Tags on chats today plus any saved selection, so a stale tag can still be cleared. */
+export function filterTagChoices(tags: { tag: string; count: number }[], selected: string[]) {
+  const by = new Map(tags.map((t) => [t.tag, t.count]));
+  const all = new Set([...tags.map((t) => t.tag), ...selected]);
+  return [...all].sort((a, b) => a.localeCompare(b)).map((tag) => ({ tag, count: by.get(tag) ?? 0 }));
+}
+
 const Item = ({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) => (
   <button type="button" role="menuitemcheckbox" aria-checked={on} onClick={onClick}
     className="flex h-8 w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[13px] text-text hover:bg-[var(--glass-fill-hover)]">
@@ -54,6 +61,7 @@ export function ChatFilterMenu({ value, onChange, tags = [] }: { value: ChatFilt
     return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
   }, [open]);
   const n = filterCount(value);
+  const tagRows = filterTagChoices(tags, value.tags);
   const toggle = (id: SessionStatus) => onChange({ ...value, stages: value.stages.includes(id) ? value.stages.filter((s) => s !== id) : [...value.stages, id] });
   const toggleTag = (tag: string) => onChange({ ...value, tags: value.tags.includes(tag) ? value.tags.filter((t) => t !== tag) : [...value.tags, tag] });
   return <div ref={root} className="relative shrink-0">
@@ -66,10 +74,10 @@ export function ChatFilterMenu({ value, onChange, tags = [] }: { value: ChatFilt
       {STAGES.map((s) => <Item key={s.id} on={value.stages.includes(s.id)} onClick={() => toggle(s.id)}>
         <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: s.color }} />{s.label}
       </Item>)}
-      {tags.length > 0 && <>
+      {tagRows.length > 0 && <>
         <div className="my-1.5 border-t border-border" />
         <p className="px-2 pb-1 text-[12px] font-medium text-text-2">Tags</p>
-        {tags.map(({ tag, count }) => <Item key={tag} on={value.tags.includes(tag)} onClick={() => toggleTag(tag)}>#{tag}<span className="ml-auto tabular-nums text-text-3">{count}</span></Item>)}
+        {tagRows.map(({ tag, count }) => <Item key={tag} on={value.tags.includes(tag)} onClick={() => toggleTag(tag)}>#{tag}<span className="ml-auto tabular-nums text-text-3">{count}</span></Item>)}
       </>}
       <div className="my-1.5 border-t border-border" />
       <p className="px-2 pb-1 text-[12px] font-medium text-text-2">Show</p>

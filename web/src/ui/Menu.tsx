@@ -118,13 +118,16 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openMenu(); }
   };
 
+  const current = value !== undefined ? items.find((it) => it.value === value)?.label : undefined;
+  const buttonLabel = current ? `${label}: ${current}` : label;
+
   let n = -1;
   return <>
     <button
       ref={btn}
       type="button"
-      aria-label={label}
-      title={title ?? label}
+      aria-label={buttonLabel}
+      title={title ?? buttonLabel}
       aria-haspopup="menu"
       aria-expanded={open}
       aria-controls={open ? `${id}-menu` : undefined}

@@ -19,3 +19,9 @@ test('details become segments; script tags are dropped', () => {
   assert.match(segs[1].body, /line/);
   assert.doesNotMatch(githubHtmlToMarkdown(raw), /script|alert/);
 });
+
+test('githubHtmlToMarkdown keeps code, autolinks and prose generics', () => {
+  assert.match(githubHtmlToMarkdown('Use ```ts Map<string, number>``` here'), /```ts Map<string, number>```/);
+  assert.match(githubHtmlToMarkdown('See <https://github.com/o/r/pull/9>'), /<https:\/\/github\.com\/o\/r\/pull\/9>/);
+  assert.match(githubHtmlToMarkdown('set once = true in prose'), /set once = true/);
+});

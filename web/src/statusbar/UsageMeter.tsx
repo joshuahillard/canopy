@@ -82,6 +82,17 @@ export function untilReset(at: string | number | null | undefined, now: number):
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+type MeterWin = { name: string; used: number | null; left: number | null; reset: string; clock: string };
+
+/** First window with a reported limit drives the status-bar meter; all-null means show the status note, not empty cards. */
+export function meterTriggerWin(wins: MeterWin[]) {
+  return wins.find((w) => w.left !== null) ?? wins[0];
+}
+
+export function meterWinsAllNull(wins: MeterWin[]) {
+  return wins.length > 0 && wins.every((w) => w.left === null);
+}
+
 export function UsageMeter({ limits, now, onRefresh, busy, mask = false, provider = 'Claude Code' }: { limits: Limits | null; now: number; onRefresh: () => void; busy: boolean; mask?: boolean; provider?: string }) {
   const messages: Record<string, string> = {
     expired: `Your ${provider} sign-in has expired. Sign in again, then refresh.`,
@@ -98,10 +109,11 @@ export function UsageMeter({ limits, now, onRefresh, busy, mask = false, provide
   const age = limits?.updatedAt ? Math.max(1, Math.round((now - limits.updatedAt) / 60_000)) : null;
   const who = [limits?.plan && `${cap(limits.plan)} plan`, limits?.account].filter(Boolean).join(' · ');
   const whoShown = mask ? maskEmail(who) : who;
-  const first = wins[0];
+  const trigger = meterTriggerWin(wins);
+  const allNull = meterWinsAllNull(wins);
   return <>
     <Pop testId="usage-button" popId="usage-bubble" label={`${provider} usage`} trigger={<>
-      <span className="aw-sb-meter" aria-hidden><span style={{ width: `${first?.left ?? 0}%` }} /></span>
+      <span className="aw-sb-meter" aria-hidden><span style={{ width: `${trigger?.left ?? 0}%` }} /></span>
       <span>{wins.length ? wins.map((m) => {
         if (m.left === null) return `${m.name === 'Weekly' ? 'Wk' : m.name} —`;
         return `${m.name === 'Weekly' ? 'Wk' : m.name} ${m.left}% left`;
@@ -109,7 +121,7 @@ export function UsageMeter({ limits, now, onRefresh, busy, mask = false, provide
       <h2 className="aw-sb-title">{provider} usage</h2>
       <p className="aw-sb-sub">{age !== null ? `Updated ${age}m ago` : 'Not updated yet'}</p>
       {whoShown && <p className="aw-sb-sub">{whoShown}</p>}
-      {wins.length ? wins.map((m) => m.left === null ? <div key={m.name} className="aw-sb-card">
+      {wins.length && !allNull ? wins.map((m) => m.left === null ? <div key={m.name} className="aw-sb-card">
         <div className="aw-sb-row"><strong>{m.name === 'Weekly' ? 'This week' : 'This 5 hour session'}</strong><span className="text-text-2">Not reported yet</span></div>
       </div> : <div key={m.name} className="aw-sb-card">
         <div className="aw-sb-row"><strong>{m.name === 'Weekly' ? 'This week' : 'This 5 hour session'}</strong><span>{m.left}% left</span></div>

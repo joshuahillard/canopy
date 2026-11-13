@@ -15,7 +15,7 @@ import { useFullTrails } from './canopy/useFullTrails';
 import { useLiveSessions, useSession, useSessionHistory, useTitles, type ChatItem } from './useSession';
 import { Markdown, markdownStyles } from './markdown';
 import { openChatTitle } from './chatTitle';
-import { ChatActions, isAutomaticContinuation } from './chatActions';
+import { ChatActions } from './chatActions';
 import { ChatLinearButton } from './connectors/ChatLinearButton';
 import { VineLeaf } from './canopy/Vine';
 import { RecapCard } from './canopy/ChatRecap';
@@ -268,10 +268,8 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
 
   const results = handle.items.filter((item): item is Extract<ChatItem, { kind: 'result' }> => item.kind === 'result');
   const { tokens, cost, estimated } = chatTotals(session, results);
-  const title = useMemo(
-    () => (sessionKey ? openChatTitle(sessionKey, state, lives, titles) : openChatTitle(session?.key ?? '', state, lives, titles)),
-    [sessionKey, session?.key, state, lives, titles],
-  );
+  const titleKey = sessionKey ?? session?.key ?? '';
+  const title = useMemo(() => openChatTitle(titleKey, state, lives, titles), [titleKey, state.sessions, lives, titles]);
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
     <div className="dg-field-pin !absolute inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
     <style>{markdownStyles}</style>

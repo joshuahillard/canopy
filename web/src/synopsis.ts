@@ -3,9 +3,10 @@ import type { Session } from './shared';
 /** Sidebar, tab and header titles: markdown to plain text, no leading quote marker. */
 export function plainChatTitle(text: string): string {
   let s = text.replace(/^\s*(?:>\s*)+/, '').trim();
+  s = s.replace(/^#+\s+/gm, '');
   s = s.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
-  s = s.replace(/[`*#~]/g, '').replace(/\s+/g, ' ').trim();
-  return s;
+  s = s.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/__([^_]+)__/g, '$1').replace(/\*([^*]+)\*/g, '$1').replace(/`([^`]+)`/g, '$1');
+  return s.replace(/\s+/g, ' ').trim();
 }
 
 export function cleanTitle(ask: string | null | undefined): string {

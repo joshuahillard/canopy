@@ -36,7 +36,7 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
     <div role="radiogroup" aria-label={label} onKeyDown={onKey} className={`nk-seg${idx < 0 ? ' nk-seg-mixed' : ''} ${ready.current ? '' : 'is-static'} ${className}`}>
       <span className="nk-seg-pill" style={{ transform: `translateX(${pill.x}px)`, width: pill.w }} />
       {options.map(({ value: v, label, icon: Icon }, i) => (
-        <button key={v} ref={(el) => { refs.current[i] = el; }} type="button" role="radio" aria-checked={v === value} tabIndex={v === value ? 0 : -1} className={`nk-seg-item ${v === value ? 'is-active' : ''}`} onClick={() => onChange(v)}>
+        <button key={v} ref={(el) => { refs.current[i] = el; }} type="button" role="radio" aria-checked={v === value} tabIndex={value === null ? (i === 0 ? 0 : -1) : (v === value ? 0 : -1)} className={`nk-seg-item ${v === value ? 'is-active' : ''}`} onClick={() => onChange(v)}>
           {Icon && <Icon size={14} />}{label}
         </button>
       ))}
