@@ -65,6 +65,7 @@ function mount(hook) {
   return render;
 }
 
+import { q } from './sessionQueue.ts';
 const { useSession, useSessionHistory, dropQueue } = await import('./useSession.ts');
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -96,7 +97,7 @@ test('a failed send leaves no sent bubble, keeps the text queued and a retry sho
   await tick();
   let h = s.render();
   assert.equal(h.items.filter((i) => i.kind === 'user').length, 0);
-  assert.deepEqual(h.queue, ['hello']);
+  assert.deepEqual(h.queue, [q('hello')]);
   assert.match(h.error, /offline/);
   assert.equal(h.busy, false);
   h.send('again');
@@ -105,18 +106,18 @@ test('a failed send leaves no sent bubble, keeps the text queued and a retry sho
   await tick();
   h = s.event(ev({ type: 'user', text: 'hello' }));
   assert.deepEqual(h.items.filter((i) => i.kind === 'user').map((i) => i.text), ['hello']);
-  assert.deepEqual(h.queue, ['again']);
+  assert.deepEqual(h.queue, [q('again')]);
 });
 
 test('Stop keeps the queued messages when the stop request fails', async () => {
   const s = open();
   s.frame({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] });
   s.render().send('later');
-  assert.deepEqual(s.render().queue, ['later']);
+  assert.deepEqual(s.render().queue, [q('later')]);
   const stopping = s.render().stop();
   posts.find((p) => p.url.endsWith('/stop')).fail('no');
   await stopping;
-  assert.deepEqual(s.render().queue, ['later']);
+  assert.deepEqual(s.render().queue, [q('later')]);
 });
 
 test('Stop clears the queue when it succeeds, even if the end event arrives first', async () => {
@@ -164,7 +165,7 @@ test('an idle status from the finished turn does not clear busy while the next s
   assert.equal(h.busy, true);
   h.send('third');
   assert.equal(sends().length, 1);
-  assert.deepEqual(s.render().queue, ['third']);
+  assert.deepEqual(s.render().queue, [q('third')]);
 });
 
 test('server echoes match the oldest optimistic message, so close sends never show twice', async () => {
@@ -185,7 +186,7 @@ test('queued messages survive leaving the chat and are sent when it is free agai
   a.frame({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] });
   a.render().send('keep me');
   const b = open('s1');
-  assert.deepEqual(b.render().queue, ['keep me']);
+  assert.deepEqual(b.render().queue, [q('keep me')]);
   b.frame({ type: 'replay', events: [ev({ type: 'result', isError: false })] });
   assert.deepEqual(sends().map((p) => p.body.text), ['keep me']);
   assert.deepEqual(b.render().queue, []);
@@ -274,7 +275,7 @@ test('a send that fails after leaving the chat is back in the queue when the cha
   sends()[0].fail('offline');
   await tick();
   const b = open('s1');
-  assert.deepEqual(b.render().queue, ['keep me']);
+  assert.deepEqual(b.render().queue, [q('keep me')]);
 });
 
 test('a chat opened again while its earlier send is waiting sends nothing until that send is answered', async () => {
@@ -288,7 +289,7 @@ test('a chat opened again while its earlier send is waiting sends nothing until 
   assert.deepEqual(sends().map((p) => p.body.text), ['first']);
   sends()[0].fail('offline');
   await tick();
-  assert.deepEqual(b.render().queue, ['first', 'second']);
+  assert.deepEqual(b.render().queue, [q('first'), q('second')]);
   assert.equal(sends().length, 1);
 });
 
@@ -301,7 +302,7 @@ test('a reconnect before the server answers keeps the sent bubble and does not p
   assert.deepEqual(sends().map((p) => p.body.text), ['one']);
   assert.deepEqual(h.items.filter((i) => i.kind === 'user').map((i) => i.text), ['one']);
   assert.equal(h.busy, true);
-  assert.deepEqual(h.queue, ['two']);
+  assert.deepEqual(h.queue, [q('two')]);
 });
 
 test('an echo in the reconnect replay confirms the send, and an older message with the same text does not', async () => {
@@ -333,7 +334,7 @@ test('a send the server refuses with a 4xx is dropped with an error and the next
     const h = s.render();
     assert.match(h.error, /no such chat/);
     assert.deepEqual(sends().map((p) => p.body.text), ['bad', 'good']);
-    assert.ok(!h.queue.includes('bad'));
+    assert.ok(!h.queue.some((x) => x.text === 'bad'));
     assert.equal(h.items.filter((i) => i.kind === 'user' && i.text === 'bad').length, 0);
   }
 });
@@ -344,7 +345,7 @@ test('a send that fails with a 5xx stays at the head of the queue', async () => 
   s.render().send('later');
   sends()[0].fail('busy', 503);
   await tick();
-  assert.deepEqual(s.render().queue, ['later']);
+  assert.deepEqual(s.render().queue, [q('later')]);
 });
 
 test('a deleted chat loses its saved queue', async () => {
@@ -386,7 +387,7 @@ test('a steer the server refuses goes back to the front of the queue', async () 
   sends()[sends().length - 1].fail('offline');
   await tick();
   const h = s.render();
-  assert.deepEqual(h.queue, ['now']);
+  assert.deepEqual(h.queue, [q('now')]);
   assert.match(h.error, /queued instead/);
   assert.equal(h.items.some((i) => i.text === 'now'), false);
 });
@@ -411,8 +412,8 @@ test('Stop that fails after leaving the chat puts the queue back', async () => {
   a.go(null);
   posts.find((p) => p.url.endsWith('/stop')).fail('no');
   await stopping;
-  assert.deepEqual(JSON.parse(storage.get('canopy.queues')).s1, ['keep me']);
-  assert.deepEqual(open('s1').render().queue, ['keep me']);
+  assert.deepEqual(JSON.parse(storage.get('canopy.queues')).s1, [q('keep me')]);
+  assert.deepEqual(open('s1').render().queue, [q('keep me')]);
 });
 
 test('Stop failing after a post failed restores the in-flight message ahead of the kept queue', async () => {
@@ -425,7 +426,7 @@ test('Stop failing after a post failed restores the in-flight message ahead of t
   await tick();
   posts.find((p) => p.url.endsWith('/stop')).fail('no');
   await stopping;
-  assert.deepEqual(JSON.parse(storage.get('canopy.queues')).s1, ['A', 'B']);
+  assert.deepEqual(JSON.parse(storage.get('canopy.queues')).s1, [q('A'), q('B')]);
 });
 
 test('useSessionHistory keeps loaded events when live changes', async () => {
@@ -476,8 +477,8 @@ test('Stop that fails after leaving and re-entering the chat shows the queue aga
   posts.find((p) => p.url.endsWith('/stop')).fail('no');
   await stopping;
   await tick();
-  assert.deepEqual(a.render().queue, ['keep me']);
-  assert.deepEqual(JSON.parse(storage.get('canopy.queues')).s1, ['keep me']);
+  assert.deepEqual(a.render().queue, [q('keep me')]);
+  assert.deepEqual(JSON.parse(storage.get('canopy.queues')).s1, [q('keep me')]);
 });
 
 test('with storage full, a transient send failure keeps the other queued messages', async () => {
@@ -492,7 +493,7 @@ test('with storage full, a transient send failure keeps the other queued message
     assert.deepEqual(sends().map((p) => p.body.text), ['A']);
     sends()[0].fail('offline');
     await tick();
-    assert.deepEqual(s.render().queue, ['A', 'B']);
+    assert.deepEqual(s.render().queue, [q('A'), q('B')]);
   } finally { localStorage.setItem = realSet; }
 });
 
@@ -503,7 +504,7 @@ test('a steer that fails after leaving the chat is back in the saved queue', asy
   a.go(null);
   sends().at(-1).fail('offline');
   await tick();
-  assert.deepEqual(open('steer4').render().queue, ['keep me']);
+  assert.deepEqual(open('steer4').render().queue, [q('keep me')]);
 });
 
 const busyReplay = { type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] };
@@ -519,7 +520,7 @@ test('a steer that fails after the chat opened again joins that queue and a late
   steered.fail('offline');
   await tick();
   b.render().send('next');
-  assert.deepEqual(b.render().queue, ['keep me', 'next']);
+  assert.deepEqual(b.render().queue, [q('keep me'), q('next')]);
 });
 
 test('a steer that fails after Stop in the chat opened again is dropped', async () => {
@@ -545,7 +546,7 @@ test('Steer now takes a queued message out once, even when clicked again', () =>
   const h = s.render();
   assert.equal(h.unqueue(0, 'A'), true);
   assert.equal(h.unqueue(0, 'A'), false);
-  assert.deepEqual(s.render().queue, ['B']);
+  assert.deepEqual(s.render().queue, [q('B')]);
 });
 
 test('a send that fails with a 5xx on an idle chat is tried once more on its own', async () => {

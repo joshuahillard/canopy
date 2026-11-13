@@ -34,7 +34,7 @@ export interface LiveSessionInfo {
 /** Normalized stream events from WebSocket /ws/sessions/:id (snake or camel fields from the server are normalized by normalizeEvent). */
 export type SessionEvent =
   | { type: 'start'; ts: string; model?: string; claudeSessionId?: string }
-  | { type: 'user'; ts: string; text: string }
+  | { type: 'user'; ts: string; text: string; attachments?: AttachmentMeta[] }
   | { type: 'text'; ts: string; text: string; delta: boolean; messageId?: string }
   | { type: 'tool_use'; ts: string; id: string; name: string; input: unknown }
   | { type: 'tool_result'; ts: string; toolUseId: string; content: string; isError: boolean }
@@ -48,7 +48,11 @@ export type SessionEvent =
   | { type: 'status'; ts: string; status: LiveStatus; busy: boolean }
   | { type: 'title'; ts: string; title: string };
 
-export interface CreateSessionBody { cwd: string; model?: string; mode?: PermissionMode; effort?: Effort; fast?: boolean; prompt: string; title?: string; account?: string }
+export type AttachmentMeta = { id: string; name: string; mime: string; size: number; kind: 'image' | 'file' };
+
+export interface CreateSessionBody { cwd: string; model?: string; mode?: PermissionMode; effort?: Effort; fast?: boolean; prompt: string; title?: string; account?: string; attachments?: string[] }
+
+export type OutboundMessage = { text: string; attachments?: string[]; attachmentMeta?: AttachmentMeta[] };
 
 /** True when the page runs with ?mock=1; every call below then goes to mock/sessionMock.ts. */
 export const MOCK_SESSIONS: boolean = new URLSearchParams(location.search).get('mock') === '1';
@@ -104,8 +108,15 @@ export function normalizeEvent(raw: unknown): SessionEvent | null {
       return null;
     case 'permission_response':
       return { type: 'permission_answer', ts, requestId: str(r.requestId) ?? str(r.request_id) ?? '', allow: r.allow === true };
-    case 'user':
-      return { type: 'user', ts, text: str(r.text) ?? '' };
+    case 'user': {
+      const attachments = Array.isArray(r.attachments) ? r.attachments.filter((a) => a && typeof a === 'object').map((a) => {
+        const o = a as Rec;
+        const id = str(o.id);
+        if (!id) return null;
+        return { id, name: str(o.name) ?? 'file', mime: str(o.mime) ?? 'application/octet-stream', size: typeof o.size === 'number' ? o.size : 0, kind: o.kind === 'image' ? 'image' as const : 'file' as const };
+      }).filter((x): x is AttachmentMeta => !!x) : undefined;
+      return { type: 'user', ts, text: str(r.text) ?? '', ...(attachments?.length ? { attachments } : {}) };
+    }
     case 'text': {
       const delta = r.delta === true || typeof r.delta === 'string' || r.partial === true;
       return { type: 'text', ts, text: str(r.text) ?? str(r.delta) ?? '', delta, messageId: str(r.messageId) ?? str(r.message_id) };
@@ -301,14 +312,55 @@ export async function createSession(body: CreateSessionBody): Promise<{ id: stri
   const j = await http('POST', 'api/sessions', body);
   return { id: String(j.id) };
 }
+
+export function attachmentDownloadUrl(sessionId: string, attId: string): string {
+  return `api/sessions/${encodeURIComponent(sessionId)}/attachments/${encodeURIComponent(attId)}`;
+}
+
+export async function uploadAttachment(file: File, chatId = '', onProgress?: (pct: number) => void): Promise<AttachmentMeta> {
+  const q = new URLSearchParams({ name: file.name, chat: chatId });
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const timer = setTimeout(() => { xhr.abort(); reject(new Error('Upload timed out')); }, 120_000);
+    xhr.open('POST', `api/attachments?${q}`);
+    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && onProgress) onProgress(Math.min(99, Math.round((e.loaded / e.total) * 100)));
+    };
+    xhr.onload = () => {
+      clearTimeout(timer);
+      const text = xhr.responseText ?? '';
+      if (xhr.status < 200 || xhr.status >= 300) {
+        let msg = text;
+        try { const er = JSON.parse(text)?.error; if (typeof er === 'string' && er) msg = er; } catch { /* plain */ }
+        reject(Object.assign(new Error(msg || `${xhr.status}`), { status: xhr.status }));
+        return;
+      }
+      try { resolve(JSON.parse(text) as AttachmentMeta); } catch { reject(new Error('Bad upload response')); }
+    };
+    xhr.onerror = () => { clearTimeout(timer); reject(new Error('Upload failed')); };
+    xhr.onabort = () => { clearTimeout(timer); reject(new Error('Upload aborted')); };
+    xhr.send(file);
+  });
+}
+
+export async function deleteAttachment(id: string, chatId = ''): Promise<void> {
+  const q = chatId ? `?chat=${encodeURIComponent(chatId)}` : '';
+  const res = await fetch(`api/attachments/${encodeURIComponent(id)}${q}`, { method: 'DELETE', signal: AbortSignal.timeout(15_000) });
+  if (!res.ok && res.status !== 404) {
+    const text = await res.text();
+    throw new Error(text || `${res.status}`);
+  }
+}
 /** Stops this chat and starts a new one on another model or account, seeded with the conversation. Returns the new chat's id. */
 export async function transferSession(id: string, body: { model: string; account?: string }): Promise<{ id: string }> {
   const j = await http('POST', `${sid(id)}/transfer`, body);
   return { id: String(j.id) };
 }
-export async function sendMessage(id: string, text: string, steer = false): Promise<void> {
-  if (MOCK_SESSIONS) return mock.mockSend(id, text);
-  await http('POST', `${sid(id)}/send`, steer ? { text, steer } : { text });
+export async function sendMessage(id: string, msg: string | OutboundMessage, steer = false): Promise<void> {
+  const body = typeof msg === 'string' ? { text: msg } : { text: msg.text, ...(msg.attachments?.length ? { attachments: msg.attachments } : {}) };
+  if (MOCK_SESSIONS) return mock.mockSend(id, body);
+  await http('POST', `${sid(id)}/send`, steer ? { ...body, steer } : body);
 }
 export async function answerPermission(id: string, requestId: string, allow: boolean, message?: string, input?: unknown): Promise<void> {
   if (MOCK_SESSIONS) return mock.mockPermission(id, requestId, allow, message);

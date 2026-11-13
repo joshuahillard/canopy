@@ -9,7 +9,7 @@ export interface Store {
   pending: PendingPermission | null;
   busy: boolean;
   ended: boolean;
-  queue: string[];
+  queue: import('./sessionQueue').QueuedMessage[];
   error: string | null;
   connected: boolean;
 }

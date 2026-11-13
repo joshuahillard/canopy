@@ -36,12 +36,14 @@ export function buildSpawnArgs({ model, mode = "default", resume, effort, fast }
   ];
 }
 
-export function userMessage(text) {
+export function userMessage(text, images = []) {
+  const blocks = [{ type: "text", text }];
+  for (const img of images) blocks.push(img);
   return {
     type: "user",
     session_id: "",
     parent_tool_use_id: null,
-    message: { role: "user", content: [{ type: "text", text }] },
+    message: { role: "user", content: blocks },
   };
 }
 

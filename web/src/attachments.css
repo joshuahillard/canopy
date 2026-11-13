@@ -1,0 +1,22 @@
+.aw-att-chips .aw-att-chip { border: 1px solid var(--border); }
+.aw-att-chip-err,
+.aw-att-card-err { border-color: var(--stale); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stale) 35%, transparent); }
+.aw-composer.aw-att-drop { border-color: var(--accent-text); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-text) 55%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--accent-text) 25%, transparent); }
+.aw-composer.aw-att-drop .aw-att-drop-hint { display: grid; }
+.aw-att-drop-hint {
+  display: none;
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  place-items: center;
+  border-radius: inherit;
+  font-size: var(--fs-body);
+  color: var(--text);
+  background: color-mix(in srgb, var(--overlay) 40%, transparent);
+}
+.aw-att-cards .aw-att-card { border: 1px solid var(--border); }
+.aw-att-type { background: color-mix(in srgb, var(--accent-text) 18%, transparent); color: var(--accent-text); }
+.aw-att-type-upload { background: color-mix(in srgb, var(--waiting) 20%, transparent); color: var(--waiting); }
+.aw-att-type-err { background: color-mix(in srgb, var(--stale) 22%, transparent); color: var(--stale); }
+.aw-att-card-preview { background: color-mix(in srgb, var(--glass-fill) 45%, transparent); }
