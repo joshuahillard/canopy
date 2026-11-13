@@ -1,4 +1,3 @@
-import './attachments.css';
 import { File as FileIcon, Image as ImageIcon } from 'lucide-react';
 import { IconButton } from './ui';
 import { X, RotateCcw } from 'lucide-react';
