@@ -85,6 +85,8 @@ export function useConnectors() {
 }
 
 // Inbox (work items): GitHub PRs and issues, Linear issues. Shapes in inboxModel.ts.
+export const inboxAuthError = (e: unknown) => typeof (e as { status?: number }).status === 'number' && (e as { status: number }).status === 401;
+
 export const fetchInboxItems = async (provider: InboxProvider, opts: { state: 'open' | 'all'; mine?: boolean; teamIds?: string[] }): Promise<InboxItem[]> => {
   const r = await runAction<{ items?: InboxItem[]; issues?: InboxItem[] }>(provider, provider === 'github' ? 'items' : 'issues', opts);
   return (provider === 'github' ? r.items : r.issues) ?? [];

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCheck, ChevronLeft, ExternalLink, RefreshCw, Search } from 'lucide-react';
-import { fetchInboxDetails, fetchInboxItems, githubPrAction, githubRepos, linearTeams, useConnectors } from '../connectors/api';
+import { fetchInboxDetails, fetchInboxItems, githubPrAction, githubRepos, inboxAuthError, linearTeams, loadConnectors, useConnectors } from '../connectors/api';
+import { SignInPanel, useSignIn } from '../connectors/useSignIn';
 import { applyInboxFilters, hasActiveInboxFilters, inboxFetchState, inboxItemRef, inboxItemStatus, loadInboxFilters, saveInboxFilters } from '../connectors/inboxFilters';
 import type { InboxFilters } from '../connectors/inboxFilters';
 import type { GithubPrAction, InboxDetails, InboxItem, LinearTeam } from '../connectors/inboxModel';
@@ -141,6 +142,7 @@ function Detail({ item, onChanged }: { item: InboxItem; onChanged: () => void })
 export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) => void }) {
   const id = tab;
   const { list, error: listError, reload: reloadList } = useConnectors();
+  const connectorSignIn = useSignIn(id, () => { void loadConnectors(true, true); setReload((n) => n + 1); });
   const seen = useInboxSeen();
   const [f, setF] = useState<InboxFilters>(() => loadInboxFilters(id));
   const [items, setItems] = useState<InboxItem[] | null>(null);
@@ -151,15 +153,19 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
   const [teamsError, setTeamsError] = useState('');
   const [cloned, setCloned] = useState<string[]>([]);
   const [reload, setReload] = useState(0);
+  const [authNeeded, setAuthNeeded] = useState(false);
 
-  const connected = list ? !!list.find((c) => c.id === id)?.status.signedIn : null;
+  const connector = list?.find((c) => c.id === id);
+  const connected = list ? !!connector?.status.signedIn : null;
   const signedIn = connected === true;
+  const installed = connector?.status.installed !== false;
 
   useEffect(() => {
     setF(loadInboxFilters(id));
     setItems(null);
     setSelected('');
     setError('');
+    setAuthNeeded(false);
   }, [id]);
 
   const set = useCallback((patch: Partial<InboxFilters>) => setF((prev) => {
@@ -190,9 +196,15 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
     if (teamIds && !teamIds.length) { setError(''); setItems([]); return; }
     let stale = false;
     setError('');
+    setAuthNeeded(false);
     fetchInboxItems(id, { state: fetchState, mine: f.assignedToMe, teamIds }).then(
-      (r) => { if (stale) return; setItems(r); void seedInboxSeen(r); },
-      (e) => { if (!stale) setError(errText(e, 'Could not load items.')); },
+      (r) => { if (stale) return; setItems(r); setAuthNeeded(false); void seedInboxSeen(r); },
+      (e) => {
+        if (stale) return;
+        setItems([]);
+        if (inboxAuthError(e)) { setAuthNeeded(true); void loadConnectors(true, true); return; }
+        setError(errText(e, 'Could not load items.'));
+      },
     );
     return () => { stale = true; };
   }, [id, signedIn, waitingTeams, fetchState, f.assignedToMe, teamKey, reload]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -208,10 +220,18 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
   const shownError = error || (waitingTeams ? teamsError : '');
   const name = PROVIDER_NAMES[id];
 
+  const signInLabel = id === 'github' ? 'Sign in to GitHub' : `Sign in to ${name}`;
   let body;
-  if (connected === false) body = <p className="p-3 text-[var(--text-2)]">{name} is not connected. Use Add connector to set it up.</p>;
+  if (authNeeded || (connected === false && installed)) {
+    body = (
+      <div className="flex flex-col gap-2 p-3">
+        <p className="text-[var(--text-2)]">{signInLabel} to load items.</p>
+        <SignInPanel label={signInLabel} className="nk-btn nk-btn-primary" phase={connectorSignIn.phase} error={connectorSignIn.error} prompt={connectorSignIn.prompt} onClick={() => void connectorSignIn.start()} disabled={!installed || !!connector?.status.pending} title={installed ? signInLabel : `Install ${name} first`} />
+      </div>
+    );
+  } else if (connected === false) body = <p className="p-3 text-[var(--text-2)]">{name} is not connected. Use Add connector to set it up.</p>;
   else if (!list && listError) body = <p role="alert" className="p-3 text-[var(--text-2)]">{listError}</p>;
-  else if (shownError) body = <p role="alert" className="p-3 text-[var(--text-2)]">{shownError}</p>;
+  else if (shownError) body = <p role="alert" className="p-3 text-[var(--text-2)]">{shownError} <Button onClick={() => setReload((n) => n + 1)}>Retry</Button></p>;
   else if (!items) body = <p role="status" className="p-3 text-[var(--text-2)]">Loading</p>;
   else if (!shown.length) body = <p className="p-3 text-[var(--text-2)]">No matching items.</p>;
   else body = shown.map((i) => <InboxMiniCard key={inboxKey(i)} item={i} active={current ? inboxKey(i) === inboxKey(current) : false} unseen={isInboxItemUnseen(seen, i)} onSelect={() => setSelected(inboxKey(i))} />);
