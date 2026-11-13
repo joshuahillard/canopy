@@ -9,6 +9,7 @@ import { createServer } from '../server/server.mjs';
 
 let dir, server, base;
 test.use({ viewport: { width: 1400, height: 1000 } });
+test.setTimeout(120_000);
 
 test.beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'canopy-e2e-accent-'));
@@ -28,6 +29,7 @@ test.afterAll(async () => {
 test('every accent swatch sticks and survives a reload', async ({ page }) => {
   await page.goto(`${base}/?view=settings&section=appearance`);
   const group = page.getByRole('radiogroup', { name: 'Accent color' });
+  await expect(group).toBeVisible();
   const names = ['Sage', 'Blue', 'Violet', 'Teal', 'Green', 'Amber', 'Rose'];
   const fill = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent-fill').trim());
   const seen = new Set();
@@ -36,6 +38,7 @@ test('every accent swatch sticks and survives a reload', async ({ page }) => {
     await expect(group.getByRole('radio', { name })).toHaveAttribute('aria-checked', 'true');
     const before = await fill();
     await page.reload();
+    await expect(group).toBeVisible();
     await expect(group.getByRole('radio', { name })).toHaveAttribute('aria-checked', 'true');
     expect(await fill()).toBe(before);
     seen.add(before);

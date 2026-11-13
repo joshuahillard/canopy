@@ -29,6 +29,7 @@ export function LayoutMenu({ names, active, onPick, onEdit, label }: MenuProps) 
   return (
     <Menu
       label={label}
+      menuLabel="Layouts"
       title={label}
       iconOnly={icon}
       trigger={icon ? <SlidersHorizontal size={16} aria-hidden /> : <>{label}: {active}</>}

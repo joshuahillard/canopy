@@ -170,6 +170,7 @@ html[data-theme="light"] .bd-tag { --tag-c: oklch(from hsl(var(--tag-h) 60% 50%)
 .bd-notice-btn:hover { background: var(--hover); }
 .bd-notice-key { font: 500 var(--text-meta)/1 "Cascadia Mono", Consolas, ui-monospace, monospace; color: var(--text-2); padding: 3px 5px; border-radius: var(--radius-s); border: 1px solid var(--border); }
 .bd-notice-btn:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); }
+.bd-notice-btn[aria-disabled="true"] { pointer-events: none; opacity: 0.45; cursor: default; }
 
 /* Chat header button */
 .bd-chatbtn { position: relative; display: inline-flex; }
@@ -259,7 +260,7 @@ html[data-theme="light"] .bd-tag { --tag-c: oklch(from hsl(var(--tag-h) 60% 50%)
 }
 
 /* Board header: the title keeps one line; actions drop below it when the row is too narrow. */
-.bd-page .nk-page-header-row { flex-wrap: wrap; row-gap: var(--space-3); padding-inline: var(--space-1); }
+.bd-page .nk-page-header-row { flex-wrap: wrap; row-gap: var(--space-3); padding-inline: 0; }
 .bd-page .nk-page-header-row > :first-child { flex: 0 0 auto; }
 
 /* Open card marker: the card whose drawer is open */

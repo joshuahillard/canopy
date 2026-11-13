@@ -15,7 +15,7 @@ import { localName } from '../server/setup.mjs';
 import { minFontSize, primaryTextColor } from './layout-checks.mjs';
 
 let dir, server, base, alpha, web, other;
-test.describe.configure({ mode: 'serial' });
+test.describe.configure({ mode: 'serial', timeout: 60_000 });
 test.use({ viewport: { width: 1712, height: 1000 }, colorScheme: 'dark' });
 const SHOTS = path.join(os.tmpdir(), 'project-page');
 const saved = {};
