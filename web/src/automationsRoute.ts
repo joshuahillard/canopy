@@ -17,7 +17,8 @@ const set = (next: boolean) => { open = next; subs.forEach((f) => f()); };
 if (typeof window !== 'undefined') {
   window.addEventListener('popstate', () => set(read(open)));
   // Old ?view=automations links open the automations inside a Canopy.
-  if (open) void showAutomations(true);
+  // Defer until canopies/route has finished loading; it imports this module and currentCanopyId is not ready yet.
+  if (open) queueMicrotask(() => void showAutomations(true));
 }
 
 export const openAutomations = () => showAutomations(false);

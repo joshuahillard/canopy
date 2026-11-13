@@ -51,3 +51,29 @@
 :is(span, div, a):not(.pv-tile):has(> svg.brand-logo:only-child) {
   background: none !important; border: 0 !important; box-shadow: none !important;
 }
+
+/* Compact density: tighter rows and gaps; icon buttons stay 32 px; text never below --fs-floor. */
+.nk-compact {
+  --space-2: 6px;
+  --space-3: 7px;
+  --space-4: 10px;
+  --space-5: 14px;
+  --space-half: 4px;
+  --control-h: 22px;
+  --row-pad-y: 0.375rem;
+  --row-h-chat: 3.25rem;
+  --row-h-proj: 2rem;
+  --row-h-bubble: 2.75rem;
+  --row-h-settings: 28px;
+}
+.nk-compact .st-row {
+  min-height: var(--row-h-settings);
+  padding-block: 4px;
+  gap: var(--space-3);
+}
+.nk-compact .st-tab { padding: 5px 8px; gap: 6px; }
+.nk-compact .st-body { gap: var(--space-4); }
+.nk-compact .nk-seg { height: 28px; padding: 1px; }
+.nk-compact .st-row .nk-seg { height: 28px; }
+.nk-compact .nk-seg-item { padding-inline: 8px; font-size: var(--fs-meta); }
+.nk-compact .nk-btn { padding-inline: 6px; }

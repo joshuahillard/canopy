@@ -4,6 +4,8 @@ import { json, cachedJson, pack } from "./http.mjs";
 export function createDashboardRoutes({ loadModule, setup, titler, localFolder, settle, shownSessions, nextVersion, localName }) {
   let metricsMemo = null;
   let metricsPending = null;
+  /** Cwds from the last usage answer, so /api/repos can return cached git counts without waiting for a full rescan. */
+  let repoFolders = [];
 
   function reset() {
     metricsMemo = null;
@@ -29,15 +31,22 @@ export function createDashboardRoutes({ loadModule, setup, titler, localFolder, 
         return true;
       }
       if (pathname === "/api/usage" || pathname === "/api/repos") {
-        const usage = await (await loadModule("./usage.mjs")).getUsage({ hiddenFolders: setup.get().hiddenFolders, historySince: setup.get().historySince });
-        if (pathname === "/api/usage") {
-          const body = pack(usage);
-          // Weak validator: only generatedAt can differ between two answers with the same tag.
-          cachedJson(req, res, body, `W/"usage-${createHash("sha1").update(JSON.stringify({ ...usage, generatedAt: 0 })).digest("base64url").slice(0, 16)}"`);
+        if (pathname === "/api/repos") {
+          const repos = await (await loadModule("./repos.mjs")).getRepos({ folders: repoFolders });
+          json(res, 200, repos);
+          void (async () => {
+            const usage = await (await loadModule("./usage.mjs")).getUsage({ hiddenFolders: setup.get().hiddenFolders, historySince: setup.get().historySince });
+            const folders = [...new Set(usage.days.flatMap((d) => Object.keys(d.byFolder)))];
+            repoFolders = folders;
+            await (await loadModule("./repos.mjs")).getRepos({ folders });
+          })();
           return true;
         }
-        const folders = [...new Set(usage.days.flatMap((d) => Object.keys(d.byFolder)))];
-        json(res, 200, await (await loadModule("./repos.mjs")).getRepos({ folders }));
+        const usage = await (await loadModule("./usage.mjs")).getUsage({ hiddenFolders: setup.get().hiddenFolders, historySince: setup.get().historySince });
+        repoFolders = [...new Set(usage.days.flatMap((d) => Object.keys(d.byFolder)))];
+        const body = pack(usage);
+        // Weak validator: only generatedAt can differ between two answers with the same tag.
+        cachedJson(req, res, body, `W/"usage-${createHash("sha1").update(JSON.stringify({ ...usage, generatedAt: 0 })).digest("base64url").slice(0, 16)}"`);
         return true;
       }
       if (pathname === "/api/metrics") {
