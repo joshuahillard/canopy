@@ -29,6 +29,16 @@ test('an edit with only a PreToolUse event is listed but not counted', () => {
   assert.deepEqual([f.edits.length, f.edits[0].confirmed, f.counted, f.added], [1, false, false, 0]);
 });
 
+test('PostToolUse keeps PreToolUse input when the hook omits tool_input', () => {
+  const events = [
+    { ts: '1', event: 'PreToolUse', tool_name: 'Write', tool_use_id: 'w1', tool_input: { file_path: 'C:/proj/r2a1-note.txt', content: 'ACACIA' } },
+    { ts: '2', event: 'PostToolUse', tool_name: 'Write', tool_use_id: 'w1', tool_response: { type: 'create', filePath: 'C:/proj/r2a1-note.txt' } },
+  ];
+  const [f] = collectChanges(events);
+  assert.equal(f.path, 'C:/proj/r2a1-note.txt');
+  assert.deepEqual([f.created, f.edits[0].confirmed, f.edits.some((e) => !e.failed)], [true, true, true]);
+});
+
 test('a notebook cell replacement is not shown as all additions, an insert is', () => {
   const [replace] = collectChanges([post('1', 'NotebookEdit', { notebook_path: 'C:/r/n.ipynb', cell_id: 'c1', edit_mode: 'replace', new_source: 'a\nb' })]);
   assert.deepEqual([replace.edits[0].known, replace.counted], [false, false]);

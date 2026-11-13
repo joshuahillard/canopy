@@ -7,7 +7,7 @@ export interface FileEdit { id: string; ts: string; tool: string; agentId?: stri
 export interface FileChange { path: string; edits: FileEdit[]; last: string; added: number; removed: number; created: boolean; counted: boolean }
 export type DiffLine = { type: 'same' | 'add' | 'del' | 'gap'; text: string };
 
-type Ev = { ts: string; event?: string; tool_name?: string; tool_use_id?: string; tool_input?: unknown; tool_response?: unknown; agent_id?: string; agent_type?: string };
+type Ev = { ts: string; event?: string; hook_event_name?: string; tool_name?: string; tool_use_id?: string; tool_input?: unknown; tool_response?: unknown; agent_id?: string; agent_type?: string };
 
 const EDIT_TOOLS = /^(Edit|Write|MultiEdit|NotebookEdit)$/;
 
@@ -33,14 +33,29 @@ function inputOf(raw: unknown): { input: Record<string, unknown>; truncated: boo
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 export const normPath = (p: string) => p.replace(/\\/g, '/');
 
+const toolPhase = (ev: Ev) => ev.event ?? ev.hook_event_name ?? '';
+
 /** One entry per tool call: a later PostToolUse replaces its PreToolUse, a failure marks it failed. */
 export function collectChanges(events: Ev[]): FileChange[] {
   const calls = new Map<string, { ev: Ev; failed: boolean; done: boolean }>();
   for (const ev of events) {
-    if (!ev.tool_name || !EDIT_TOOLS.test(ev.tool_name) || !/^(PreToolUse|PostToolUse|PostToolUseFailure)$/.test(ev.event ?? '')) continue;
+    const phase = toolPhase(ev);
+    if (!ev.tool_name || !EDIT_TOOLS.test(ev.tool_name) || !/^(PreToolUse|PostToolUse|PostToolUseFailure)$/.test(phase)) continue;
     const id = ev.tool_use_id || `${ev.ts}:${ev.tool_name}`;
     const prior = calls.get(id);
-    calls.set(id, { ev: ev.event === 'PreToolUse' && prior ? prior.ev : ev, failed: ev.event === 'PostToolUseFailure' || !!prior?.failed, done: ev.event === 'PostToolUse' || !!prior?.done });
+    let stored = ev;
+    if (prior) {
+      if (phase === 'PreToolUse') stored = prior.ev;
+      else if (phase === 'PostToolUse' || phase === 'PostToolUseFailure') {
+        stored = {
+          ...ev,
+          tool_name: ev.tool_name ?? prior.ev.tool_name,
+          tool_input: ev.tool_input ?? prior.ev.tool_input,
+          tool_response: ev.tool_response ?? prior.ev.tool_response,
+        };
+      }
+    }
+    calls.set(id, { ev: stored, failed: phase === 'PostToolUseFailure' || !!prior?.failed, done: phase === 'PostToolUse' || !!prior?.done });
   }
   const files = new Map<string, FileChange>();
   for (const [id, { ev, failed, done }] of calls) {

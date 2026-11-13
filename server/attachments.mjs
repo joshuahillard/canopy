@@ -279,5 +279,7 @@ export function createAttachmentStore({ root, sessions }) {
     }
   }
 
-  return { upload, remove, find, findInChat, resolveIds, packForSend, markUsed, moveStagingToChat, deleteChatFolder, copyChatFolder, serve, sweepStaging, publicOf, setReserved };
+  const chatDir = (chatId) => path.join(root, chatId);
+
+  return { upload, remove, find, findInChat, resolveIds, packForSend, markUsed, moveStagingToChat, deleteChatFolder, copyChatFolder, serve, sweepStaging, publicOf, setReserved, chatDir };
 }

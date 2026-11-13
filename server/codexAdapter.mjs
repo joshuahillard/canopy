@@ -7,13 +7,15 @@ import path from "node:path";
 const SANDBOX = { bypassPermissions: ["--dangerously-bypass-approvals-and-sandbox"], plan: ["-s", "read-only"] };
 
 // The prompt goes on stdin. A resumed turn takes the thread id as a positional argument.
-export function buildCodexArgs({ model, mode = "default", cwd, resume, images = [] }) {
+export function buildCodexArgs({ model, mode = "default", cwd, resume, images = [], addDirs = [] }) {
   if (resume && !/^\w[\w.-]*$/.test(String(resume))) throw new Error("bad resume id");
   const imgFlags = images.flatMap((file) => ["-i", file]);
+  const extra = addDirs.filter((d) => typeof d === "string" && d.trim());
   return [
     "exec", ...(resume ? ["resume", resume] : []), "--json", "-m", model, "--skip-git-repo-check",
     ...(resume ? [] : ["-C", cwd]),
     ...(SANDBOX[mode] || ["-s", "workspace-write"]),
+    ...(extra.length ? ["--add-dir", ...extra] : []),
     ...imgFlags,
   ];
 }

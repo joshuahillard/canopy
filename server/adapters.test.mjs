@@ -159,3 +159,16 @@ test("buildSpawnArgs adds effort and fast mode", () => {
   assert.equal(a[a.indexOf("--settings") + 1], '{"fastMode":true}');
   assert.equal(buildSpawnArgs({}).includes("--effort"), false);
 });
+
+test("buildSpawnArgs and buildCodexArgs pass attachment dirs", () => {
+  const dir = process.platform === "win32" ? "C:\\CanopyData\\attachments\\chat-id" : "/var/canopy/attachments/chat-id";
+  const claude = buildSpawnArgs({ resume: "sess", addDirs: [dir] });
+  const i = claude.indexOf("--add-dir");
+  assert.ok(i >= 0);
+  assert.equal(claude[i + 1], dir);
+  assert.ok(claude.includes("--resume"));
+  const codex = buildCodexArgs({ model: "gpt-6-luna", cwd: "/w", resume: "T1", addDirs: [dir] });
+  const j = codex.indexOf("--add-dir");
+  assert.ok(j >= 0);
+  assert.equal(codex[j + 1], dir);
+});

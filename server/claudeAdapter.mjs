@@ -23,7 +23,8 @@ export const SESSION_MODES = ["bypassPermissions", "default", "acceptEdits", "pl
 
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
-export function buildSpawnArgs({ model, mode = "default", resume, effort, fast } = {}) {
+export function buildSpawnArgs({ model, mode = "default", resume, effort, fast, addDirs = [] } = {}) {
+  const extra = addDirs.filter((d) => typeof d === "string" && d.trim());
   return [
     "--output-format", "stream-json", "--verbose", "--input-format", "stream-json",
     "--permission-prompt-tool", "stdio", "--include-partial-messages",
@@ -32,6 +33,7 @@ export function buildSpawnArgs({ model, mode = "default", resume, effort, fast }
     ...(model ? ["--model", model] : []),
     ...(effort ? ["--effort", effort] : []),
     ...(fast ? ["--settings", JSON.stringify({ fastMode: true })] : []),
+    ...(extra.length ? ["--add-dir", ...extra] : []),
     ...(resume ? ["--resume", resume] : []),
   ];
 }

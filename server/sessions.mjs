@@ -23,6 +23,12 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
   const removing = new Set();
   let ctl = 0;
   const localHost = () => machines().find((m) => m.local)?.name ?? platform.machineName;
+  const attachDirs = (chatId) => {
+    if (!attachments?.chatDir) return [];
+    // Created up front so a long-running Claude process can read attachments added after it started.
+    const dir = attachments.chatDir(chatId);
+    try { fs.mkdirSync(dir, { recursive: true }); return [dir]; } catch { return []; }
+  };
   const hostOf = (s) => s.meta.host ?? localHost();
 
   const normTurn = (t) => (typeof t === "string"
@@ -157,7 +163,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     s.stderrTail = "";
     let child;
     try {
-      const args = buildSpawnArgs({ model: s.meta.model || undefined, mode: s.meta.mode, resume, effort: s.meta.effort, fast: s.meta.fast });
+      const args = buildSpawnArgs({ model: s.meta.model || undefined, mode: s.meta.mode, resume, effort: s.meta.effort, fast: s.meta.fast, addDirs: attachDirs(s.meta.id) });
       const ssh = hostOf(s) === localHost() ? null : machines().find((m) => m.name === hostOf(s))?.ssh;
       if (hostOf(s) !== localHost() && !ssh) throw new Error(`${hostOf(s)} has no ssh target in Canopy's setup.`);
       child = ssh
@@ -270,7 +276,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     const base = engineCommands[engine] ?? (engine === "codex" ? codexCommand() : cursorCommand());
     const prompt = engine === "codex" ? codexStdinPrompt(t.text, packed.resolved) : cursorStdinPrompt(t.text, packed.resolved);
     const args = engine === "codex"
-      ? buildCodexArgs({ model, mode, cwd, resume, images: codexImagePaths(packed.resolved) })
+      ? buildCodexArgs({ model, mode, cwd, resume, images: codexImagePaths(packed.resolved), addDirs: attachDirs(s.meta.id) })
       : buildCursorArgs({ model, mode, cwd, resume, prompt });
     const parse = engine === "codex" ? createCodexParser({ model }) : createCursorParser({ model });
     const acctEnv = accountEnv(s);

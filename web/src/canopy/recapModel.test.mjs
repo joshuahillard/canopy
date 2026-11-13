@@ -87,3 +87,17 @@ test('the recap card keeps a clock so a quiet worker shows without a new event',
   assert.match(src, /setInterval\(\(\) => \{ if \(!document\.hidden\) setNow\(Date\.now\(\)\); \}, /);
   assert.match(src, /const mark = recapMark\(session, now\);/);
 });
+
+test('a finished chat that wrote a file via Write shows recap file count', () => {
+  const write = (phase, extra = {}) => ({
+    ts: `2026-11-13T12:00:${phase === 'PreToolUse' ? '01' : '02'}Z`,
+    event: phase,
+    tool_name: 'Write',
+    tool_use_id: 'toolu_write1',
+    ...(phase === 'PreToolUse' ? { tool_input: { file_path: 'C:\\work\\proj\\r2a1-note.txt', content: 'ACACIA' } } : { tool_response: { type: 'create', filePath: 'C:\\work\\proj\\r2a1-note.txt' } }),
+    ...extra,
+  });
+  const r = buildRecap(session({ cwd: 'C:\\work\\proj' }), [write('PreToolUse'), write('PostToolUse')], Date.parse('2026-11-13T12:05:00Z'));
+  assert.equal(r.fileCount, 1);
+  assert.equal(r.docs[0]?.name, 'r2a1-note.txt');
+});
