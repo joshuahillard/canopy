@@ -14,8 +14,9 @@ import { handoffBrief } from "./modelHandoff.mjs";
 import { fail } from "./http.mjs";
 import { LIVE, launch, checkTuning, defaultTitle } from "./sessionHelpers.mjs";
 import { save, readLog, loadLog, metaPath, logPath } from "./sessionLog.mjs";
+import { claudeBlocks, codexPrompt, codexImages, cursorPrompt, displayText } from "./attachmentDelivery.mjs";
 
-export function createSessionManager({ dir, command, env, engineCommands = {}, autoResume = true, machines = () => [], spawnFn = spawn, accounts = sharedAccounts(), connectorEnv = () => ({}) } = {}) {
+export function createSessionManager({ dir, command, env, engineCommands = {}, autoResume = true, machines = () => [], spawnFn = spawn, accounts = sharedAccounts(), connectorEnv = () => ({}), attachments } = {}) {
   const cmd = command?.length ? command : cliCommand("claude");
   const sessions = new Map();
   // Exits of removed sessions, so shutdown still waits for their processes.
@@ -23,6 +24,18 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
   let ctl = 0;
   const localHost = () => machines().find((m) => m.local)?.name ?? platform.machineName;
   const hostOf = (s) => s.meta.host ?? localHost();
+
+  const normTurn = (t) => (typeof t === "string" ? { text: t, attachments: [] } : { text: t?.text ?? "", attachments: Array.isArray(t?.attachments) ? t.attachments : [] });
+  const turnReady = (t) => !!normTurn(t).text.trim() || normTurn(t).attachments.length > 0;
+
+  function packTurn(chatId, text, attIds) {
+    const body = (text || "").trim();
+    const ids = Array.isArray(attIds) ? attIds : [];
+    if (!body && !ids.length) throw fail(400, "text is required");
+    const resolved = ids.length && attachments ? attachments.resolveForSend(chatId, ids) : [];
+    const pub = resolved.map((a) => ({ id: a.id, name: a.name, mime: a.mime, size: a.size, kind: a.kind }));
+    return { text: displayText(body, pub.length), resolved, ids, pub };
+  }
 
   function emit(s, event) {
     if (s.removed) return;
@@ -102,7 +115,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         if (s.stopping) continue;
         setStatus(s, "idle", false);
         const next = s.queue.shift();
-        if (next !== undefined) sendTurn(s, next);
+        if (next !== undefined) sendTurn(s, normTurn(next));
       }
     }
   }
@@ -167,7 +180,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         }
         spawnChild(s, s.meta.claudeSessionId);
         const next = s.queue.shift();
-        if (next !== undefined && alive(s)) sendTurn(s, next);
+        if (next !== undefined && alive(s)) sendTurn(s, normTurn(next));
         return;
       }
       emit(s, { type: "end", code, signal });
@@ -181,7 +194,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       if (after.length) {
         spawnChild(s, s.meta.claudeSessionId);
         s.queue = after.slice(1);
-        if (alive(s)) sendTurn(s, after[0]);
+        if (alive(s)) sendTurn(s, normTurn(after[0]));
       }
     };
     child.stdin.on("error", () => {});
@@ -206,34 +219,43 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     write(s, controlRequest("init-1", { subtype: "initialize" }));
   }
 
-  function sendTurn(s, text) {
+  function sendTurn(s, turn) {
+    const t = normTurn(turn);
     if (["model", "mode", "effort", "fast"].some((k) => s.spawnOptions[k] !== s.meta[k])) {
-      s.queue.unshift(text);
+      s.queue.unshift(t);
       s.restarting = true;
       setStatus(s, "starting", true);
       endInput(s);
       return;
     }
-    if (!write(s, userMessage(text))) {
+    const packed = packTurn(s.meta.id, t.text, t.attachments);
+    const msg = claudeBlocks(t.text, packed.resolved);
+    if (!write(s, msg)) {
       s.child.inputClosed = true;
-      s.queue.unshift(text);
-      emit(s, { type: "queued", text });
+      s.queue.unshift(t);
+      emit(s, { type: "queued", text: packed.text, attachments: packed.pub });
       save(dir, s);
       return true;
     }
-    emit(s, { type: "user", text });
+    if (packed.ids.length && attachments) attachments.markUsed(s.meta.id, packed.ids);
+    emit(s, { type: "user", text: packed.text, attachments: packed.pub });
     setStatus(s, s.meta.status === "starting" ? "starting" : "running", true);
   }
 
   const turnEngine = (s) => engineOf(s.meta.model) !== "claude";
 
   // Codex and Cursor run one process per turn and resume by the id their first turn reports.
-  function runTurn(s, text) {
+  function runTurn(s, turn) {
+    const t = normTurn(turn);
+    const packed = packTurn(s.meta.id, t.text, t.attachments);
     const engine = engineOf(s.meta.model);
     const { model, mode, cwd } = s.meta;
     const resume = s.meta.claudeSessionId || undefined;
     const base = engineCommands[engine] ?? (engine === "codex" ? codexCommand() : cursorCommand());
-    const args = engine === "codex" ? buildCodexArgs({ model, mode, cwd, resume }) : buildCursorArgs({ model, mode, cwd, resume, prompt: text });
+    const prompt = engine === "codex" ? codexPrompt(t.text, packed.resolved) : cursorPrompt(t.text, packed.resolved);
+    const args = engine === "codex"
+      ? buildCodexArgs({ model, mode, cwd, resume, images: codexImages(packed.resolved) })
+      : buildCursorArgs({ model, mode, cwd, resume, prompt });
     const parse = engine === "codex" ? createCodexParser({ model }) : createCursorParser({ model });
     const acctEnv = accountEnv(s);
     if (!acctEnv) return;
@@ -242,7 +264,8 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     if (engine === "cursor") { delete childEnv.MSYSTEM; delete childEnv.SHELL; }
     s.stopping = false;
     s.stderrTail = "";
-    emit(s, { type: "user", text });
+    if (packed.ids.length && attachments) attachments.markUsed(s.meta.id, packed.ids);
+    emit(s, { type: "user", text: packed.text, attachments: packed.pub });
     setStatus(s, "running", true);
     const t0 = Date.now();
     let child;
@@ -286,7 +309,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         setStatus(s, "stopped", false);
         // halt() emptied the queue, so what is here was sent after Stop and waited for this child to close.
         const next = s.queue.shift();
-        if (next !== undefined) runTurn(s, next);
+        if (next !== undefined) runTurn(s, normTurn(next));
       } else if (!sawResult) {
         emit(s, { type: "error", message: s.stderrTail || `${engine} exited with code ${code}` });
         s.queue = [];
@@ -294,12 +317,12 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       } else {
         setStatus(s, "idle", false);
         const next = s.queue.shift();
-        if (next !== undefined) runTurn(s, next);
+        if (next !== undefined) runTurn(s, normTurn(next));
       }
       done();
     };
     child.stdin.on("error", () => {});
-    child.stdin.end(text);
+    child.stdin.end(prompt);
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk) => {
       buf += chunk;
@@ -356,9 +379,15 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
 
   // A child from before a restart is not ours to attach to. End it when it is provably ours, otherwise wait for it to
   // exit, then resume with what was sent meanwhile.
-  function waitForOrphan(s, text, kill) {
-    s.queue.push(text);
-    emit(s, { type: "queued", text });
+  function waitForOrphan(s, turn, kill) {
+    const t = normTurn(turn);
+    s.queue.push(t);
+    try {
+      const p = packTurn(s.meta.id, t.text, t.attachments);
+      emit(s, { type: "queued", text: p.text, attachments: p.pub });
+    } catch {
+      emit(s, { type: "queued", text: t.text, attachments: [] });
+    }
     save(dir, s);
     if (s.reaping) return { queued: true };
     s.reaping = true;
@@ -379,7 +408,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       const queued = s.queue;
       s.queue = [];
       for (const [i, t] of queued.entries()) {
-        try { api.send(s.meta.id, t); } catch {
+        try { const q = normTurn(t); api.send(s.meta.id, q.text, { attachments: q.attachments }); } catch {
           s.queue.push(...queued.slice(i));
           s.meta.note = "Could not resume after the earlier process stopped.";
           save(dir, s);
@@ -403,7 +432,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     if (!meta?.id) continue;
     const orphan = pidAlive(meta.pid);
     if (!orphan) delete meta.pid;
-    const queued = Array.isArray(meta.queue) ? meta.queue.filter((t) => typeof t === "string" && t.trim()) : [];
+    const queued = Array.isArray(meta.queue) ? meta.queue.map(normTurn).filter(turnReady) : [];
     delete meta.queue;
     const s = newState(meta);
     sessions.set(meta.id, s);
@@ -431,7 +460,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       if (s.removed || alive(s)) continue;
       try {
         api.send(s.meta.id, "Canopy closed while you were working. Continue where you left off.");
-        for (const t of queued) api.send(s.meta.id, t);
+        for (const t of queued) { const q = normTurn(t); api.send(s.meta.id, q.text, { attachments: q.attachments }); }
       } catch (err) {
         s.meta.note = "Canopy was closed during this turn; could not resume.";
         setStatus(s, "stopped", false);
@@ -443,29 +472,33 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
   });
 
   const api = {
-    create({ cwd, model, mode = "default", effort, fast, prompt, title, host, account, device = "local" } = {}) {
+    create({ cwd, model, mode = "default", effort, fast, prompt, attachments: attachmentIds, title, host, account, device = "local" } = {}) {
       const remote = host !== undefined && host !== localHost();
       if (account != null && (typeof account !== "string" || accounts.connectorOf(account) !== engineOf(model))) throw fail(400, "account belongs to another engine");
       if (remote && account != null && account !== engineOf(model)) throw fail(409, "Other accounts only run on this machine yet.");
       if (host !== undefined && !machines().some((m) => m.name === host)) throw fail(400, "host must be a configured machine");
       if (remote && engineOf(model) !== "claude") throw fail(409, "Only Claude chats can run on another machine yet.");
       if (typeof cwd !== "string" || !cwd || (remote ? /["\r\n`$%^&|<>]/.test(cwd) : !fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory())) throw fail(400, "cwd must be an existing directory");
-      if (typeof prompt !== "string" || !prompt.trim()) throw fail(400, "prompt is required");
+      const attIds = Array.isArray(attachmentIds) ? attachmentIds : [];
+      if (typeof prompt !== "string") throw fail(400, "prompt is required");
+      if (!prompt.trim() && !attIds.length) throw fail(400, "prompt is required");
       if (model !== undefined && !validModel(model)) throw fail(400, "invalid model");
       if (!SESSION_MODES.includes(mode)) throw fail(400, "invalid mode");
       checkTuning({ effort, fast });
       const now = new Date().toISOString();
       const s = newState({
         id: randomUUID(), host: host ?? localHost(), cwd, model: model || null, mode, effort: effort || null, fast: !!fast, account: account ?? null, device,
-        title: (typeof title === "string" && title.trim()) || defaultTitle(prompt),
+        title: (typeof title === "string" && title.trim()) || defaultTitle(prompt.trim() || "Attached files"),
         claudeSessionId: null, status: "starting", created: now, last: now, archived: false, note: null,
       });
       sessions.set(s.meta.id, s);
       s.log = [];
       save(dir, s);
-      if (turnEngine(s)) { runTurn(s, prompt); return view(s); }
+      if (attIds.length && attachments) attachments.moveStagingToChat(attIds, s.meta.id);
+      const turn = { text: prompt, attachments: attIds };
+      if (turnEngine(s)) { runTurn(s, turn); return view(s); }
       spawnChild(s);
-      if (alive(s)) sendTurn(s, prompt);
+      if (alive(s)) sendTurn(s, turn);
       return view(s);
     },
 
@@ -479,7 +512,9 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         cwd: s.meta.cwd, model, account, mode: s.meta.mode, title: s.meta.title, device: s.meta.device,
         prompt: handoffBrief(s.meta, loadLog(dir, s), from),
       });
+      if (attachments) try { attachments.copyChatFolder(id, next.id); } catch { /* no files */ }
       this.stop(id);
+      if (attachments) attachments.copyChatFolder(id, next.id);
       const t = sessions.get(next.id);
       t.meta.handoffFrom = id;
       save(dir, t);
@@ -489,34 +524,40 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       return this.get(next.id, 0).session;
     },
 
-    send(id, text, { steer } = {}) {
+    send(id, text, { steer, attachments: attachmentIds } = {}) {
       const s = need(id);
-      if (typeof text !== "string" || !text.trim()) throw fail(400, "text is required");
+      const turn = normTurn({ text: typeof text === "string" ? text : "", attachments: attachmentIds });
+      try { packTurn(s.meta.id, turn.text, turn.attachments); } catch (err) { throw err; }
       // Claude takes a message mid-turn on stdin; Codex and Cursor run one process per turn, so they queue it.
-      if (steer && s.busy && !turnEngine(s) && !s.restarting && alive(s) && !s.child.stopped && !s.child.inputClosed && write(s, userMessage(text))) {
-        emit(s, { type: "user", text });
-        return { queued: false, steered: true };
+      if (steer && s.busy && !turnEngine(s) && !s.restarting && alive(s) && !s.child.stopped && !s.child.inputClosed) {
+        const packed = packTurn(s.meta.id, turn.text, turn.attachments);
+        if (write(s, claudeBlocks(turn.text, packed.resolved))) {
+          if (packed.ids.length && attachments) attachments.markUsed(s.meta.id, packed.ids);
+          emit(s, { type: "user", text: packed.text, attachments: packed.pub });
+          return { queued: false, steered: true };
+        }
       }
       if (!s.child && pidAlive(s.meta.pid)) {
         const ours = s.reaping || startedAt(s.meta);
-        if (ours !== false) return waitForOrphan(s, text, ours);
+        if (ours !== false) return waitForOrphan(s, turn, ours);
         delete s.meta.pid;
       }
+      const queueEv = (t) => { const p = packTurn(s.meta.id, t.text, t.attachments); emit(s, { type: "queued", text: p.text, attachments: p.pub }); };
       if (s.busy || s.restarting || (turnEngine(s) ? alive(s) : alive(s) && (s.child.stopped || s.child.inputClosed))) {
-        s.queue.push(text);
-        emit(s, { type: "queued", text });
+        s.queue.push(turn);
+        queueEv(turn);
         save(dir, s);
         return { queued: true };
       }
       if (turnEngine(s)) {
         if (s.busy) {
-          s.queue.push(text);
-          emit(s, { type: "queued", text });
+          s.queue.push(turn);
+          queueEv(turn);
           save(dir, s);
           return { queued: true };
         }
         s.meta.note = null;
-        runTurn(s, text);
+        runTurn(s, turn);
         return { queued: false };
       }
       if (!alive(s)) {
@@ -526,14 +567,14 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         spawnChild(s, s.meta.claudeSessionId);
         if (!alive(s)) throw fail(409, "session could not be restarted");
         if (s.queue.length) {
-          s.queue.push(text);
-          emit(s, { type: "queued", text });
+          s.queue.push(turn);
+          queueEv(turn);
           sendTurn(s, s.queue.shift());
           return { queued: true };
         }
-        return { queued: !!sendTurn(s, text) };
+        return { queued: !!sendTurn(s, turn) };
       }
-      return { queued: !!sendTurn(s, text) };
+      return { queued: !!sendTurn(s, turn) };
     },
 
     permission(id, requestId, allow, message, input) {
@@ -601,6 +642,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       sessions.delete(id);
       removing.add(s.exited);
       s.exited.then(() => removing.delete(s.exited));
+      if (attachments) attachments.deleteChatFolder(id);
       fs.rmSync(metaPath(dir, id), { force: true });
       fs.rmSync(logPath(dir, id), { force: true });
     },

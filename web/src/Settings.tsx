@@ -7,6 +7,7 @@ import type { Overrides } from './shortcuts';
 import type { State } from './shared';
 import { PERMISSION_MODES, choosableModel } from './models';
 import { Field, Hint, Row, Slider, Switch } from './settings/ui';
+import { attachmentDisplayOf } from './attachmentDisplay';
 import { ProvidersSection } from './settings/Providers';
 import { McpSection } from './settings/Mcp';
 import { PluginsSection } from './settings/Plugins';
@@ -52,6 +53,8 @@ export interface AppSettings {
   };
   /** Settings > Archive: list archived chats alongside active ones in the sidebar. */
   showArchivedInSidebar?: boolean;
+  /** Composer attachment chips (compact) or cards (preview tiles). */
+  attachmentDisplay?: 'chips' | 'cards';
 }
 
 export const SETTINGS_KEY = 'canopy.settings';
@@ -107,6 +110,7 @@ export function readSettings(): AppSettings {
         model: choosableModel(p.sessions?.model) ? p.sessions.model : d.sessions.model,
         permissionMode: known(PERMISSION_MODES.map((m) => m.id), p.sessions?.permissionMode, d.sessions.permissionMode),
       },
+      attachmentDisplay: attachmentDisplayOf(p.attachmentDisplay),
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -232,6 +236,7 @@ function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (
         </div>}
       </Field>
       <Row label="Glass or solid" hint="Solid turns off blur and tint."><Slider label="Glass to solid" low="Glass" high="Solid" value={solidPercent(settings.solid)} onChange={(solid) => set({ solid })} /></Row>
+      <Row label="Attachments" hint="How files look above the message box before you send."><Segmented label="Attachments" value={settings.attachmentDisplay ?? 'chips'} options={[{ value: 'chips', label: 'Chips' }, { value: 'cards', label: 'Cards' }]} onChange={(attachmentDisplay) => set({ attachmentDisplay })} /></Row>
       <Row label="Text size"><Segmented label="Text size" value={settings.textSize} options={SIZES} onChange={(textSize) => set({ textSize })} /></Row>
       <Row label="Density"><Segmented label="Density" value={settings.density ?? 'comfortable'} options={[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]} onChange={(density) => set({ density })} /></Row>
       <Row label="Motion"><Segmented label="Motion" value={motionOf(settings.motion)} options={[{ value: 'full', label: 'Full' }, { value: 'reduced', label: 'Reduced' }]} onChange={(motion) => set({ motion })} /></Row>

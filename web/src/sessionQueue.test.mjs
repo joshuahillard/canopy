@@ -20,12 +20,12 @@ test('a corrupt saved queue is ignored', () => {
   for (const bad of ['"x"', '5', '[]', 'null', '{oops']) {
     store.set(QUEUES_KEY, bad);
     assert.deepEqual(readQueues(), {});
-    saveQueue('a', ['hi']);
-    assert.deepEqual(JSON.parse(store.get(QUEUES_KEY)), { a: ['hi'] });
+    saveQueue('a', [{ text: 'hi', attachments: [] }]);
+    assert.deepEqual(JSON.parse(store.get(QUEUES_KEY)), { a: [{ text: 'hi', attachments: [] }] });
   }
 });
 
 test('a full storage does not break saving', () => {
   full = true;
-  try { assert.doesNotThrow(() => saveQueue('a', ['hi'])); } finally { full = false; }
+  try { assert.doesNotThrow(() => saveQueue('a', [{ text: 'hi', attachments: [] }])); } finally { full = false; }
 });

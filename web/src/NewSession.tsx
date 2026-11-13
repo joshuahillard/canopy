@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Gauge, Shield, UserRound, Zap } from 'lucide-react';
+import { ArrowUp, Gauge, Paperclip, Shield, UserRound, Zap } from 'lucide-react';
 import { FolderPickButton } from './FolderBrowser';
 import { Menu } from './ui';
 import { CanopyMark } from './CanopyMark';
@@ -19,6 +19,9 @@ import { useFileMentions } from './qol/FileMentions';
 import { hostLabel, localHost } from './machines';
 import { useMachines } from './useMachines';
 import { composing } from './shortcuts';
+import { IconButton } from './ui';
+import { ComposerAttachments } from './ComposerAttachments';
+import { useAttachments } from './useAttachments';
 import { useProjects } from './projects/projects';
 import { useAccounts } from './connectors/api';
 import { maskEmail, visibleAccounts } from './connectors/accounts';
@@ -131,6 +134,9 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
   }, [prompt]);
   const slash = useSlashPrompts(prompt, setPrompt, promptBox);
   const mentions = useFileMentions(prompt, setPrompt, promptBox, cwd || undefined);
+  const att = useAttachments('');
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [dropOver, setDropOver] = useState(false);
   const [busy, setBusy] = useState(false);
   const starting = useRef(false);
   const [error, setError] = useState('');
@@ -152,18 +158,21 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
   const observed = useMemo(() => Object.values(state?.sessions ?? {}).sort((a, b) => b.last_seen.localeCompare(a.last_seen)), [state]);
   const [recent] = useState(readRecent);
   const cwds = useMemo(() => [...new Set([...recent, ...[...observed, ...sessions].filter(s => s.host === host && s.cwd).map(s => s.cwd!)])], [recent, observed, sessions, host]);
-  const canStart = (TEAM || cwd.trim() !== '') && prompt.trim() !== '' && !busy && !readOnly;
+  const attOk = !att.busy && !att.hasError && att.items.every((i) => i.state === 'ready');
+  const canStart = (TEAM || cwd.trim() !== '') && (prompt.trim() !== '' || att.readyIds().length > 0) && attOk && !busy && !readOnly;
   const start = async () => {
     if (!canStart || starting.current) return;
     starting.current = true;
     setBusy(true);
     setError('');
     try {
-      const { id } = await createSession({ cwd: cwd.trim(), model, mode, prompt: prompt.trim(), ...(engineOf(model) === 'claude' ? { ...(effort ? { effort } : {}), ...(fast ? { fast } : {}) } : {}), ...(account ? { account } : {}) });
+      const { id } = await createSession({ cwd: cwd.trim(), model, mode, prompt: prompt.trim(), ...(att.readyIds().length ? { attachments: att.readyIds() } : {}), ...(engineOf(model) === 'claude' ? { ...(effort ? { effort } : {}), ...(fast ? { fast } : {}) } : {}), ...(account ? { account } : {}) });
+      att.clearReady();
       save(REMEMBERED.cwd, cwd.trim());
       save(RECENT_KEY, JSON.stringify([cwd.trim(), ...readRecent().filter(p => p !== cwd.trim())].slice(0, 8)));
       save(REMEMBERED.model, model);
       save(REMEMBERED.permissionMode, mode);
+      att.clearReady();
       onStarted(liveKey(id));
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { starting.current = false; setBusy(false); }
@@ -177,7 +186,12 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
     <div className="relative z-[1] mx-auto w-full max-w-[880px] pb-16 pt-[26vh]">
       <CanopyMark size={44} sprout className="mb-3 ml-1" />
       <h1 id="new-chat-heading" className="mb-3 px-1 text-[18px] font-medium text-text">What should we work on?</h1>
-      <form onSubmit={e => { e.preventDefault(); void start(); }} className="cg-glass cg-composer relative rounded-[12px] px-3 pb-2.5 pt-2 transition-[border-color]">
+      <ComposerAttachments placement="outside" items={att.items} alert={att.alert} onRemove={att.remove} onRetry={att.retry} cursorImageWarning={engineOf(model) === 'cursor' && att.items.some((i) => i.kind === 'image' && i.state === 'ready')} />
+      <form onSubmit={e => { e.preventDefault(); void start(); }} className={`cg-glass cg-composer aw-composer relative rounded-[var(--radius-m)] px-3 pb-2.5 pt-2 transition-[border-color] ${dropOver ? 'aw-att-drop' : ''}`}
+        onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropOver(true); } }}
+        onDragLeave={() => setDropOver(false)}
+        onDrop={e => { e.preventDefault(); setDropOver(false); if (e.dataTransfer.files.length) void att.addFiles(e.dataTransfer.files); }}>
+        <div className="aw-att-drop-hint">Drop files to attach</div>
         {slash.menu}{mentions.menu}
         <div className="flex flex-wrap items-center gap-3 text-[12px] text-text-2">
           <div className="flex min-w-0 max-w-[70%] items-center gap-0.5 rounded-[var(--radius-s)] border border-transparent px-1 hover:bg-hover focus-within:border-[var(--accent-text)]">
@@ -190,11 +204,14 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
             {!TEAM && <FolderPickButton start={cwd} disabled={busy} onChoose={setCwd} />}
           </div>
         </div>
-        <textarea ref={promptBox} {...mentions.props} {...mentions.aria} aria-label="First prompt" autoFocus={!document.querySelector('.aw-tour')} rows={2} value={prompt} disabled={busy} onChange={e => setPrompt(e.target.value)} placeholder="Ask or build. / prompts, @ files" {...slash.aria}
+        <ComposerAttachments placement="inside" items={att.items} alert={att.alert} onRemove={att.remove} onRetry={att.retry} cursorImageWarning={engineOf(model) === 'cursor' && att.items.some((i) => i.kind === 'image' && i.state === 'ready')} />
+        <input ref={fileRef} type="file" className="sr-only" multiple onChange={e => { if (e.target.files?.length) void att.addFiles(e.target.files); e.target.value = ''; }} />
+        <textarea ref={promptBox} {...mentions.props} {...mentions.aria} aria-label="First prompt" autoFocus={!document.querySelector('.aw-tour')} rows={2} value={prompt} disabled={busy} onChange={e => setPrompt(e.target.value)} onPaste={att.onPaste} placeholder="Ask or build. / prompts, @ files" {...slash.aria}
           onKeyDown={e => { if (composing(e.nativeEvent) || slash.onKeyDown(e) || mentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void start(); } }}
           className="my-2 block min-h-12 w-full resize-none overflow-hidden border-0 bg-transparent px-1 text-[14.5px] leading-[1.6] text-text placeholder:text-text-3 focus:outline-none focus-visible:outline-none" />
         <div className="flex flex-wrap items-center gap-1.5">
           <SessionPickers model={model} mode={mode} account={account} disabled={busy} host={host} cwd={cwd.trim()} onModel={(m) => { if (engineOf(m) !== engineOf(model)) setAccount(null); chosen.current = m; setModel(m); }} onMode={setMode} effort={effort} fast={fast} onEffort={setEffort} onFast={setFast} onAccount={setAccount} />
+          <IconButton icon={Paperclip} label="Attach files" onClick={() => fileRef.current?.click()} />
           <span className="ml-auto">{!TEAM && slash.saveButton}</span>
           <button type="submit" disabled={!canStart} aria-label={busy ? 'Starting' : 'Send'} title="Send (Enter)"
             className="grid size-8 place-items-center rounded-[var(--radius-s)] bg-[var(--accent-fill)] text-white disabled:opacity-40">

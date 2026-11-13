@@ -44,6 +44,7 @@
   --board-col-min: 232px; --board-col-max: 300px; --board-col-floor: 176px; --board-cols: 5; --board-add-w: 104px;
   --dg-name-col: 148px;
   --row-pad-y: 1rem; --row-h-chat: 4.25rem; --row-h-proj: 2.625rem; --row-h-bubble: 3.5rem;
+  --att-chip-h: var(--control-h-lg); --att-card-w: 150px; --att-card-preview-h: 108px;
 }
 :root[data-theme="dark"] :is(.st-group-label, .nk-seg-item:not(.is-active)) { color: var(--text-primary); }
 

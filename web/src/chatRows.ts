@@ -1,5 +1,6 @@
 import type { Session, Subagent } from './shared';
 import type { SessionHistory, ChatItem, ToolPermission } from './useSession';
+import type { AttachmentMeta } from './api';
 import { completeTrail, dispatchTask } from './trailText';
 import { toolOutputText } from './toolOutput';
 import { isAutomaticContinuation } from './chatActions';
@@ -62,7 +63,7 @@ export function groupLabel(steps: Step[]): string {
 }
 export type DispatchRow = Extract<Row, { kind: 'dispatch' }>;
 export type Row =
-  | { kind: 'message'; key: string; ts?: string; text: string; mine: boolean; streaming?: boolean; captureLimited?: boolean }
+  | { kind: 'message'; key: string; ts?: string; text: string; mine: boolean; streaming?: boolean; captureLimited?: boolean; attachments?: AttachmentMeta[] }
   | { kind: 'continuation'; key: string }
   | { kind: 'tools'; key: string; steps: Step[] }
   | { kind: 'dispatch'; key: string; agentId?: string; agentType: string; task: string; reason: string; steps: Step[]; result?: string; permission?: ToolPermission }
@@ -100,11 +101,12 @@ function agentWork(agent: Subagent | undefined, all: Subagent[]): { steps: Step[
 
 export function conversationRows(items: ChatItem[] | null, session: Session | null, history: SessionHistory): Row[] {
   const rows: Row[] = [];
-  const message = (key: string, text: string, mine: boolean, streaming = false, captureLimited = false, ts?: string) => {
-    if (!text.trim() || /^(?:assistant|user|you):\s*$/i.test(text.trim())) return;
-    if (mine && isAutomaticContinuation(text)) {
+  const message = (key: string, text: string, mine: boolean, streaming = false, captureLimited = false, ts?: string, attachments?: AttachmentMeta[]) => {
+    const hasAtt = !!attachments?.length;
+    if ((!text.trim() || /^(?:assistant|user|you):\s*$/i.test(text.trim())) && !hasAtt) return;
+    if (mine && text.trim() && isAutomaticContinuation(text)) {
       if (rows.at(-1)?.kind !== 'continuation') rows.push({ kind: 'continuation', key });
-    } else rows.push({ kind: 'message', key, ts, text, mine, streaming, captureLimited });
+    } else rows.push({ kind: 'message', key, ts, text, mine, streaming, captureLimited, ...(attachments?.length ? { attachments } : {}) });
   };
   const all = Object.values(session?.subagents ?? {}).sort((a, b) => a.started.localeCompare(b.started));
   const crewOf = new Set(all.map(a => a.agent_id));
@@ -112,7 +114,7 @@ export function conversationRows(items: ChatItem[] | null, session: Session | nu
   const dispatches = new Set<string>();
   if (items) {
     for (const item of items) {
-      if (item.kind === 'user' || item.kind === 'assistant') message(item.key, item.text, item.kind === 'user', item.kind === 'assistant' && item.streaming, false, item.ts);
+      if (item.kind === 'user' || item.kind === 'assistant') message(item.key, item.text, item.kind === 'user', item.kind === 'assistant' && item.streaming, false, item.ts, item.kind === 'user' ? item.attachments : undefined);
       else if (item.kind === 'tool') {
         if (item.name === 'Agent' || item.name === 'Task') {
           const dispatchId = item.id || `${item.ts}:${JSON.stringify(item.input)}`;

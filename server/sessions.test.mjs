@@ -8,6 +8,7 @@ import { createServer } from "./server.mjs";
 import { spawn } from "node:child_process";
 import { createSessionManager } from "./sessions.mjs";
 import { SESSION_MODES } from "./claudeAdapter.mjs";
+import { createAttachmentStore } from "./attachments.mjs";
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "fake-claude.mjs");
 
@@ -1030,5 +1031,25 @@ test("a Codex send right after Stop waits for the stopped child to close", async
   } finally {
     await t.m.shutdown();
     rmBestEffort(t.root);
+  }
+});
+
+test("send with attachments emits user event metadata", async () => {
+  const attRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aw-attstore-"));
+  const attachments = createAttachmentStore({ root: attRoot, sessions: { has: () => true } });
+  const t = direct({ attachments });
+  try {
+    const { id } = t.m.create({ cwd: t.cwd, model: "claude-haiku-5-5", prompt: "start" });
+    await until(() => t.m.get(id).transcript.some((e) => e.type === "result"));
+    const up = attachments.upload({ name: "note.txt", mime: "text/plain", chatId: id, body: Buffer.from("hello file") });
+    t.m.send(id, "see file", { attachments: [up.id] });
+    await until(() => t.m.get(id).transcript.some((e) => e.type === "user" && e.text === "see file" && e.attachments?.length));
+    const ev = t.m.transcript(id).find((e) => e.type === "user" && e.text === "see file");
+    assert.equal(ev.attachments[0].name, "note.txt");
+    assert.equal(ev.attachments[0].kind, "file");
+  } finally {
+    await t.m.shutdown();
+    rmBestEffort(t.root);
+    rmBestEffort(attRoot);
   }
 });

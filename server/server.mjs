@@ -58,6 +58,8 @@ import { createStatic } from "./static.mjs";
 import { createPhoneRoutes } from "./phoneRoutes.mjs";
 import { createDashboardRoutes } from "./dashboardRoutes.mjs";
 import { createSessionRoutes } from "./sessionRoutes.mjs";
+import { createAttachmentStore } from "./attachments.mjs";
+import { createAttachmentRoutes } from "./attachmentRoutes.mjs";
 
 export { cspFor };
 
@@ -211,8 +213,12 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const clients = new Set();
   const wsClients = new Set();
   const listFiles = createFileLister();
+  const attachmentRoot = path.join(path.dirname(dataDir), "attachments");
+  let attachmentStore = null;
   const sessions = createSessionManager({ dir: sessionsDir, command: claudeCommand, env: claudeEnv, machines: () => setup.get().machines,
-    connectorEnv: (device) => connectors({ extraDir: setup.get().connectorsDir }).env(device) });
+    connectorEnv: (device) => connectors({ extraDir: setup.get().connectorsDir }).env(device),
+    attachments: new Proxy({}, { get: (_, p) => attachmentStore?.[p] }) });
+  attachmentStore = createAttachmentStore({ root: attachmentRoot, sessions: { has: (id) => sessions.has(id) } });
   const remoteAgents = createRemoteAgents({ file: path.join(dataDir, "..", "cloud-agents.json"), overrides: (id) => canopies.runSettings(id) });
   const automations = createAutomations({ file: path.join(dataDir, "..", "automations.json"), sessions, remote: remoteAgents,
     connectors: { action: (...a) => connectors({ extraDir: setup.get().connectorsDir }).action(...a) } });
@@ -466,6 +472,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const { phoneRoute, phoneAdmin } = createPhoneRoutes({ phone, isLocal, tsHost: () => tsHost, refreshTailscale, tsLogin, phoneToken, serveStatic, localName });
   const dashboardRoutes = createDashboardRoutes({ loadModule, setup, titler, localFolder, settle, shownSessions, nextVersion: () => ++queryVersion, localName });
   const { configRoute, sessionRoute, chatsRoute } = createSessionRoutes({ sessions, handoff, setup, deviceOf, shownSessions, claudeConfig, history, settle, forgetChat, setOverride, localName, connectors });
+  const attachmentRoute = createAttachmentRoutes({ attachments: attachmentStore, sessions: { has: (id) => sessions.has(id) }, deviceOf });
 
   const server = http.createServer(async (req, res) => {
     try { await handleRequest(req, res); } catch {
@@ -660,6 +667,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
 
     if (chatsRoute(req, res, pathname)) return;
+    if (attachmentRoute(req, res, pathname, url)) return;
     if (pathname.startsWith("/api/sessions")) {
       if (crossSite(req)) { res.writeHead(403); return res.end(); }
       if (sessionRoute(req, res, pathname)) return;
