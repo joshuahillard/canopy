@@ -58,10 +58,11 @@ test('editorUrl encodes # and ? so the vscode link keeps the whole path', () => 
 
 test('sessionHasFileEdits is true for file tools on the chat or a worker', () => {
   const base = { subagents: {} };
-  assert.equal(sessionHasFileEdits({ ...base, trail: [{ kind: 'tool', name: 'Edit' }] }), true);
-  assert.equal(sessionHasFileEdits({ ...base, trail: [{ kind: 'tool', name: 'Grep' }] }), false);
+  assert.equal(sessionHasFileEdits({ ...base, trail: [{ kind: 'tool', tool_name: 'Edit' }] }), true);
+  assert.equal(sessionHasFileEdits({ ...base, trail: [{ kind: 'tool', tool_name: 'Grep' }] }), false);
+  assert.equal(sessionHasFileEdits({ ...base, trail: [], trail_summary: { edits: 2 } }), true);
   assert.equal(sessionHasFileEdits({
     trail: [],
-    subagents: { w: { trail: [{ kind: 'tool', name: 'Write' }] } },
+    subagents: { w: { trail: [{ kind: 'tool', tool_name: 'Write' }] } },
   }), true);
 });

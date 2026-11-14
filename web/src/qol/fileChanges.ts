@@ -133,8 +133,15 @@ export const editorUrl = (path: string) => `vscode://file/${encodeURI(normPath(p
 
 const FILE_EDIT_TOOLS = EDIT_TOOLS;
 
+const trailHasEdits = (trail: { kind: string; tool_name?: string }[]) =>
+  trail.some((t) => t.kind === 'tool' && t.tool_name && FILE_EDIT_TOOLS.test(t.tool_name));
+
 /** File-editing tools seen in live hook trails, including workers. */
-export function sessionHasFileEdits(session: { trail: { kind: string; name?: string }[]; subagents: Record<string, { trail: { kind: string; name?: string }[] }> }): boolean {
-  const hit = (trail: { kind: string; name?: string }[]) => trail.some((t) => t.kind === 'tool' && t.name && FILE_EDIT_TOOLS.test(t.name));
-  return hit(session.trail) || Object.values(session.subagents).some((w) => hit(w.trail));
+export function sessionHasFileEdits(session: {
+  trail: { kind: string; tool_name?: string }[];
+  trail_summary?: { edits: number };
+  subagents: Record<string, { trail: { kind: string; tool_name?: string }[]; trail_summary?: { edits: number } }>;
+}): boolean {
+  if (trailHasEdits(session.trail) || (session.trail_summary?.edits ?? 0) > 0) return true;
+  return Object.values(session.subagents).some((w) => trailHasEdits(w.trail) || (w.trail_summary?.edits ?? 0) > 0);
 }
