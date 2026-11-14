@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { archiveSession, deleteChatForever, unarchiveSession } from './api';
 import { byLast } from './chatOrder';
 import type { State } from './shared';
@@ -15,13 +15,14 @@ const publish = () => subs.forEach((f) => f());
 export const useArchivedKeys = () => useSyncExternalStore(subscribe, () => archived);
 export const useDeletedKeys = () => useSyncExternalStore(subscribe, () => deleted);
 
+/** After a settled API call, keep the local mark until the live row matches it. */
+const sync = new Map<string, boolean>();
+
 export function mergeArchived(key: string, server: boolean | undefined, keys: Record<string, boolean>) {
   const s = !!server;
-  if (!(key in keys)) return s;
-  const local = keys[key];
-  if (local === s) return s;
-  if (local === false && s) return calls.has(key) ? false : s;
-  if (local) return true;
+  if (calls.has(key)) return !!keys[key];
+  if (sync.has(key)) return !!sync.get(key);
+  if (key in keys) return !!keys[key];
   return s;
 }
 
@@ -29,7 +30,10 @@ export function mergeArchived(key: string, server: boolean | undefined, keys: Re
 export function reconcileArchived(key: string, server: boolean | undefined) {
   if (!(key in archived) || calls.has(key)) return;
   const s = !!server;
-  if (archived[key] === s) {
+  const want = sync.get(key);
+  if (want !== undefined && s !== want) return;
+  if (want !== undefined) sync.delete(key);
+  if (archived[key] === s || (want === undefined && archived[key] !== s)) {
     const next = { ...archived };
     delete next[key];
     syncArchived(next);
@@ -70,22 +74,18 @@ let callCount = 0;
 /** Archive or unarchive a chat here and on the server when it is a live Canopy chat. The row can be a snapshot from before an
  *  earlier change (Undo), so the server is always told. Only a failure of the newest call changes the mark, back to what the server last accepted. */
 export function setRowArchived(r: Row, on: boolean, refresh: () => void, fail: (e: unknown) => void = console.error): Promise<boolean> {
-  const call = calls.get(r.key) ?? { latest: 0, accepted: mergeArchived(r.key, r.archived, archived) };
+  const call = calls.get(r.key) ?? { latest: 0, accepted: !!mergeArchived(r.key, r.archived, archived) };
   markArchived(r.key, on);
-  if (!r.live) return Promise.resolve(true);
+  if (!r.live) {
+    sync.set(r.key, on);
+    return Promise.resolve(true);
+  }
   const n = call.latest = ++callCount;
   calls.set(r.key, call);
   return (on ? archiveSession(r.live.id) : unarchiveSession(r.live.id))
-    .then(() => {
-      call.accepted = on;
-      if (!on && call.latest === n) {
-        const next = { ...archived };
-        delete next[r.key];
-        syncArchived(next);
-      }
-      return call.latest === n;
-    }, (e) => { if (call.latest === n) revertArchived(r.key, call.accepted); fail(e); return false; })
-    .finally(() => { if (call.latest === n) calls.delete(r.key); refresh(); });
+    .then(() => { call.accepted = on; sync.set(r.key, on); return call.latest === n; },
+      (e) => { if (call.latest === n) { sync.delete(r.key); revertArchived(r.key, call.accepted); } fail(e); return false; })
+    .finally(() => { if (call.latest === n) { calls.delete(r.key); refresh(); } });
 }
 
 export async function deleteRow(r: Row) {
@@ -101,8 +101,9 @@ export function useChatRows(state: State) {
   const titles = useTitles();
   const keys = useArchivedKeys();
   const gone = useDeletedKeys();
-  const rows = useMemo(() => byLast(mergeLive(state, lives, titles))
-    .filter((r) => !gone[r.key] && !r.headless)
-    .map((r) => { reconcileArchived(r.key, r.archived); return { ...r, archived: mergeArchived(r.key, r.archived, keys) }; }).reverse(), [state, lives, titles, keys, gone]);
+  const raw = useMemo(() => byLast(mergeLive(state, lives, titles))
+    .filter((r) => !gone[r.key] && !r.headless).reverse(), [state, lives, titles, gone]);
+  useEffect(() => { raw.forEach((r) => reconcileArchived(r.key, r.archived)); }, [raw]);
+  const rows = useMemo(() => raw.map((r) => ({ ...r, archived: mergeArchived(r.key, r.archived, keys) })), [raw, keys]);
   return { rows, refresh };
 }

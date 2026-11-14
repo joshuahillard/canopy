@@ -45,7 +45,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     return { ...t, text: body, packed };
   }
 
-  function livePacked(s, packed) {
+  function livePacked(s, packed, { quietAllMissing = false } = {}) {
     const resolved = [];
     const pub = [];
     const ids = [];
@@ -54,17 +54,32 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         resolved.push(r);
         pub.push({ id: r.id, name: r.name, mime: r.mime, size: r.size, kind: r.kind });
         ids.push(r.id);
-      } else emit(s, { type: "error", message: `Attachment ${r.name} is no longer available.` });
+      } else if (!quietAllMissing) emit(s, { type: "error", message: `Attachment ${r.name} is no longer available.` });
     }
     return { text: packed.text, resolved, ids, pub };
   }
 
-  function skipRemovedAttachments(s, packed, hadFiles) {
+  function prepareTurn(s, turn) {
+    const t = turn.packed ? normTurn(turn) : acceptTurn(s.meta.id, turn);
+    const hadFiles = (t.attachments?.length ?? 0) > 0 || (t.packed?.resolved?.length ?? 0) > 0;
+    const quiet = hadFiles && !t.packed?.text?.trim();
+    const packed = livePacked(s, t.packed, { quietAllMissing: quiet });
     if (!packed.text.trim() && !packed.resolved.length && hadFiles) {
       emit(s, { type: "error", message: "The attached files were removed before this message could be sent." });
-      return true;
+      return null;
     }
-    return false;
+    return { ...t, packed };
+  }
+
+  function continueQueue(s) {
+    while (s.queue.length) {
+      const next = s.queue.shift();
+      const ready = prepareTurn(s, next);
+      if (!ready) continue;
+      if (turnEngine(s)) { runTurn(s, ready); return; }
+      if (sendTurn(s, ready)) return;
+    }
+    setStatus(s, "idle", false);
   }
 
   function emit(s, event) {
@@ -258,10 +273,10 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       endInput(s);
       return;
     }
-    const hadFiles = (t.attachments?.length ?? 0) > 0 || (t.packed?.resolved?.length ?? 0) > 0;
-    const packed = livePacked(s, t.packed);
-    if (skipRemovedAttachments(s, packed, hadFiles)) return false;
-    const msg = buildClaudeUserMessage(t.text, packed.resolved);
+    const ready = prepareTurn(s, t);
+    if (!ready) { continueQueue(s); return false; }
+    const { packed } = ready;
+    const msg = buildClaudeUserMessage(ready.text, packed.resolved);
     if (!write(s, msg)) {
       s.child.inputClosed = true;
       s.queue.unshift(t);
@@ -279,12 +294,9 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
   // Codex and Cursor run one process per turn and resume by the id their first turn reports.
   function runTurn(s, turn) {
     const t = turn.packed ? normTurn(turn) : acceptTurn(s.meta.id, turn);
-    const hadFiles = (t.attachments?.length ?? 0) > 0 || (t.packed?.resolved?.length ?? 0) > 0;
-    const packed = livePacked(s, t.packed);
-    if (skipRemovedAttachments(s, packed, hadFiles)) {
-      setStatus(s, "stopped", false);
-      return;
-    }
+    const ready = prepareTurn(s, t);
+    if (!ready) { continueQueue(s); return; }
+    const { packed } = ready;
     const engine = engineOf(s.meta.model);
     const { model, mode, cwd } = s.meta;
     const resume = s.meta.claudeSessionId || undefined;
@@ -580,12 +592,11 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       const turn = acceptTurn(s.meta.id, { text: typeof text === "string" ? text : "", attachments: attachmentIds });
       // Claude takes a message mid-turn on stdin; Codex and Cursor run one process per turn, so they queue it.
       if (steer && s.busy && !turnEngine(s) && !s.restarting && alive(s) && !s.child.stopped && !s.child.inputClosed) {
-        const hadFiles = (turn.attachments?.length ?? 0) > 0 || (turn.packed?.resolved?.length ?? 0) > 0;
-        const packed = livePacked(s, turn.packed);
-        if (skipRemovedAttachments(s, packed, hadFiles)) return { queued: false, steered: false };
-        if (write(s, buildClaudeUserMessage(turn.text, packed.resolved))) {
-          if (packed.ids.length && attachments) attachments.markUsed(s.meta.id, packed.ids);
-          emit(s, { type: "user", text: packed.text, attachments: packed.pub });
+        const ready = prepareTurn(s, turn);
+        if (!ready) return { queued: false, steered: false };
+        if (write(s, buildClaudeUserMessage(ready.text, ready.packed.resolved))) {
+          if (ready.packed.ids.length && attachments) attachments.markUsed(s.meta.id, ready.packed.ids);
+          emit(s, { type: "user", text: ready.packed.text, attachments: ready.packed.pub });
           return { queued: false, steered: true };
         }
       }

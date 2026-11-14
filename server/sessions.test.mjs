@@ -1042,6 +1042,46 @@ test("a Codex send right after Stop waits for the stopped child to close", async
   }
 });
 
+test("attachment-only skip on Codex leaves the chat idle and drains the queue", async () => {
+  const attRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aw-attcodex-"));
+  const attachments = createAttachmentStore({ root: attRoot, sessions: { has: () => true } });
+  const t = direct({ attachments });
+  try {
+    const { id } = t.m.create({ cwd: t.cwd, model: "gpt-6-luna", prompt: "start" });
+    await until(() => t.m.get(id).session.status === "idle");
+    const up = attachments.upload({ name: "solo.txt", mime: "text/plain", chatId: id, body: Buffer.from("x") });
+    fs.rmSync(attachments.findInChat(id, up.id).meta.file, { force: true });
+    t.m.send(id, "", { attachments: [up.id] });
+    t.m.send(id, "next");
+    await until(() => t.m.get(id).transcript.some((e) => e.type === "user" && e.text === "next"));
+    await until(() => t.m.get(id).session.status === "idle", 8000);
+  } finally {
+    await t.m.shutdown();
+    rmBestEffort(t.root);
+    rmBestEffort(attRoot);
+  }
+});
+
+test("attachment-only skip drains a queued follow-up turn on Claude", async () => {
+  const attRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aw-attqueue-"));
+  const attachments = createAttachmentStore({ root: attRoot, sessions: { has: () => true } });
+  const t = direct({ attachments });
+  try {
+    const { id } = t.m.create({ cwd: t.cwd, model: "claude-haiku-5-5", prompt: "start" });
+    await until(() => t.m.get(id).transcript.some((e) => e.type === "result"));
+    const up = attachments.upload({ name: "solo.txt", mime: "text/plain", chatId: id, body: Buffer.from("x") });
+    fs.rmSync(attachments.findInChat(id, up.id).meta.file, { force: true });
+    t.m.send(id, "", { attachments: [up.id] });
+    t.m.send(id, "still here");
+    await until(() => t.m.get(id).transcript.some((e) => e.type === "user" && e.text === "still here"));
+    assert.equal(t.m.get(id).session.queued, 0);
+  } finally {
+    await t.m.shutdown();
+    rmBestEffort(t.root);
+    rmBestEffort(attRoot);
+  }
+});
+
 test("attachment-only send after files were removed skips an empty Claude turn", async () => {
   const attRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aw-attgone-"));
   const attachments = createAttachmentStore({ root: attRoot, sessions: { has: () => true } });
@@ -1053,6 +1093,7 @@ test("attachment-only send after files were removed skips an empty Claude turn",
     fs.rmSync(attachments.findInChat(id, up.id).meta.file, { force: true });
     t.m.send(id, "", { attachments: [up.id] });
     await until(() => t.m.get(id).transcript.some((e) => e.type === "error" && /attached files were removed/i.test(e.message)));
+    assert.equal(t.m.get(id).transcript.filter((e) => e.type === "error" && /no longer available|attached files were removed/i.test(e.message)).length, 1);
     assert.ok(!t.m.get(id).transcript.some((e) => e.type === "user" && !e.text?.trim() && !(e.attachments?.length)));
   } finally {
     await t.m.shutdown();

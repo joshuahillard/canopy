@@ -9,28 +9,39 @@ export function createDashboardRoutes({ loadModule, setup, titler, localFolder, 
   let reposCache = null;
   let reposScan = null;
   let reposLastRefresh = 0;
+  let reposGen = 0;
 
   function reset() {
     metricsMemo = null;
+    reposGen++;
     reposCache = null;
     repoFolders = [];
     reposLastRefresh = 0;
+    reposScan = null;
   }
 
   async function refreshRepos() {
-    const usage = await (await loadModule("./usage.mjs")).getUsage({ hiddenFolders: setup.get().hiddenFolders, historySince: setup.get().historySince });
-    const folders = [...new Set(usage.days.flatMap((d) => Object.keys(d.byFolder)))];
-    repoFolders = folders;
-    const body = await (await loadModule("./repos.mjs")).getRepos({ folders });
-    reposCache = { at: Date.now(), body, folders };
-    reposLastRefresh = reposCache.at;
-    return reposCache;
+    const gen = reposGen;
+    try {
+      const usage = await (await loadModule("./usage.mjs")).getUsage({ hiddenFolders: setup.get().hiddenFolders, historySince: setup.get().historySince });
+      if (gen !== reposGen) return;
+      const folders = [...new Set(usage.days.flatMap((d) => Object.keys(d.byFolder)))];
+      repoFolders = folders;
+      const body = await (await loadModule("./repos.mjs")).getRepos({ folders });
+      if (gen !== reposGen) return;
+      reposCache = { at: Date.now(), body, folders };
+      reposLastRefresh = reposCache.at;
+    } catch (err) {
+      if (gen !== reposGen) return;
+      console.error(`canopy: repos refresh failed: ${err.message}`);
+    }
   }
 
   function scheduleReposRefresh() {
     if (reposScan || Date.now() - reposLastRefresh < 60_000) return;
     reposLastRefresh = Date.now();
-    reposScan = refreshRepos().finally(() => { reposScan = null; });
+    const gen = reposGen;
+    reposScan = refreshRepos().finally(() => { if (gen === reposGen) reposScan = null; });
   }
 
   async function dashboardRoute(req, res, pathname, url) {
@@ -54,13 +65,9 @@ export function createDashboardRoutes({ loadModule, setup, titler, localFolder, 
       }
       if (pathname === "/api/usage" || pathname === "/api/repos") {
         if (pathname === "/api/repos") {
-          if (!reposCache) {
-            reposScan ??= refreshRepos().finally(() => { reposScan = null; });
-            await reposScan;
-            json(res, 200, reposCache.body);
-            return true;
-          }
-          json(res, 200, reposCache.body);
+          const folders = reposCache?.folders ?? repoFolders;
+          const body = reposCache?.body ?? await (await loadModule("./repos.mjs")).getRepos({ folders });
+          json(res, 200, body);
           scheduleReposRefresh();
           return true;
         }

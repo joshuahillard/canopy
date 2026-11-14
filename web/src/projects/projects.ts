@@ -58,10 +58,30 @@ const enc = encodeURIComponent;
 
 export const patchProject = (id: string, patch: Record<string, unknown>) =>
   send('api/projects', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, ...patch }) });
+export type ProjectField = 'name' | 'host' | 'folder' | 'color';
+
+export class CreateProjectError extends Error {
+  field: ProjectField;
+  constructor(message: string, field: ProjectField) {
+    super(message);
+    this.field = field;
+  }
+}
+
+function projectFieldFromError(message: string): ProjectField {
+  if (message.startsWith('host ')) return 'host';
+  if (message.startsWith('folder ')) return 'folder';
+  if (message.startsWith('color ')) return 'color';
+  return 'name';
+}
+
 /** Creates a project and returns it; the server checks the folder, so a bad path rejects with its message. */
 export async function createProject(body: { name: string; host: string; folder: string; color: string | null }): Promise<ServerProject> {
   const r = await fetch('api/projects', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `Request failed: ${r.status}`);
+  if (!r.ok) {
+    const message = ((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `Request failed: ${r.status}`;
+    throw new CreateProjectError(message, projectFieldFromError(message));
+  }
   const known = new Set(state.projects.map((p) => p.id));
   state = { ...(await r.json() as ProjectsView), loaded: true, available: true };
   emit();

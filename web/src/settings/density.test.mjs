@@ -19,4 +19,7 @@ test('NewProject focuses the name field once on mount', () => {
   const src = readFileSync(fileURLToPath(new URL('../projects/NewProject.tsx', import.meta.url)), 'utf8');
   assert.match(src, /onCloseRef/);
   assert.match(src, /focus\(\);[\s\S]*\}, \[\]\);/);
+  assert.match(src, /folderRef/);
+  assert.match(src, /CreateProjectError/);
+  assert.doesNotMatch(src, /nth-of-type\(3\)/);
 });

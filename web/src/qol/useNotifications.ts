@@ -3,7 +3,6 @@ import { reduce, type HookEvent, type State } from '../shared';
 import { cleanTitle } from '../sessions';
 import { useTitles } from '../useSession';
 import { mergeArchived, useArchivedKeys, useDeletedKeys } from '../archive';
-import { liveKey } from '../api';
 import { useLiveSessions } from '../useSession';
 import { changes, getNotify, inQuietHours, permission, showNotification, snapshot, useNotify, type Change, type Kind, type NotifyPrefs } from './notify';
 
@@ -52,8 +51,9 @@ export function useNotifications(state: State, live: boolean) {
   const skip = useRef<(key: string) => boolean>(() => false);
   skip.current = (key) => {
     if (deletedRef.current[key]) return true;
-    const server = livesRef.current.find((l) => liveKey(l.id) === key)?.archived;
-    return mergeArchived(key, server, archivedRef.current);
+    const suffix = key.slice(key.indexOf(':') + 1);
+    const server = livesRef.current.find((l) => l.id === suffix || l.claudeSessionId === suffix)?.archived;
+    return !!mergeArchived(key, server, archivedRef.current);
   };
 
   useEffect(() => {
