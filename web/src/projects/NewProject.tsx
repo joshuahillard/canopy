@@ -27,6 +27,16 @@ export function NewProject({ onClose, onCreated }: { onClose: () => void; onCrea
   }, []);
 
   useEffect(() => {
+    if (!error) return;
+    const form = ref.current;
+    if (!form) return;
+    const folderInput = form.querySelector<HTMLInputElement>('label:nth-of-type(3) input');
+    const nameInput = form.querySelector<HTMLInputElement>('label:first-of-type input');
+    const field = (error.toLowerCase().includes('folder') || error.toLowerCase().includes('directory') ? folderInput : null) ?? nameInput ?? folderInput;
+    field?.focus();
+  }, [error]);
+
+  useEffect(() => {
     const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.('.nk-scrim')) onCloseRef.current(); };
     const esc = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onCloseRef.current(); } };
     document.addEventListener('mousedown', down);

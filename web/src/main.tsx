@@ -450,22 +450,23 @@ function App() {
   }, [closeTab, pushRoute, openSettings]);
 
   const clock = MOCK || !live ? t : Math.max(wall, dataAt);
+  const chatKey = home ? linkChat : active;
   const session = useMemo(() => {
-    if (home) return null;
-    const rowKey = rowKeyOf(active, lives, state.sessions);
+    if (!chatKey) return null;
+    const rowKey = rowKeyOf(chatKey, lives, state.sessions);
     const row = state.sessions[rowKey] ?? null;
-    const resolved = resolveStatusSession(state, lives, row, active);
+    const resolved = resolveStatusSession(state, lives, row, chatKey);
     if (resolved) return state.sessions[resolved.key] ?? resolved;
-    const id = liveIdFromKey(active);
+    const id = liveIdFromKey(chatKey);
     const info = id ? lives.find((s) => s.id === id) : undefined;
     if (!info?.claudeSessionId) return null;
     return Object.values(state.sessions).find((s) => s.session_id === info.claudeSessionId && s.host === info.host) ?? null;
-  }, [home, active, state, lives]);
+  }, [chatKey, state, lives]);
   const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !inbox.open && !autoOpen && !breezeOpen && !forestOpen && !canopyId && !auditOpen && !settingsOpen;
   chatShownRef.current = chatRoute && !home;
   const narrow = shellGeometry(layout, vw, true, listDrawerOpen).panelOverlay;
   narrowRef.current = narrow;
-  const [following, leaveFollow] = useFollowWorkers(chatRoute && !!settings.followWorkers && vw >= BP_LIST, workingWorkerIds(session, clock), active);
+  const [following, leaveFollow] = useFollowWorkers(chatRoute && !!settings.followWorkers && vw >= BP_LIST, workingWorkerIds(session, clock), chatKey ?? active);
   leaveFollowRef.current = following ? leaveFollow : null;
   const showPanel = chatRoute && (following || (narrow ? sheetWanted : panelOpen));
   const closePanel = () => (following ? leaveFollow() : narrow ? setSheetWanted(false) : setPanelOpen(false));
@@ -527,8 +528,9 @@ function App() {
   useEffect(() => {
     const key = rowKeyOf(active, lives, state.sessions);
     const row = home ? undefined : mergeLive(state, lives, titles).find((r) => r.key === key);
-    document.title = windowTitle({ settingsOpen, boardOpen: board.open, inboxOpen: inbox.open, home, archived: listFilter === 'archived', chatLabel: home ? '' : chatLabel(row, state.sessions[key]?.ask) });
-  }, [active, home, listFilter, settingsOpen, state, lives, titles, board.open, inbox.open]);
+    const archivedHome = home && listFilter === 'archived' && !board.open && !inbox.open && !autoOpen && !breezeOpen && !forestOpen && !canopyId && !auditOpen && !projectFolder && !newChat;
+    document.title = windowTitle({ settingsOpen, boardOpen: board.open, inboxOpen: inbox.open, home, archived: archivedHome, automationsOpen: !!autoOpen, canopyName: openCanopyRow?.name, chatLabel: home ? '' : chatLabel(row, state.sessions[key]?.ask) });
+  }, [active, home, listFilter, settingsOpen, state, lives, titles, board.open, inbox.open, autoOpen, breezeOpen, forestOpen, canopyId, auditOpen, projectFolder, newChat, openCanopyRow?.name]);
 
   const newChatInitialHost = hostNames().includes(listFilter) ? listFilter : undefined;
 

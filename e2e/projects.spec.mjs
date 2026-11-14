@@ -183,6 +183,7 @@ test('the + on the Projects heading creates a project; bad folders show the serv
   await shot(page, 'new-project');
   await form.getByRole('button', { name: 'Create project' }).click();
   await expect(form.getByRole('alert')).toContainText('existing directory');
+  await expect(form.getByPlaceholder('C:/Users/you/project')).toBeFocused();
   await form.getByPlaceholder('C:/Users/you/project').fill(made.split(path.sep).join('/'));
   await form.getByRole('button', { name: 'Create project' }).click();
   await expect(form).toBeHidden();

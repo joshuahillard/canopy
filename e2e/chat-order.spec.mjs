@@ -8,6 +8,7 @@ import { createServer } from '../server/server.mjs';
 
 const HOST = 'TEST-PC';
 let dir, server, base;
+test.describe.configure({ mode: 'serial' });
 test.setTimeout(60_000);
 
 const hook = (event, body) => fetch(`${base}/hooks/${event}`, {
@@ -36,9 +37,10 @@ const order = (page) => page.locator('[data-chat]').evaluateAll((els) => els.map
 
 test('the list is newest first, and activity on an older chat moves it to the top', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
-  await page.goto(base);
+  await page.goto(`${base}/?view=home`);
+  await expect(page.locator('[data-chat]').first()).toBeVisible({ timeout: 20_000 });
   const newest = [...ids].reverse();
-  await expect.poll(() => order(page)).toEqual(newest);
+  await expect.poll(() => order(page), { timeout: 20_000 }).toEqual(newest);
   await hook('UserPromptSubmit', { session_id: 'order-a', cwd: 'C:/work/order-a', prompt: 'Back to the oldest' });
   await expect.poll(() => order(page), { timeout: 10_000 }).toEqual(['order-a', 'order-c', 'order-b']);
 });

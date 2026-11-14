@@ -19,6 +19,7 @@ import { useFileMentions } from './qol/FileMentions';
 import { hostLabel, localHost } from './machines';
 import { useMachines } from './useMachines';
 import { composing } from './shortcuts';
+import { COMMAND_EVENT } from './useShortcuts';
 import { IconButton } from './ui';
 import { ComposerAttachments } from './ComposerAttachments';
 import { useAttachments } from './useAttachments';
@@ -176,6 +177,16 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { starting.current = false; setBusy(false); }
   };
+  const startRef = useRef(start);
+  startRef.current = start;
+  useEffect(() => {
+    const onCommand = (event: Event) => {
+      const id = (event as CustomEvent<{ id?: string }>).detail?.id;
+      if (id === 'session.send') void startRef.current();
+    };
+    window.addEventListener(COMMAND_EVENT, onCommand);
+    return () => window.removeEventListener(COMMAND_EVENT, onCommand);
+  }, []);
 
   // A portaled dialog (the folder browser) bubbles its keys here through React; its Escape closes only the dialog.
   return <section aria-labelledby="new-chat-heading" onKeyDown={e => { if (e.key === 'Escape' && !busy && e.currentTarget.contains(e.target as Node) && !composing(e.nativeEvent)) { e.preventDefault(); onCancel(); } }}

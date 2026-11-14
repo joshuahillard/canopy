@@ -47,7 +47,7 @@ test('useFollowWorkers reacts when follow turns on while workers are running', (
 
 test('follow workers resolve the hook session for live tabs before counting workers', () => {
   const main = readFileSync(fileURLToPath(new URL('./main.tsx', import.meta.url)), 'utf8');
-  assert.match(main, /resolveStatusSession\(state, lives, row, active\)/);
+  assert.match(main, /resolveStatusSession\(state, lives, row, chatKey\)/);
   assert.match(main, /workingWorkerIds\(session, clock\)/);
 });
 

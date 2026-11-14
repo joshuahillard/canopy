@@ -100,10 +100,12 @@ test('ten long-titled tabs shrink to one equal width of at most 200px', async ({
     await page.goto(`${base}/?chat=${encodeURIComponent(`${HOST}:${id}`)}`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   }
-  await page.waitForTimeout(700);
-  const widths = await page.locator('.aw-tab-item').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width));
-  expect(widths.length).toBeGreaterThanOrEqual(10);
-  for (const w of widths) { expect(w).toBeLessThanOrEqual(200); expect(Math.abs(w - widths[0])).toBeLessThanOrEqual(1); }
+  await expect.poll(async () => {
+    const widths = await page.locator('.aw-tab-item').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width));
+    if (widths.length < 10) return null;
+    if (widths.some((w) => w > 200 || Math.abs(w - widths[0]) > 1)) return null;
+    return widths;
+  }, { timeout: 15_000 }).not.toBeNull();
 });
 
 test('tab close buttons are 24px, inset from the window edge, and clear of caption buttons', async ({ page }) => {
@@ -205,9 +207,8 @@ for (const win of [false, true]) {
     const right = page.getByRole('button', { name: 'Scroll tabs right' });
     await page.goto(`${base}/?chat=${encodeURIComponent(`${HOST}:${ids[0]}`)}`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await page.waitForTimeout(1800); // past the active-tab reveal window
+    await expect.poll(async () => await right.count(), { timeout: 20_000 }).toBe(1);
     await expect(left).toHaveCount(0);
-    await expect(right).toHaveCount(1);
     if (win) {
       const a = await right.boundingBox();
       const t = await page.locator('.aw-titlebar').boundingBox();

@@ -98,8 +98,9 @@ export const readTabs = (): string[] => {
   }
 };
 
-type WindowTitleIn = { settingsOpen: boolean; boardOpen: boolean; inboxOpen: boolean; home: boolean; archived: boolean; chatLabel: string };
+type WindowTitleIn = { settingsOpen: boolean; boardOpen: boolean; inboxOpen: boolean; home: boolean; archived: boolean; automationsOpen?: boolean; canopyName?: string; chatLabel: string };
 export const windowTitle = (o: WindowTitleIn): string => {
-  const page = o.settingsOpen ? 'Settings' : o.boardOpen ? 'Board' : o.inboxOpen ? 'Inbox' : !o.home ? o.chatLabel : o.archived ? 'Archived' : 'Home';
+  const page = o.settingsOpen ? 'Settings' : o.boardOpen ? 'Board' : o.inboxOpen ? 'Inbox' : !o.home ? o.chatLabel
+    : o.automationsOpen ? 'Automations' : o.canopyName ? o.canopyName : o.archived ? 'Archived' : 'Home';
   return `${page} - Canopy`;
 };

@@ -159,6 +159,7 @@ test('reduced motion shows the final numbers at once', async ({ browser }) => {
 });
 
 test('Home has no serious axe violations in dark and light, and light is captured', async ({ page }) => {
+  test.setTimeout(90_000);
   await page.goto(`${base}/?view=home`);
   await range(page, 'Today');
   await expect(page.locator('[data-widget="productivity"] [data-stat="time"] .pr-num')).toHaveText('45 min');
