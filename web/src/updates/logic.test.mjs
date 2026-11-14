@@ -33,3 +33,10 @@ test('first line of notes', () => {
   assert.equal(firstLine(undefined), '');
   assert.equal(firstLine('### New\n- Follow workers\n### Fixed\n- x'), 'Follow workers');
 });
+
+test('a dismissed harness update stays hidden until a newer version appears', async () => {
+  const { visibleHarness } = await import('./logic.ts');
+  const ups = [{ id: 'claude', latest: '2.1.0' }, { id: 'codex', latest: '0.9.0' }];
+  assert.deepEqual(visibleHarness(ups, ['claude@2.1.0']).map((u) => u.id), ['codex']);
+  assert.deepEqual(visibleHarness([{ id: 'claude', latest: '2.2.0' }], ['claude@2.1.0']).map((u) => u.id), ['claude']);
+});

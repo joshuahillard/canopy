@@ -7,7 +7,7 @@ import { CanopyMark } from '../CanopyMark';
 import { ConnectorIcon } from '../connectors/ConnectorIcon';
 import { SignInPanel, useSignIn } from '../connectors/useSignIn';
 import { Markdown, markdownStyles } from '../markdown';
-import { firstLine, isNewer, nextAppUpdate, whatsNew } from './logic';
+import { firstLine, isNewer, nextAppUpdate, visibleHarness, whatsNew } from './logic';
 import type { AppUpdateState } from './logic';
 
 declare global {
@@ -20,6 +20,8 @@ type RowState = { status: 'idle' } | { status: 'updating' } | { status: 'updated
 const SEEN_KEY = 'canopy.notesSeen';
 const OLD_KEYS = ['canopy.pendingUpdate', 'canopy.updatedTo', 'canopy.updatedFrom'];
 const DISMISS_KEY = 'canopy.updateDismissed';
+const HARNESS_DISMISS_KEY = 'canopy.harnessDismissed';
+const readDismissed = (): string[] => { try { const v = JSON.parse(localStorage.getItem(HARNESS_DISMISS_KEY) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
 const CHECK_MS = 10 * 60 * 1000;
 const STALL_MS = 120_000;
 
@@ -40,7 +42,7 @@ function HarnessCard() {
   useEffect(() => {
     let live = true;
     fetch('api/harness-updates').then(r => (r.ok ? r.json() : null)).then(b => {
-      if (live && Array.isArray(b?.updates)) setUpdates(b.updates);
+      if (live && Array.isArray(b?.updates)) setUpdates(visibleHarness(b.updates, readDismissed()));
     }).catch(() => undefined);
     return () => { live = false; };
   }, []);
@@ -60,7 +62,7 @@ function HarnessCard() {
       <div className="up-head">
         <span className="up-title">{updates.length === 1 ? 'Harness update available' : 'Harness updates available'}</span>
         {pending.length > 1 && <Button className="up-sm" onClick={() => { if (window.confirm(`Update ${pending.length} harnesses now?`)) start(pending); }}>Update all</Button>}
-        <button type="button" className="up-x" aria-label="Dismiss harness updates" disabled={busy} onClick={() => setUpdates([])}><X size={14} /></button>
+        <button type="button" className="up-x" aria-label="Dismiss harness updates" disabled={busy} onClick={() => { localStorage.setItem(HARNESS_DISMISS_KEY, JSON.stringify([...new Set([...readDismissed(), ...updates.map((u) => `${u.id}@${u.latest}`)])])); setUpdates([]); }}><X size={14} /></button>
       </div>
       {updates.map(u => {
         const s = stateOf(u.id);
