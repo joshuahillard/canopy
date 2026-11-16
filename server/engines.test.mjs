@@ -1,3 +1,4 @@
+import "../shared/test-env.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -52,8 +53,12 @@ test("a failed PC keeps its last known engines and reports the error", async () 
 
 test("CANOPY_STANDALONE=1 limits hosts to the local machine", () => {
   const config = { machines: [{ name: "A", local: true }, { name: "B", ssh: "b" }] };
+  const previous = process.env.CANOPY_STANDALONE;
   process.env.CANOPY_STANDALONE = "1";
-  try { assert.deepEqual(hostsFrom(config).map((h) => h.name), ["A"]); } finally { delete process.env.CANOPY_STANDALONE; }
+  try { assert.deepEqual(hostsFrom(config).map((h) => h.name), ["A"]); } finally {
+    if (previous === undefined) delete process.env.CANOPY_STANDALONE;
+    else process.env.CANOPY_STANDALONE = previous;
+  }
 });
 
 test("POSIX probe finds CLIs and parses models with an injected runner", async () => {

@@ -24,6 +24,24 @@ test("a failing feed drops the harness silently", async () => {
   assert.deepEqual((await h.list()).updates.map((u) => u.id), ["codex"]);
 });
 
+test("list invalidates cached updates when installed versions change", async () => {
+  const versions = { claude: "1.0.0" };
+  const calls = [];
+  const h = createHarnessUpdates({
+    installed: async () => versions,
+    fetchImpl: feed({ "@anthropic-ai/claude-code": "2.0.0", "@openai/codex": "0.2.0" }, calls),
+  });
+  assert.equal((await h.list()).updates[0].installed, "1.0.0");
+  versions.claude = "2.0.0";
+  assert.deepEqual(await h.list(), { updates: [] });
+  versions.codex = "0.1.0";
+  assert.deepEqual((await h.list()).updates.map((u) => u.id), ["codex"]);
+  delete versions.codex;
+  assert.deepEqual(await h.list(), { updates: [] });
+  await h.list();
+  assert.equal(calls.length, 5);
+});
+
 test("update runs the fixed command and judges by the version afterwards", async () => {
   let ver = "2.0.0";
   const runs = [];

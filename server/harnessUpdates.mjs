@@ -30,8 +30,9 @@ export function createHarnessUpdates({ installed, fetchImpl = fetch, run = defau
   };
 
   async function list() {
-    if (cache && Date.now() - cache.at < TTL) return cache.value;
     const have = await installed();
+    const versions = JSON.stringify(Object.keys(HARNESSES).map((id) => parse(have?.[id])));
+    if (cache && cache.versions === versions && Date.now() - cache.at < TTL) return cache.value;
     const updates = [];
     let failed = false;
     await Promise.all(Object.entries(HARNESSES).map(async ([id, h]) => {
@@ -45,7 +46,7 @@ export function createHarnessUpdates({ installed, fetchImpl = fetch, run = defau
     updates.sort((a, b) => a.id.localeCompare(b.id));
     const value = { updates };
     // A failed feed is retried after a minute instead of on every call.
-    cache = { at: failed ? Date.now() - TTL + 60_000 : Date.now(), value };
+    cache = { at: failed ? Date.now() - TTL + 60_000 : Date.now(), versions, value };
     return value;
   }
 

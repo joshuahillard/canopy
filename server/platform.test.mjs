@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePlatform, envVar } from "./platform.mjs";
 import path from "node:path";
+import fs from "node:fs";
+import os from "node:os";
 
 const none = () => false;
 
@@ -156,4 +158,38 @@ test("killTree escalates to SIGKILL when the child ignores SIGTERM", { skip: pro
   const closed = new Promise((r) => child.on("close", (code, signal) => r(signal)));
   killTree(child);
   assert.equal(await closed, "SIGKILL");
+});
+
+test("cliDirs resolves nvm's default version and tolerates missing installs", { skip: process.platform === "win32" }, () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "canopy-nvm-"));
+  try {
+    const alias = path.join(home, ".nvm", "alias", "default");
+    const dir = path.join(home, ".nvm", "versions", "node", "v22.14.0", "bin");
+    fs.mkdirSync(path.dirname(alias), { recursive: true });
+    fs.writeFileSync(alias, "v22.14.0\n");
+    for (const platform of ["darwin", "linux"]) {
+      const p = makePlatform({ platform, home, env: {} });
+      assert.ok(!p.cliDirs("claude").includes(path.join(dir, "claude")));
+      fs.mkdirSync(dir, { recursive: true });
+      assert.ok(p.cliDirs("claude").includes(path.join(dir, "claude")));
+      fs.rmSync(dir, { recursive: true });
+    }
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(path.join(home, ".nvm", "versions", "node", "v22.9.0", "bin"), { recursive: true });
+    fs.mkdirSync(path.join(home, ".nvm", "versions", "node", "v23.1.0", "bin"), { recursive: true });
+    fs.mkdirSync(path.join(home, ".nvm", "alias", "lts"));
+    fs.writeFileSync(path.join(home, ".nvm", "alias", "lts", "*"), "v22.14.0\n");
+    for (const version of ["22", "22.14", "lts/*"]) {
+      fs.writeFileSync(alias, version);
+      assert.ok(makePlatform({ platform: "linux", home, env: {} }).cliDirs("claude").includes(path.join(dir, "claude")));
+    }
+    fs.writeFileSync(alias, "default");
+    assert.doesNotThrow(() => makePlatform({ platform: "linux", home, env: {} }).cliDirs("claude"));
+    const win = makePlatform({ platform: "win32", home, env: {} });
+    assert.equal(win.cliDirs("claude").length, 2);
+    fs.unlinkSync(alias);
+    assert.doesNotThrow(() => makePlatform({ platform: "linux", home, env: {} }).cliDirs("claude"));
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });
