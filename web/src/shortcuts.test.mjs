@@ -54,3 +54,9 @@ test('close-tab needs Cmd on a Mac and Ctrl+Tab switches; rename editors do not 
   assert.equal((side.match(/editDone\.current = true; finish/g) ?? []).length, 3);
   assert.equal((side.match(/e\.key === 'Escape' && !composing\(e\.nativeEvent\)\)\) \{ editDone/g) ?? []).length, 3);
 });
+
+test('Escape stops a turn only from the focused composer, never from a closed popover or the page', async () => {
+  const { readFileSync } = await import('node:fs');
+  const hook = readFileSync(new URL('./useShortcuts.ts', import.meta.url), 'utf8');
+  assert.match(hook, /if \(keys === 'Escape' && !\(document\.activeElement as HTMLElement \| null\)\?\.matches\('\[data-composer\]'\)\) return;/);
+});
