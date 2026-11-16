@@ -26,6 +26,8 @@ const size = (width, height) => ({
 export default defineConfig({
   testDir: './e2e',
   reporter: 'line',
+  // The macOS CI runner fails a different timing-bound spec each run; one retry there, none locally.
+  retries: process.env.CI ? 1 : 0,
   globalTeardown: './e2e/teardown.mjs',
   projects: [
     { name: 'laptop-1712x1000', testMatch: /layout\.spec\.mjs/, use: size(1712, 1000) },
