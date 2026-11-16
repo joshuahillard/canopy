@@ -79,7 +79,7 @@ const openChat = async (page, key) => {
 test('palette finds words inside messages and jumps to the reply', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
   await expect(page.locator(`[data-chat="${A}"]`)).toBeVisible();
-  await page.keyboard.press('Control+k');
+  await page.keyboard.press('ControlOrMeta+k');
   await page.keyboard.type('obsidian link');
   const hit = page.locator('[id^=palette-opt-]').filter({ has: page.locator('mark') }).first();
   await expect(hit).toContainText('obsidian');
@@ -93,7 +93,7 @@ test('a search hit and a message link open a chat older than the live two days',
   await page.goto(`${base}/?view=home`);
   await expect(page.locator(`[data-chat="${A}"]`)).toBeVisible();
   await expect(page.locator(`[data-chat="${OLD}"]`)).toHaveCount(0);
-  await page.keyboard.press('Control+k');
+  await page.keyboard.press('ControlOrMeta+k');
   await page.keyboard.type('quarterly archive');
   const hit = page.locator('[id^=palette-opt-]').filter({ hasText: 'three boxes' }).first();
   await expect(hit).toBeVisible();
@@ -183,7 +183,7 @@ test('? opens the shortcut sheet and j opens a chat', async ({ page }) => {
   expect((await page.getByRole('dialog', { name: 'Keyboard shortcuts' }).boundingBox()).width).toBeGreaterThan(760);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveCount(0);
-  await page.keyboard.press('Control+k');
+  await page.keyboard.press('ControlOrMeta+k');
   expect((await page.getByRole('dialog', { name: 'Command palette' }).boundingBox()).width).toBeGreaterThan(700);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Command palette' })).toHaveCount(0);
@@ -205,8 +205,8 @@ test('header Files and Share and every bulk action show a word, not just an icon
   await expect(page.getByRole('button', { name: 'Files changed' }).locator('.aw-hdr-label')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Share or export chat' }).locator('.aw-hdr-label')).toHaveText('Share');
   await expect(page.getByRole('button', { name: 'Share or export chat' }).locator('.aw-hdr-label')).toBeVisible();
-  await page.locator(`[data-chat="${A}"]`).click({ modifiers: ['Control'] });
-  await page.locator(`[data-chat="${B}"]`).click({ modifiers: ['Control'] });
+  await page.locator(`[data-chat="${A}"]`).click({ modifiers: ['ControlOrMeta'] });
+  await page.locator(`[data-chat="${B}"]`).click({ modifiers: ['ControlOrMeta'] });
   const bar = page.getByRole('toolbar', { name: '2 chats selected' });
   for (const word of ['Star', 'Pin', 'Tag', 'Mark read', 'Archive']) await expect(bar.getByRole('button', { name: word, exact: true })).toBeVisible();
   await expect(bar.getByRole('button', { name: 'Clear selection', exact: true })).toHaveText('Clear');
@@ -220,7 +220,7 @@ test('Ctrl+F finds words across the chat', async ({ page }) => {
   await openChat(page, A);
   await page.locator('main').click({ position: { x: 40, y: 200 } });
   // Type at once: letters typed right after Ctrl+F must land in the box, not the page or the composer.
-  await page.keyboard.press('Control+f');
+  await page.keyboard.press('ControlOrMeta+f');
   await page.keyboard.type('release');
   const find = page.getByRole('search', { name: 'Find in this chat' });
   await expect(find.getByRole('textbox')).toHaveValue('release');
@@ -229,14 +229,14 @@ test('Ctrl+F finds words across the chat', async ({ page }) => {
   await expect(find.getByRole('button', { name: 'Next match (Enter)' })).toBeVisible();
   // Reopened, the palette starts empty even when typed into at once.
   await page.keyboard.press('Escape');
-  await page.keyboard.press('Control+k');
+  await page.keyboard.press('ControlOrMeta+k');
   await page.keyboard.type('alpha');
   await page.keyboard.press('Escape');
-  await page.keyboard.press('Control+k');
+  await page.keyboard.press('ControlOrMeta+k');
   await page.keyboard.type('beta');
   await expect(page.getByRole('combobox', { name: 'Command palette' }).or(page.getByRole('textbox', { name: 'Command palette' }))).toHaveValue('beta');
   await page.keyboard.press('Escape');
-  await page.keyboard.press('Control+f');
+  await page.keyboard.press('ControlOrMeta+f');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('search', { name: 'Find in this chat' })).toHaveCount(0);
 });
@@ -245,7 +245,7 @@ test('find right after Ctrl+F also searches the turns a long chat shows only onc
   await openChat(page, `${HOST}:qol-long`);
   await expect(page.getByText('Done 69', { exact: true })).toBeVisible();
   await page.locator('main').click({ position: { x: 40, y: 200 } });
-  await page.keyboard.press('Control+f');
+  await page.keyboard.press('ControlOrMeta+f');
   await page.keyboard.type('zebra');
   await expect(page.getByRole('search', { name: 'Find in this chat' }).getByRole('status')).toHaveText('1 of 1');
 });
@@ -286,7 +286,7 @@ test('palette hits, files dialog and shortcut sheet pass axe (WCAG 2.1 AA)', asy
   };
   await page.goto(`${base}/?view=home`);
   await expect(page.locator(`[data-chat="${A}"]`)).toBeVisible();
-  await page.keyboard.press('Control+k');
+  await page.keyboard.press('ControlOrMeta+k');
   await page.keyboard.type('obsidian link');
   await expect(page.locator('mark').first()).toBeVisible();
   await check('[role=dialog]');
@@ -349,7 +349,7 @@ test('an older chat the server cannot read offers Try again; deleted chats never
   await page.goto(`${base}/?view=home`);
   await expect(page.locator(`[data-chat="${A}"]`)).toBeVisible();
   const searched = page.waitForResponse(/\/api\/search\?/);
-  await page.keyboard.press('Control+k');
+  await page.keyboard.press('ControlOrMeta+k');
   await page.keyboard.type('quarterly archive');
   await searched;
   await wait(500);

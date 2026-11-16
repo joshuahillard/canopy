@@ -9,6 +9,8 @@ import path from 'node:path';
 import { createServer } from '../server/server.mjs';
 import { createVault } from '../server/vault.mjs';
 
+// The app names Mod as ⌘ on macOS and Ctrl+ elsewhere (web/src/shortcuts.ts formatKeys).
+const MOD = process.platform === 'darwin' ? '⌘' : 'Ctrl+';
 const KEY_HOST = 'TEST-PC';
 const SID = 'e2e-board-session';
 const KEY = `${KEY_HOST}:${SID}`;
@@ -246,7 +248,7 @@ test('the undo toast stays while focused and Ctrl+Z undoes the archive', async (
   await undo.focus();
   await page.waitForTimeout(9000);
   await expect(undo).toBeVisible();
-  await page.keyboard.press('Control+z');
+  await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => /## Backlog[\s\S]*- \[ \] .*Second card[\s\S]*## Done/.test(fileText()) && !/## Archive[\s\S]*Second card/.test(fileText())).toBe(true);
 });
 
@@ -260,7 +262,7 @@ test('Delete on a focused card removes it and Ctrl+Z brings it back', async ({ p
   await expect(page.locator('.bd-notice').filter({ hasText: 'Deleted 1 card.' })).toBeVisible();
   // One announcement: the board live region names the card; the toast is not a second live region.
   await expect(page.locator('[aria-live], [role=status]').filter({ hasText: /Deleted/ })).toHaveCount(1);
-  await page.keyboard.press('Control+z');
+  await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => /## Backlog[\s\S]*- \[ \] .*Second card[\s\S]*## Done/.test(fileText())).toBe(true);
   // Ctrl+Z comes through a window event; focus still lands on the restored card, and the live text names it.
   await expect(page.getByRole('listitem').filter({ hasText: 'Second card' })).toBeFocused();
@@ -274,7 +276,7 @@ test('Delete in the card drawer is announced from a live region outside the iner
   await expect.poll(() => fileText().includes('Second card')).toBe(false);
   await expect(page.locator('.bd-live')).toHaveText(/^Deleted /);
   await expect(page.locator('#root .bd-live')).toHaveCount(0);
-  await page.keyboard.press('Control+z');
+  await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => fileText().includes('Second card')).toBe(true);
 });
 
@@ -300,14 +302,14 @@ test('settings shows the linked vault', async ({ page }) => {
 
 test('palette finds a vault note', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
-  await page.getByRole('button', { name: /Search Ctrl\+K/ }).click();
+  await page.getByRole('button', { name: `Search ${MOD}K` }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('release plan');
   await expect(page.getByRole('option', { name: /Team Notes/ })).toBeVisible({ timeout: 15_000 });
 });
 
 test('palette finds a board card and choosing it opens the card drawer', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
-  await page.getByRole('button', { name: /Search Ctrl\+K/ }).click();
+  await page.getByRole('button', { name: `Search ${MOD}K` }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('tagged card');
   const hit = page.getByRole('option', { name: /^Tagged card/ });
   await expect(hit).toBeVisible();
@@ -321,7 +323,7 @@ test('palette finds a board card and choosing it opens the card drawer', async (
 
 test('palette shows a Kanban board note by its lists and opens it in Canopy', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
-  await page.getByRole('button', { name: /Search Ctrl\+K/ }).click();
+  await page.getByRole('button', { name: `Search ${MOD}K` }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('e2e board');
   const hit = page.getByRole('option', { name: /E2E Board/ });
   await expect(hit).toContainText('Kanban board: Backlog, Done');
@@ -332,7 +334,7 @@ test('palette shows a Kanban board note by its lists and opens it in Canopy', as
 
 test('a card hit still opens the right card after Obsidian adds a card above it', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
-  await page.getByRole('button', { name: /Search Ctrl\+K/ }).click();
+  await page.getByRole('button', { name: `Search ${MOD}K` }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('tagged card');
   const hit = page.getByRole('option', { name: /^Tagged card/ });
   await expect(hit).toBeVisible();
@@ -380,7 +382,7 @@ test('palette rows for two boards with the same title show where each board live
   for (const f of ['Home', 'Work']) fs.writeFileSync(path.join(twin, f, 'Plans.md'), ['---', 'title: Plans', 'kanban-plugin: basic', '---', '', '## Ideas', '', `- [ ] Zebra ${f.toLowerCase()} idea`, '', ''].join('\n'));
   try {
     await page.goto(`${base}/?view=home`);
-    await page.getByRole('button', { name: /Search Ctrl\+K/ }).click();
+    await page.getByRole('button', { name: `Search ${MOD}K` }).click();
     await page.getByRole('combobox', { name: 'Command palette' }).fill('zebra');
     const cards = page.getByRole('option').filter({ hasText: /Zebra .* idea/ });
     await expect(cards).toHaveCount(2);
@@ -469,7 +471,7 @@ test('with no vault linked, palette, settings and board name the detected vault 
   await expect(page.getByRole('status').filter({ hasText: 'vault detected, not linked.' })).toBeVisible();
   await expect(page.getByText('Open in Obsidian')).toHaveCount(0);
   await page.goto(`${base}/?view=home`);
-  await page.getByRole('button', { name: /Search Ctrl\+K/ }).click();
+  await page.getByRole('button', { name: `Search ${MOD}K` }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('vault');
   await expect(page.getByRole('option', { name: /Link vault to search notes/ })).toContainText('vault detected, not linked');
 
@@ -529,7 +531,7 @@ test('Notes and Cards stay in the palette when many chats match', async ({ page 
     });
   }
   await page.goto(`${base}/?view=home`);
-  await page.getByRole('button', { name: /Search Ctrl\+K/ }).click();
+  await page.getByRole('button', { name: `Search ${MOD}K` }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('release plan');
   await expect(page.getByRole('option', { name: /Team Notes/ })).toBeAttached();
   await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(50);
@@ -543,7 +545,7 @@ test('the palette highlight stays on a note when message hits arrive above it', 
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ q: 'team release', chats: [chat], total: 1 }) });
   });
   await page.goto(`${base}/?view=home`);
-  await page.getByRole('button', { name: /Search Ctrl\+K/ }).click();
+  await page.getByRole('button', { name: `Search ${MOD}K` }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('team release');
   const note = page.getByRole('option', { name: /^Team Notes Release/ });
   await expect(note).toBeAttached();
@@ -628,7 +630,7 @@ test('live text names a link card by its label, toast Undo puts focus on the res
       })).toBe(true);
     }
     await deleteByMenu(page, 'Second');
-    await expect(live).toHaveText('Deleted Second. Ctrl+Z undoes it.');
+    await expect(live).toHaveText(`Deleted Second. ${MOD}Z undoes it.`);
     await page.locator('.bd-notice').getByRole('button', { name: 'Undo' }).click();
     await expect(page.locator('[data-card-id]').filter({ hasText: 'Second' })).toBeFocused();
   } finally {
@@ -788,7 +790,7 @@ test('toast Undo waits while a card is grabbed, then Ctrl+Z restores and focuses
     await charlie.focus();
     await page.keyboard.press('Escape');
     await expect(page.locator('.bd-live')).toHaveText('Move cancelled.');
-    await page.keyboard.press('Control+z');
+    await page.keyboard.press('ControlOrMeta+z');
     await expect(page.getByRole('listitem').filter({ hasText: 'Bravo' })).toBeFocused();
     await expect.poll(() => /Alpha[\s\S]*Bravo[\s\S]*Charlie/.test(fs.readFileSync(abs, 'utf8'))).toBe(true);
   } finally {

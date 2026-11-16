@@ -73,6 +73,8 @@ test.afterAll(async () => {
 const pickLayout = async (page, name) => {
   await page.getByRole('button', { name: /^Layout/ }).first().click();
   await page.getByRole('menuitemradio', { name }).click();
+  // The menu fades out; axe on a half-faded item reports false contrast failures under load.
+  await expect(page.getByRole('menu')).toHaveCount(0);
 };
 const edit = async (page) => {
   await page.getByRole('button', { name: 'Layout and edit' }).click();

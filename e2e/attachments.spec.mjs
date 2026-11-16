@@ -11,6 +11,17 @@ const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), '../server/
 const listen = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => r(s.address().port)));
 const rm = (p) => { try { fs.rmSync(p, { recursive: true, force: true }); } catch {} };
 
+// Chromium opens a file chooser only while the click's user activation is live (5 s). A loaded full run can starve the
+// renderer past that, so the page logs "File chooser dialog can only be shown with a user activation." and no chooser opens.
+// Click again until it does; the Attach button must still open the chooser.
+const choose = async (page) => {
+  let chooser;
+  await expect(async () => {
+    [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 10_000 }), page.getByLabel('Attach files').click()]);
+  }).toPass({ timeout: 60_000 });
+  return chooser;
+};
+
 let dir, server, base, png, txt;
 test.use({ viewport: { width: 1712, height: 1000 } });
 test.setTimeout(120_000);
@@ -43,8 +54,7 @@ test('chips and cards styles, send, and transcript strip', async ({ page }) => {
   const folder = page.getByRole('combobox', { name: 'Folder' });
   await folder.fill(path.join(dir, 'work'));
   const pick = async (...files) => {
-    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByLabel('Attach files').click()]);
-    await chooser.setFiles(...files);
+    await (await choose(page)).setFiles(...files);
   };
   await pick(png);
   await expect(page.getByLabel('Attached files')).toContainText('tiny.png', { timeout: 15_000 });
@@ -66,8 +76,7 @@ test('chips and cards styles, send, and transcript strip', async ({ page }) => {
   await page.getByRole('radio', { name: 'Cards' }).click();
   await page.goto(chatUrl);
   await expect(page.getByLabel('Message Canopy')).toBeVisible({ timeout: 30_000 });
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByLabel('Attach files').click()]);
-  await chooser.setFiles(txt);
+  await (await choose(page)).setFiles(txt);
   await expect(page.locator('.aw-att-card')).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('.aw-att-card')).toContainText('TXT');
   await expect(page.locator('.aw-att-chip')).toHaveCount(0);

@@ -191,7 +191,7 @@ test('a chat whose status is still working keeps the Canopy mark after recent ac
 
 for (const win of [false, true]) {
   test(`overflowing tabs get edge arrows instead of scrolling (${win ? 'desktop controls' : 'browser'})`, async ({ page }) => {
-    if (win) await page.addInitScript(() => { window.__TAURI_INTERNALS__ = { invoke: async (cmd) => (cmd.endsWith('is_maximized') ? false : undefined) }; });
+    if (win) await page.addInitScript(() => { Object.defineProperty(navigator, 'platform', { get: () => 'Win32' }); window.__TAURI_INTERNALS__ = { invoke: async (cmd) => (cmd.endsWith('is_maximized') ? false : undefined) }; });
     const ids = Array.from({ length: 24 }, (_, i) => `ar-${i}`);
     for (const id of ids) {
       await hook('UserPromptSubmit', { session_id: id, cwd: 'C:/work/demo', prompt: `${LONG} arrow ${id}` });

@@ -9,10 +9,12 @@ import path from 'node:path';
 import { createServer } from '../server/server.mjs';
 import { localName } from '../server/setup.mjs';
 
-let dir, server, base, folder, streamOnline = true;
+let dir, server, base, folder, localProject, streamOnline = true;
 test.describe.configure({ mode: 'serial', timeout: 60_000 });
 test.use({ viewport: { width: 1712, height: 1000 }, colorScheme: process.env.PROJECTS_THEME === 'light' ? 'light' : 'dark' });
 
+// The New project folder hint follows the OS (web/src/projects/NewProject.tsx).
+const LOCAL_PATH_HINT = process.platform === 'darwin' ? '/Users/you/Developer/project' : 'C:/Users/you/project';
 const SHOTS = path.join(os.tmpdir(), 'projects-sidebar');
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAFUlEQVR4nGP4z8Dwn4EBCBgY4AwAT3EDAU8k0OkAAAAASUVORK5CYII=', 'base64');
 const hook = (event, body) => fetch(`${base}/hooks/${event}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-agent-host': localName() }, body: JSON.stringify(body) });
@@ -37,6 +39,7 @@ test.beforeAll(async () => {
   await hook('Stop', { session_id: 'pj-a', cwd: 'C:/work/demo', last_assistant_message: 'Done.' });
   await hook('UserPromptSubmit', { session_id: 'pj-in', cwd: path.join(folder, 'sub').split(path.sep).join('/'), prompt: 'Inside folder chat' });
   await fetch(`${base}/api/projects`, { method: 'PUT', body: JSON.stringify({ id: localName(), folder }) });
+  localProject = (await (await fetch(`${base}/api/projects`)).json()).projects.find((p) => p.isLocal).name;
   if (process.env.PROJECTS_SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 });
 
@@ -44,10 +47,9 @@ test.afterAll(async () => {
   server.closeAllConnections?.();
   await new Promise((r) => server.close(r));
   fs.rmSync(dir, { recursive: true, force: true });
-  try { fs.rmdirSync(path.dirname(dir)); } catch {}
 });
 
-const main = (page) => page.getByRole('button', { name: /^Main-PC/ });
+const main = (page) => page.getByRole('button', { name: new RegExp(`^${localProject.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) });
 const shot = async (page, name) => { if (process.env.PROJECTS_SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}-${process.env.PROJECTS_THEME ?? 'dark'}.png`) }); };
 
 test('machines are projects named after the PCs, with the folder and a globe for the remote one', async ({ page }) => {
@@ -178,13 +180,13 @@ test('the + on the Projects heading creates a project; bad folders show the serv
   await expect(form.getByLabel('Project name')).toBeFocused();
   await form.getByLabel('Project name').fill('Side quest');
   await expect(form.getByLabel('Machine')).toHaveValue(localName());
-  await form.getByPlaceholder('C:/Users/you/project').fill(path.join(dir, 'missing').split(path.sep).join('/'));
+  await form.getByPlaceholder(LOCAL_PATH_HINT).fill(path.join(dir, 'missing').split(path.sep).join('/'));
   await form.getByRole('radio', { name: 'Coral' }).click();
   await shot(page, 'new-project');
   await form.getByRole('button', { name: 'Create project' }).click();
   await expect(form.getByRole('alert')).toContainText('existing directory');
-  await expect(form.getByPlaceholder('C:/Users/you/project')).toBeFocused();
-  await form.getByPlaceholder('C:/Users/you/project').fill(made.split(path.sep).join('/'));
+  await expect(form.getByPlaceholder(LOCAL_PATH_HINT)).toBeFocused();
+  await form.getByPlaceholder(LOCAL_PATH_HINT).fill(made.split(path.sep).join('/'));
   await form.getByRole('button', { name: 'Create project' }).click();
   await expect(form).toBeHidden();
   const row = page.getByRole('button', { name: /^Side quest/ });

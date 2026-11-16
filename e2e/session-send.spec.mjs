@@ -38,7 +38,7 @@ test('Mod+Enter sends from New chat and the open-chat composer', async ({ page }
   await page.getByLabel('First prompt').fill('Mod+Enter new chat');
   const [create] = await Promise.all([
     page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/sessions'),
-    page.keyboard.press('Control+Enter'),
+    page.keyboard.press('ControlOrMeta+Enter'),
   ]);
   expect(create.postDataJSON().prompt).toBe('Mod+Enter new chat');
   const composer = page.getByLabel('Message Canopy');
@@ -46,7 +46,7 @@ test('Mod+Enter sends from New chat and the open-chat composer', async ({ page }
   await composer.fill('second via mod enter');
   const [send] = await Promise.all([
     page.waitForRequest((r) => r.method() === 'POST' && /\/api\/sessions\/[^/]+\/send$/.test(new URL(r.url()).pathname)),
-    page.keyboard.press('Control+Enter'),
+    page.keyboard.press('ControlOrMeta+Enter'),
   ]);
   const body = send.postDataJSON();
   expect(body.text ?? body.prompt).toBe('second via mod enter');

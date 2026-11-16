@@ -68,7 +68,6 @@ test.afterAll(async () => {
   await new Promise((r) => server.close(r));
   for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   fs.rmSync(dir, { recursive: true, force: true });
-  try { fs.rmdirSync(path.dirname(dir)); } catch {}
 });
 
 const openProject = async (page, name) => {

@@ -28,7 +28,7 @@ test('browser build has no title bar', async ({ page }) => {
 
 const desktop = (page, mac = false) => page.addInitScript((isMac) => {
   window.__calls = [];
-  if (isMac) Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' });
+  Object.defineProperty(navigator, 'platform', { get: () => (isMac ? 'MacIntel' : 'Win32') });
   window.__TAURI_INTERNALS__ = { invoke: async (cmd) => { window.__calls.push(cmd); return cmd.endsWith('is_maximized') ? false : undefined; } };
 }, mac);
 
