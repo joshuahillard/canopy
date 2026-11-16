@@ -51,7 +51,7 @@ test("update runs the fixed command and judges by the version afterwards", async
     fetchImpl: feed({ "@anthropic-ai/claude-code": "2.1.0" }),
     run: async (file, args) => { runs.push([file, args]); ver = "2.1.0"; },
     refresh: async () => { refreshed++; },
-    claudePath: async () => "C:/x/claude.exe",
+    pathOf: async () => "C:/x/claude.exe",
   });
   assert.deepEqual(await h.update("claude"), { ok: true, version: "2.1.0" });
   assert.deepEqual(runs, [["C:/x/claude.exe", ["update"]]]);
@@ -77,7 +77,7 @@ test("update names the other install when claude update lands somewhere else (CE
     installed: async () => ({ claude: "2.1.75 (Claude Code)" }),
     fetchImpl: feed({ "@anthropic-ai/claude-code": "2.1.323" }),
     run: async () => {},
-    claudePath: async () => "/opt/homebrew/bin/claude",
+    pathOf: async () => "/opt/homebrew/bin/claude",
     claudeInstalls: async () => [{ path: "/opt/homebrew/bin/claude", version: "2.1.75 (Claude Code)" }, { path: "/n/bin/claude", version: "2.1.323 (Claude Code)" }],
   });
   const r = await h.update("claude");
@@ -100,7 +100,7 @@ test("update runs npm via the per-OS path and wraps claude.cmd on Windows", asyn
   const ran = [];
   const mk = (platform, execPath, claude) => createHarnessUpdates({
     installed: async () => ({ claude: "9.9.9", codex: "9.9.9" }), fetchImpl: feed({ "@anthropic-ai/claude-code": "9.9.9", "@openai/codex": "9.9.9" }),
-    run: async (...a) => { ran.push(a); }, platform: makePlatform({ platform, env: {}, home: "/h", exists: () => false }), execPath, claudePath: async () => claude,
+    run: async (...a) => { ran.push(a); }, platform: makePlatform({ platform, env: {}, home: "/h", exists: () => false }), execPath, pathOf: async (id) => (id === "claude" ? claude : null),
   });
   await mk("darwin", "/opt/node/bin/node", "/usr/local/bin/claude").update("codex");
   assert.deepEqual(ran.at(-1), ["/opt/node/bin/node", ["/opt/node/lib/node_modules/npm/bin/npm-cli.js", "install", "-g", "@openai/codex@latest"], {}]);
@@ -121,4 +121,20 @@ test("list does not cache when a feed fetch failed", async () => {
   const realNow = Date.now;
   Date.now = () => t0 + 61_000;
   try { assert.deepEqual((await h.list()).updates.map((u) => u.id), ["claude"]); } finally { Date.now = realNow; }
+});
+
+test("codex updates itself from its own path and falls back to npm when that fails", async () => {
+  const ran = [];
+  let fail = false;
+  const h = createHarnessUpdates({
+    installed: async () => ({ codex: "codex-cli 0.169.0" }), fetchImpl: feed({ "@openai/codex": "0.169.0" }),
+    run: async (file, args) => { ran.push([file, args]); if (fail && args[0] === "update") throw new Error("no such command"); },
+    pathOf: async () => "/h/.local/bin/codex", execPath: "/n/bin/node",
+  });
+  assert.deepEqual(await h.update("codex"), { ok: true, version: "0.169.0" });
+  assert.deepEqual(ran, [["/h/.local/bin/codex", ["update"]]]);
+  fail = true;
+  ran.length = 0;
+  await h.update("codex");
+  assert.deepEqual(ran.map((r) => r[0]), ["/h/.local/bin/codex", "/n/bin/node"]);
 });

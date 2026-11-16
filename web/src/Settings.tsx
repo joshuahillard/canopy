@@ -225,23 +225,20 @@ function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (
   const set = (p: Partial<AppSettings>) => { onChange(p); applyAppearance({ ...settings, ...p }); };
   useActiveThemeId();
   const themed = activeTheme();
-  const accentLocked = themed?.only;
   const pickAccent = (fill: string) => {
-    if (themed && !themed.only) setActiveTheme(null);
+    if (themed) setActiveTheme(null);
     set({ accent: fill });
   };
   return (
     <>
       <Row label="Theme" hint={THEME_HINTS[settings.theme ?? 'system']}><Segmented label="Theme" value={settings.theme ?? 'system'} options={THEMES} onChange={(theme) => set({ theme })} /></Row>
       <Field label="Accent color">
-        {accentLocked ? <Hint>{themed!.name} sets the accent.</Hint> : <>
-          {themed && <Hint>{themed.name} is active. Picking an accent returns to the default theme.</Hint>}
-          <div role="radiogroup" aria-label="Accent color" className="flex gap-2">
-            {ACCENTS.map((a) => (
-              <button key={a.fill} type="button" role="radio" aria-checked={accent === a.fill} aria-label={a.name} title={a.name} className="st-swatch" style={{ background: a.fill }} onClick={() => pickAccent(a.fill)} />
-            ))}
-          </div>
-        </>}
+        {themed && <Hint>{themed.name} is active. Picking an accent returns to the default theme.</Hint>}
+        <div role="radiogroup" aria-label="Accent color" className="flex gap-2">
+          {ACCENTS.map((a) => (
+            <button key={a.fill} type="button" role="radio" aria-checked={accent === a.fill} aria-label={a.name} title={a.name} className="st-swatch" style={{ background: a.fill }} onClick={() => pickAccent(a.fill)} />
+          ))}
+        </div>
       </Field>
       <Row label="Glass or solid" hint="Solid turns off blur and tint."><Slider label="Glass to solid" low="Glass" high="Solid" value={solidPercent(settings.solid)} onChange={(solid) => set({ solid })} /></Row>
       <Row label="Attachments" hint="How files look above the message box before you send."><Segmented label="Attachments" value={settings.attachmentDisplay ?? 'chips'} options={[{ value: 'chips', label: 'Chips' }, { value: 'cards', label: 'Cards' }]} onChange={(attachmentDisplay) => set({ attachmentDisplay })} /></Row>

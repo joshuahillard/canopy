@@ -229,7 +229,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const localEngines = () => engines?.get().hosts[setup.view().localMachine]?.engines ?? {};
   const harnessUpdates = createHarnessUpdates({
     installed: async () => Object.fromEntries(Object.entries(localEngines()).map(([k, v]) => [k, v?.version])),
-    claudePath: async () => localEngines().claude?.path || "claude",
+    pathOf: async (id) => localEngines()[id]?.path || (id === "claude" ? "claude" : null),
     claudeInstalls: () => claudeInstalls(),
     refresh: async () => engines?.refresh(),
   });

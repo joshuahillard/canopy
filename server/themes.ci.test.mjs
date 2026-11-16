@@ -46,7 +46,7 @@ for (const f of readdirSync(dir).filter((n) => n.endsWith('.canopy-theme.json'))
     if (pack) { const p = validatePack(pack); assert.equal(p.ok, true, p.errors?.join('; ')); }
     const scratch = mkdtempSync(path.join(tmpdir(), 'themes-ci-'));
     try {
-      const themes = createThemes({ dir: scratch, bundled: path.join(scratch, 'none'), account: () => null, lookup: async () => [{ address: '93.184.216.34', family: 4 }], fetch: async () => new Response('IMG', { headers: { 'content-type': 'image/png' } }) });
+      const themes = createThemes({ dir: scratch, bundled: path.join(scratch, 'none'), lookup: async () => [{ address: '93.184.216.34', family: 4 }], fetch: async () => new Response('IMG', { headers: { 'content-type': 'image/png' } }) });
       const res = { headersSent: false, writeHead() {}, end(b) { this.body = b; } };
       const req = Object.assign(Readable.from([Buffer.from(JSON.stringify({ text }))]), { method: 'POST', headers: { host: 'localhost' } });
       await themes.route(req, res, new URL('http://localhost/api/themes/file'));
