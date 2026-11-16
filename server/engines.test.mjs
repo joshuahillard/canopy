@@ -157,6 +157,10 @@ test("claudeInstalls lists every claude on the PATH once with its version", asyn
   const { claudeInstalls } = await import("./engines.mjs");
   const { makePlatform } = await import("./platform.mjs");
   const exec = async (c, a) => c === "/bin/sh" ? "/opt/homebrew/bin/claude\n/n/bin/claude\n/n/bin/claude\n" : `${c === "/n/bin/claude" ? "2.1.323" : "2.1.75"} (Claude Code)\n`;
-  assert.deepEqual(await claudeInstalls({ exec, plat: makePlatform({ platform: "darwin", env: {}, home: "/h", exists: () => false }) }),
+  const plat = makePlatform({ platform: "darwin", env: {}, home: "/h", exists: () => false });
+  assert.deepEqual(await claudeInstalls({ exec, plat, exists: () => false }),
     [{ path: "/opt/homebrew/bin/claude", version: "2.1.75 (Claude Code)" }, { path: "/n/bin/claude", version: "2.1.323 (Claude Code)" }]);
+  // A login sh that skips ~/.local/bin still finds the native install there.
+  const local = await claudeInstalls({ exec, plat, exists: (f) => f === "/h/.local/bin/claude" });
+  assert.deepEqual(local.map((c) => c.path), ["/opt/homebrew/bin/claude", "/n/bin/claude", "/h/.local/bin/claude"]);
 });

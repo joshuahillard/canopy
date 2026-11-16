@@ -183,6 +183,9 @@ test("cliDirs resolves nvm's default version and tolerates missing installs", { 
       fs.writeFileSync(alias, version);
       assert.ok(makePlatform({ platform: "linux", home, env: {} }).cliDirs("claude").includes(path.join(dir, "claude")));
     }
+    fs.writeFileSync(alias, "node");
+    assert.ok(makePlatform({ platform: "linux", home, env: {} }).cliDirs("claude").includes(path.join(home, ".nvm", "versions", "node", "v23.1.0", "bin", "claude")));
+    assert.ok(makePlatform({ platform: "linux", home: "/nowhere", env: { NVM_DIR: path.join(home, ".nvm") } }).cliDirs("claude").includes(path.join(home, ".nvm", "versions", "node", "v23.1.0", "bin", "claude")));
     fs.writeFileSync(alias, "default");
     assert.doesNotThrow(() => makePlatform({ platform: "linux", home, env: {} }).cliDirs("claude"));
     const win = makePlatform({ platform: "win32", home, env: {} });

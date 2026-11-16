@@ -47,8 +47,8 @@ export function probeArgs(host, local = localName()) {
   return host.local || host.name === local ? ps : ["ssh", ...SSH, "--", host.ssh, ...ps];
 }
 
-const execText = (cmd, args, timeoutMs = 30_000) => new Promise((resolve) => {
-  execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 8 << 20, windowsHide: true }, (err, out) => resolve(err ? null : String(out)));
+const execText = (cmd, args, timeoutMs = 30_000, opts = {}) => new Promise((resolve) => {
+  execFile(cmd, args, { ...opts, timeout: timeoutMs, maxBuffer: 8 << 20, windowsHide: true }, (err, out) => resolve(err ? null : String(out)));
 });
 
 const SSH = ["-o", "ConnectTimeout=6", "-o", "BatchMode=yes"];
@@ -66,11 +66,17 @@ export async function probeHost(h, { exec = execText, runProbe = run, local = lo
 const firstLine = (t) => String(t ?? "").split(/\r?\n/).find((l) => l.trim())?.trim() ?? "";
 
 /** Probe for macOS and Linux: plain child processes, same JSON shape as the PowerShell probe. exec(cmd, args) resolves to stdout or null. */
-// Every claude on the login PATH with its version, so an update that lands on another install can be named.
-export async function claudeInstalls({ exec = execText, plat = platform } = {}) {
+// Every claude on the login PATH or in the usual install folders, with its version, so an update that lands on another install can be named.
+export async function claudeInstalls({ exec = execText, plat = platform, exists = fs.existsSync } = {}) {
   const [c, a] = plat.whichAllCommand("claude");
-  const paths = [...new Set(String(await exec(c, a) ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean))];
-  return Promise.all(paths.map(async (path) => ({ path, version: firstLine(await exec(path, ["--version"])) })));
+  const found = String(await exec(c, a) ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const paths = [...new Set([...found, ...plat.cliDirs("claude").filter((f) => exists(f))])];
+  return Promise.all(paths.map(async (path) => {
+    try {
+      const [f, args, opts] = plat.runCommand(path, ["--version"]);
+      return { path, version: firstLine(await exec(f, args, undefined, opts)) };
+    } catch { return { path, version: "" }; }
+  }));
 }
 
 export async function probePosix({ exec = execText, plat = platform } = {}) {
