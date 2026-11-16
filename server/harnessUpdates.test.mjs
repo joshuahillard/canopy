@@ -54,6 +54,19 @@ test("update reports a stuck version, failures without detail, and 404 for unkno
   await assert.rejects(() => bad.update("cursor"), (e) => e.status === 404);
 });
 
+test("update names the other install when claude update lands somewhere else (CEOPS-386)", async () => {
+  const h = createHarnessUpdates({
+    installed: async () => ({ claude: "2.1.75 (Claude Code)" }),
+    fetchImpl: feed({ "@anthropic-ai/claude-code": "2.1.323" }),
+    run: async () => {},
+    claudePath: async () => "/opt/homebrew/bin/claude",
+    claudeInstalls: async () => [{ path: "/opt/homebrew/bin/claude", version: "2.1.75 (Claude Code)" }, { path: "/n/bin/claude", version: "2.1.323 (Claude Code)" }],
+  });
+  const r = await h.update("claude");
+  assert.equal(r.ok, false);
+  assert.match(r.error, /different install: \/n\/bin\/claude is on 2\.1\.323.*runs \/opt\/homebrew\/bin\/claude, still on 2\.1\.75/);
+});
+
 import { makePlatform } from "./platform.mjs";
 
 const hung = (calls) => (url, opts) => new Promise((_, reject) => { calls.push(opts); opts.signal.addEventListener("abort", () => reject(opts.signal.reason)); });

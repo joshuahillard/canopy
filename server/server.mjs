@@ -23,7 +23,7 @@ import { createTitler, runClaude } from "./titles.mjs";
 import { createTopicClassifier } from "./topicClassifier.mjs";
 import { knownProjects, createOverrides, detectProject } from "./topic.mjs";
 import { runSessions } from "./autoBoards.mjs";
-import { createEngines, hostsFrom } from "./engines.mjs";
+import { claudeInstalls, createEngines, hostsFrom } from "./engines.mjs";
 import { findProblems } from "./healthChecks.mjs";
 import { createShellUpdate } from "./shellUpdate.mjs";
 import { createClaudeConfig } from "./claudeConfig.mjs";
@@ -222,6 +222,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const harnessUpdates = createHarnessUpdates({
     installed: async () => Object.fromEntries(Object.entries(localEngines()).map(([k, v]) => [k, v?.version])),
     claudePath: async () => localEngines().claude?.path || "claude",
+    claudeInstalls: () => claudeInstalls(),
     refresh: async () => engines?.refresh(),
   });
   let writeChain = Promise.resolve();

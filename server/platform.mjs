@@ -39,6 +39,8 @@ export function makePlatform({ platform = process.platform, env = process.env, h
     killTreeCommand: (pid) => win ? ["taskkill", ["/PID", String(pid), "/T", "/F"]] : ["kill", ["-TERM", `-${pid}`]],
     // Command that prints the full path of a CLI, or exits non-zero.
     whichCommand: (name) => win ? ["where.exe", [name]] : ["/bin/sh", ["-lc", `command -v ${name}`]],
+    // Command that prints every install of a CLI on the PATH, one per line.
+    whichAllCommand: (name) => win ? ["where.exe", [name]] : ["/bin/sh", ["-lc", `which -a ${name}`]],
     // Places a CLI is usually installed that a GUI-launched app's PATH may miss.
     cliDirs: (bin) => {
       if (!win) return ["/opt/homebrew/bin", "/usr/local/bin", p.join(home, ".local", "bin"), p.join(home, ".npm-global", "bin"), p.join(home, ".bun", "bin"), p.join(home, ".claude", "local"), "/home/linuxbrew/.linuxbrew/bin"].map((d) => p.join(d, bin));

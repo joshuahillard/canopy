@@ -20,7 +20,7 @@ const defaultRun = (file, args, opts = {}) => new Promise((resolve, reject) => {
   execFile(file, args, { ...opts, windowsHide: true, timeout: 5 * 60_000, maxBuffer: 4 << 20 }, (err) => (err ? reject(err) : resolve()));
 });
 
-export function createHarnessUpdates({ installed, fetchImpl = fetch, run = defaultRun, refresh = async () => {}, claudePath = async () => "claude", platform = defaultPlatform, fetchTimeoutMs = 15_000, execPath = process.execPath } = {}) {
+export function createHarnessUpdates({ installed, fetchImpl = fetch, run = defaultRun, refresh = async () => {}, claudePath = async () => "claude", claudeInstalls = async () => [], platform = defaultPlatform, fetchTimeoutMs = 15_000, execPath = process.execPath } = {}) {
   let cache = null;
 
   const latestOf = async (pkg) => {
@@ -54,13 +54,17 @@ export function createHarnessUpdates({ installed, fetchImpl = fetch, run = defau
     if (!h) throw Object.assign(new Error("unknown harness"), { status: 404 });
     try {
       const latest = await latestOf(h.pkg);
-      const [file, args, opts] = id === "claude" ? platform.runCommand(await claudePath(), ["update"])
+      const here = id === "claude" ? await claudePath() : null;
+      const [file, args, opts] = here ? platform.runCommand(here, ["update"])
         : platform.runCommand(execPath, [platform.npmCliPath(execPath), "install", "-g", `${h.pkg}@latest`]);
       await run(file, args, opts);
       cache = null;
       await refresh();
       const v = parse((await installed())?.[id]);
       if (v && latest && cmp(v, latest) >= 0) return { ok: true, version: v };
+      // `claude update` updates the install recorded in ~/.claude.json, which can differ from the one Canopy runs.
+      const other = here && latest && (await claudeInstalls()).find((c) => c.path !== here && cmp(parse(c.version) ?? "0.0.0", latest) >= 0);
+      if (other) return { ok: false, error: `Updated a different install: ${other.path} is on ${parse(other.version)}. Canopy runs ${here}, still on ${v ?? "unknown"}. Remove the old copy at ${here} and restart Canopy.` };
       return { ok: false, error: `Still on ${v ?? "unknown"} after updating.` };
     } catch (err) {
       cache = null;

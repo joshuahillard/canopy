@@ -66,6 +66,13 @@ export async function probeHost(h, { exec = execText, runProbe = run, local = lo
 const firstLine = (t) => String(t ?? "").split(/\r?\n/).find((l) => l.trim())?.trim() ?? "";
 
 /** Probe for macOS and Linux: plain child processes, same JSON shape as the PowerShell probe. exec(cmd, args) resolves to stdout or null. */
+// Every claude on the login PATH with its version, so an update that lands on another install can be named.
+export async function claudeInstalls({ exec = execText, plat = platform } = {}) {
+  const [c, a] = plat.whichAllCommand("claude");
+  const paths = [...new Set(String(await exec(c, a) ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean))];
+  return Promise.all(paths.map(async (path) => ({ path, version: firstLine(await exec(path, ["--version"])) })));
+}
+
 export async function probePosix({ exec = execText, plat = platform } = {}) {
   const where = async (name) => { const [c, a] = plat.whichCommand(name); return firstLine(await exec(c, a)); };
   const r = {};
