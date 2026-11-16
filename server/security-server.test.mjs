@@ -1,3 +1,4 @@
+import "../shared/test-env.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
@@ -29,8 +30,9 @@ function req(port, method, url, { headers = {}, body } = {}) {
 }
 
 async function withServer(opts, fn) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sec-"));
-  const secretsDir = fs.mkdtempSync(path.join(os.tmpdir(), "sec-secrets-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "sec-"));
+  const dir = path.join(root, "events");
+  const secretsDir = path.join(root, "secrets");
   createAuth(secretsDir).accessToken();
   const access = fs.readFileSync(path.join(secretsDir, "access-token"), "utf8").trim();
   const hook = fs.readFileSync(path.join(secretsDir, "hook-header"), "utf8").trim().split(": ")[1];
@@ -39,10 +41,22 @@ async function withServer(opts, fn) {
   try { await fn({ port, access, hook, dir }); }
   finally {
     await close(server);
-    fs.rmSync(dir, { recursive: true, force: true });
-    fs.rmSync(secretsDir, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true });
   }
 }
+
+test("security fixtures do not share sibling configuration", async () => {
+  await withServer({}, async ({ port }) => {
+    const changed = await req(port, "PUT", "/api/setup", {
+      headers: { "content-type": "application/json" }, body: JSON.stringify({ user: "security-fixture-owner" }),
+    });
+    assert.equal(changed.status, 200);
+    await withServer({}, async ({ port: otherPort }) => {
+      const setup = JSON.parse((await req(otherPort, "GET", "/api/setup")).text);
+      assert.notEqual(setup.user, "security-fixture-owner");
+    });
+  });
+});
 
 test("1. non-local without a token gets 401 on every route family; healthz leaks only ok", async () => {
   await withServer({ isLocal: () => false }, async ({ port, access, hook }) => {
@@ -91,7 +105,7 @@ test("4. /api/files and /api/fs/dirs reject malformed paths", async () => {
 
 test("5. leading dash in plugin id and mcp name is rejected", async () => {
   const calls = [];
-  const cfg = createClaudeConfig({ run: async (a) => { calls.push(a); return { code: 0, stdout: "{}", stderr: "" }; }, claudeJson: path.join(os.tmpdir(), "nope.json"), backupDir: path.join(os.tmpdir(), "sec-bk-unused") });
+  const cfg = createClaudeConfig({ run: async (a) => { calls.push(a); return { code: 0, stdout: "{}", stderr: "" }; }, claudeJson: path.join(os.tmpdir(), "sec-bk-unused", "nope.json"), backupDir: path.join(os.tmpdir(), "sec-bk-unused") });
   await assert.rejects(cfg.pluginAction("--help@x", "enable"), { status: 400 });
   await assert.rejects(cfg.mcpAdd("--help", { command: "x" }), { status: 400 });
   await assert.rejects(cfg.mcpRemove("--help"), { status: 400 });
@@ -230,15 +244,17 @@ test("restart over a day file with hostile ids starts cleanly", async () => {
     const ts = new Date().toISOString();
     const lines = [{ session_id: "s", event: "SessionStart" }, { session_id: "s", agent_id: "__proto__", event: "SubagentStart" }, { session_id: "__proto__", event: "SessionStart" }]
       .map((e) => JSON.stringify({ ...e, ts, host: "MAIN-PC" })).join("\n") + "\n";
-    const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), "sec-replay-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "sec-replay-"));
+    const dir2 = path.join(root, "events");
+    fs.mkdirSync(dir2);
     fs.writeFileSync(path.join(dir2, `${ts.slice(0, 10)}.jsonl`), lines);
-    const server = createServer({ dataDir: dir2 });
+    const server = createServer({ dataDir: dir2, secretsDir: path.join(root, "secrets") });
     const port = await listen(server);
     try {
       const r = await req(port, "GET", "/api/sessions");
       assert.equal(r.status, 200);
       assert.equal(({}).agent_id, undefined);
-    } finally { await close(server); fs.rmSync(dir2, { recursive: true, force: true }); }
+    } finally { await close(server); fs.rmSync(root, { recursive: true, force: true }); }
   });
 });
 

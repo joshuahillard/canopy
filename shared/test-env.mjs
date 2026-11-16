@@ -24,5 +24,10 @@ Object.assign(process.env, {
   CODEX_HOME: at("codex"),
   OBSIDIAN_CONFIG: at("obsidian.json"),
 });
+// Code under test writes beside its dataDir (path.join(dataDir, "..")); a per-process temp root keeps
+// parallel test files from sharing those sibling files in the system temp folder.
+const tmp = at("tmp");
+fs.mkdirSync(tmp);
+Object.assign(process.env, { TMPDIR: tmp, TEMP: tmp, TMP: tmp });
 // A child that is still exiting on Windows can hold the folder; a passing run must not fail on cleanup.
 process.on("exit", () => { try { fs.rmSync(home, { recursive: true, force: true, maxRetries: 3 }); } catch {} });

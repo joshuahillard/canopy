@@ -16,7 +16,8 @@ const under = (p) => path.relative(home, p) !== "" && !path.relative(home, p).st
 
 test("every real-state root points into the scratch home", () => {
   assert.ok(path.basename(home).startsWith("canopy-test-"));
-  assert.ok(under(home) === false && path.dirname(home) === path.resolve(os.tmpdir()));
+  // The system temp folder moves into the scratch home, so sibling files of a test dataDir stay per process.
+  assert.ok(under(os.tmpdir()));
   for (const v of VARS) assert.ok(under(process.env[v]), `${v}=${process.env[v]}`);
   assert.notEqual(claudeProjects(), path.join(os.homedir(), ".claude", "projects"));
   assert.ok(under(claudeProjects()) && under(codexSessions()) && under(platform.dataRoot));
