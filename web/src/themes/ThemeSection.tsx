@@ -15,7 +15,6 @@ const currentMode = (): ThemeMode => (document.documentElement.dataset.theme ===
 
 export function ThemeSection() {
   const [saved, setSaved] = useState<Saved[]>([]);
-  const [only, setOnly] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   useActiveThemeId();
   const active = activeTheme();
@@ -32,8 +31,8 @@ export function ThemeSection() {
   const fileInput = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
-    const r = await call<{ themes: Saved[]; only: string | null }>('/api/themes');
-    if (r.ok && r.data) { setSaved(r.data.themes); setOnly(r.data.only); setLoaded(true); }
+    const r = await call<{ themes: Saved[] }>('/api/themes');
+    if (r.ok && r.data) { setSaved(r.data.themes); setLoaded(true); }
     else setErr(r.error ?? 'Could not load themes');
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -101,9 +100,6 @@ export function ThemeSection() {
 
   const mode = currentMode();
   const working = busy === 'make' || busy === 'tweak';
-  const fixed = only && saved.find((s) => s.id === only);
-  if (only === 'default') return null;
-  if (fixed) return <Field label="Custom theme"><Hint>This install uses the {fixed.theme.name} theme.</Hint></Field>;
   return (
     <>
       <Field label="Custom theme">

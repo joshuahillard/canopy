@@ -3,7 +3,7 @@ import * as impl from '../../../shared/theme.mjs';
 import { useSyncExternalStore } from 'react';
 import type { Theme, ThemeMode } from '../../../shared/theme';
 
-export type StoredTheme = { id: string; name: string; bird?: string; pack?: boolean; only?: boolean; rev?: number; vars: Record<ThemeMode, Record<string, string>> };
+export type StoredTheme = { id: string; name: string; bird?: string; pack?: boolean; rev?: number; vars: Record<ThemeMode, Record<string, string>> };
 
 const KEY = 'canopy.theme';
 const SAFE = /^[#\w(),.%" /-]+$/;
@@ -79,11 +79,11 @@ export function applyCustomTheme(mode: ThemeMode, el: HTMLElement = document.doc
   }
 }
 
-export function setActiveTheme(theme: { id: string; theme: Theme; pack?: boolean; only?: boolean } | null): void {
+export function setActiveTheme(theme: { id: string; theme: Theme; pack?: boolean } | null): void {
   try {
     if (!theme) localStorage.removeItem(KEY);
     else {
-      const stored: StoredTheme = { id: theme.id, name: theme.theme.name, bird: theme.theme.mascot?.bird, pack: theme.pack === true, only: theme.only === true, rev: Date.now(), vars: { dark: previewVars(theme.theme, 'dark'), light: previewVars(theme.theme, 'light') } };
+      const stored: StoredTheme = { id: theme.id, name: theme.theme.name, bird: theme.theme.mascot?.bird, pack: theme.pack === true, rev: Date.now(), vars: { dark: previewVars(theme.theme, 'dark'), light: previewVars(theme.theme, 'light') } };
       localStorage.setItem(KEY, JSON.stringify(stored));
     }
   } catch { /* storage blocked */ }
@@ -97,9 +97,9 @@ export const useBird = (): string => useSyncExternalStore(onThemeChange, () => (
 /** "id:rev" of the active theme's pack, or null when the picked theme has none. */
 export const usePackKey = (): string | null => useSyncExternalStore(onThemeChange, packKey);
 
-export const activeTheme = (): { id: string; name: string; only?: boolean } | null => {
+export const activeTheme = (): { id: string; name: string } | null => {
   const t = readStored();
-  return t ? { id: t.id, name: t.name, only: t.only } : null;
+  return t ? { id: t.id, name: t.name } : null;
 };
 /** The picked theme's id, kept current when the launch check or Settings changes it. */
 export const useActiveThemeId = (): string | null => useSyncExternalStore(onThemeChange, () => readStored()?.id ?? null);

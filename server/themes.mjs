@@ -5,7 +5,6 @@ import path from "node:path";
 import { writeAtomic } from "./jsonFile.mjs";
 import { crossSite } from "./httpGuard.mjs";
 import { validateTheme, slugOf, MODE_KEYS, REQUIRED_MODE_KEYS, MAX_THEME_BYTES } from "../shared/theme.mjs";
-import { claudeJsonPath } from "./homes.mjs";
 import dns from "node:dns";
 import { validatePack, artUrlError, blockedAddress } from "./themePack.mjs";
 
@@ -23,9 +22,6 @@ const MAX_ART_TOTAL = 40 * 1024 * 1024;
 const resolveHost = (host) => dns.promises.lookup(host, { all: true });
 const PACK_MIME = { ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" };
 const PACK_URL = /^\/theme\/([a-z0-9-]{1,40})\/((?:[a-z0-9-]+\/)?[a-z0-9_-]+\.(?:svg|png|jpe?g|webp|gif)|theme\.css)$/;
-// A Maven account gets no themes: the app runs the default look.
-const MAVEN_ACCOUNT = /@mavenagi\.com$/i;
-const claudeAccount = () => { try { return JSON.parse(fs.readFileSync(claudeJsonPath(), "utf8")).oauthAccount?.emailAddress ?? null; } catch { return null; } };
 
 const json = (res, code, obj) => {
   res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -121,7 +117,7 @@ function buildPrompt(description, base, errors) {
   ].filter(Boolean).join("\n\n");
 }
 
-export function createThemes({ dir, bundled = BUNDLED, run, fetch: doFetch = globalThis.fetch, account = claudeAccount, lookup = resolveHost } = {}) {
+export function createThemes({ dir, bundled = BUNDLED, run, fetch: doFetch = globalThis.fetch, lookup = resolveHost } = {}) {
   let busy = false;
 
   // CanopyData may already hold themes while AgentWatch remains for older app data.
@@ -166,13 +162,6 @@ export function createThemes({ dir, bundled = BUNDLED, run, fetch: doFetch = glo
       } catch { /* skip unreadable files */ }
     }
     return [...listBundled().filter((b) => !out.some((o) => o.id === b.id)), ...out];
-  }
-
-  // What Settings offers this install. A Maven account gets no themes and runs the default look.
-  const isMaven = () => MAVEN_ACCOUNT.test(String(account() ?? ""));
-  function view() {
-    if (isMaven()) return { themes: [], only: "default" };
-    return { themes: list(), only: null };
   }
 
   // Picks the final id and theme for a validated theme, applying the conflict, replace and keep rules.
@@ -330,9 +319,9 @@ export function createThemes({ dir, bundled = BUNDLED, run, fetch: doFetch = glo
         res.end(fs.readFileSync(file));
         return true;
       }
-      if (req.method === "GET" && !id) { json(res, 200, view()); return true; }
+      if (req.method === "GET" && !id) { json(res, 200, { themes: list() }); return true; }
       if (req.method === "GET") { res.writeHead(404); res.end(); return true; }
-      if (crossSite(req) || isMaven()) { res.writeHead(403); res.end(); return true; }
+      if (crossSite(req)) { res.writeHead(403); res.end(); return true; }
       const body = async () => {
         const raw = await readBody(req, res, id === "file" ? 3 * MAX_FILE : MAX_JSON);
         if (!raw) return null;
@@ -390,7 +379,6 @@ export function createThemes({ dir, bundled = BUNDLED, run, fetch: doFetch = glo
   // GET /theme/<id>/<name>: a pack's CSS, SVGs and images. Returns false when the path is not under /theme/.
   function servePack(req, res, pathname) {
     if (!pathname.startsWith("/theme/") || req.method !== "GET") return false;
-    if (isMaven()) { res.writeHead(403); res.end(); return true; }
     const m = PACK_URL.exec(pathname);
     const file = m && path.join(packOf(m[1]), m[2]);
     if (!file || !fs.existsSync(file)) { res.writeHead(404, { "x-content-type-options": "nosniff" }); res.end(); return true; }

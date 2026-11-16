@@ -20,7 +20,7 @@ test("uses the existing CanopyData themes when the legacy AgentWatch themes dire
     fs.mkdirSync(path.join(prior, "packs", "kuromi"), { recursive: true });
     fs.writeFileSync(path.join(prior, "kuromi.json"), JSON.stringify({ theme: GOOD, source: "file" }));
     fs.writeFileSync(path.join(prior, "packs", "kuromi", "theme.css"), ".kuromi { color: pink; }");
-    const themes = createThemes({ dir: active, bundled: path.join(root, "bundled"), account: () => null });
+    const themes = createThemes({ dir: active, bundled: path.join(root, "bundled") });
     assert.equal(themes.list().find((item) => item.id === "kuromi")?.pack, true);
     const res = { writeHead(code) { this.status = code; }, end(body) { this.body = body; } };
     assert.equal(themes.servePack({ method: "GET" }, res, "/theme/kuromi/theme.css"), true);
@@ -38,7 +38,7 @@ test("keeps existing legacy themes and unrelated directory overrides authoritati
     const legacy = path.join(root, "AgentWatch", "themes");
     fs.mkdirSync(legacy, { recursive: true });
     fs.writeFileSync(path.join(legacy, "legacy.json"), JSON.stringify({ theme: GOOD }));
-    const opts = { bundled: path.join(root, "bundled"), account: () => null };
+    const opts = { bundled: path.join(root, "bundled") };
     assert.deepEqual(createThemes({ ...opts, dir: legacy }).list().map(t => t.id), ["legacy"]);
     assert.deepEqual(createThemes({ ...opts, dir: path.join(root, "custom", "themes") }).list(), []);
     assert.deepEqual(createThemes({ ...opts, dir: path.join(root, "AgentWatch", "custom") }).list(), []);
@@ -47,7 +47,7 @@ test("keeps existing legacy themes and unrelated directory overrides authoritati
 
 async function start(opts = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "themes-test-"));
-  const themes = createThemes({ dir: path.join(dir, "themes"), bundled: path.join(dir, "none"), account: () => null, lookup: async () => PUBLIC, ...opts });
+  const themes = createThemes({ dir: path.join(dir, "themes"), bundled: path.join(dir, "none"), lookup: async () => PUBLIC, ...opts });
   const server = http.createServer(async (req, res) => {
     if (themes.servePack(req, res, new URL(req.url, "http://x").pathname)) return;
     if (!(await themes.route(req, res, new URL(req.url, "http://x")))) { res.writeHead(404); res.end(); }
@@ -269,20 +269,9 @@ test("GET /api/themes lists bundled packs and serves their preview", async () =>
   } finally { t.close(); fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test("a Maven account gets no themes and the default look; other accounts get the list", async () => {
-  const ask = async (email) => {
-    const t = await start({ account: () => email });
-    try {
-      await t.call("POST", "/api/themes/file", { text: JSON.stringify(GOOD) });
-      return (await t.call("GET", "/api/themes")).body;
-    } finally { t.close(); }
-  };
-  assert.deepEqual(await ask("jhillard@mavenagi.com"), { themes: [], only: "default" });
-  assert.deepEqual(await ask("JH@MavenAGI.com"), { themes: [], only: "default" });
-  const other = await ask("someone@example.com");
-  assert.equal(other.only, null);
-  assert.equal(other.themes.length, 1);
-  assert.equal((await ask(null)).themes.length, 1);
+test("every install offers the bundled Maven theme", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "themes-bundled-"));
+  try { assert.ok(createThemes({ dir }).list().some((t) => t.id === "maven" && t.bundled)); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 // --- theme files (colors plus an optional pack) ---
@@ -438,23 +427,6 @@ test("PUT with replace removes the pack; a plain PUT keeps it", async () => {
     assert.equal(fs.existsSync(packDir), true);
     assert.equal((await t.call("PUT", "/api/themes/pack-theme", { theme: { ...GOOD, name: "Pack Theme" }, replace: true })).status, 200);
     assert.equal(fs.existsSync(packDir), false);
-  } finally { t.close(); }
-});
-
-test("a Maven account is refused on every write route and on pack files", async () => {
-  let email = "someone@example.com";
-  const t = await start({ account: () => email, fetch: async () => imgResponse() });
-  try {
-    assert.equal((await t.call("POST", "/api/themes/file", { text: fileText({ css: ".x{color:red}" }) })).status, 200);
-    email = "jh@mavenagi.com";
-    for (const [method, p, body] of [["POST", "/api/themes/file", { text: fileText(null) }], ["POST", "/api/themes/install", { url: "https://github.com/o/r" }], ["POST", "/api/themes/generate", { prompt: "x" }], ["PUT", "/api/themes/pack-theme", { theme: GOOD }], ["DELETE", "/api/themes/pack-theme"]]) {
-      assert.equal((await t.call(method, p, body)).status, 403, method + " " + p);
-    }
-    assert.equal((await fetch(t.base + "/theme/pack-theme/theme.css")).status, 403);
-    assert.deepEqual((await t.call("GET", "/api/themes")).body, { themes: [], only: "default" });
-    assert.equal(fs.existsSync(path.join(t.dir, "themes", "pack-theme.json")), true);
-    email = "someone@example.com";
-    assert.equal((await fetch(t.base + "/theme/pack-theme/theme.css")).status, 200);
   } finally { t.close(); }
 });
 

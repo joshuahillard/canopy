@@ -44,7 +44,7 @@ export function useShortcuts(handlers: Handlers, overrides: Overrides): void {
       if (isEditable(document.activeElement) && !worksInTextBox(keys)) return;
       // In a text box, Escape belongs to that box (clear, close find); only the composer's Escape stops a turn.
       if (keys === 'Escape' && document.querySelector('[data-escape-owner]')) return;
-      if (keys === 'Escape' && isEditable(document.activeElement) && !(document.activeElement as HTMLElement).matches('[data-composer]')) return;
+      if (keys === 'Escape' && !(document.activeElement as HTMLElement | null)?.matches('[data-composer]')) return;
 
       // Escape also closes menus, popovers and pages, so it runs the action and keeps travelling.
       if (keys !== 'Escape') {

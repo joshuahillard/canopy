@@ -21,7 +21,3 @@ test('Add theme file posts the file text and shares the Replace and Keep flow', 
   assert.match(src, /addFile\(fileText, 'replace'\)/);
   assert.match(src, /Could not download: \$\{missing\.join/);
 });
-
-test('a Maven install (only "default") shows no theme controls', () => {
-  assert.match(src, /if \(only === 'default'\) return null;/);
-});
