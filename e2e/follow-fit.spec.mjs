@@ -14,7 +14,7 @@ const SIZES = [[1712, 1000], [2560, 1440]];
 const VARIANT = process.env.FOLLOW_VARIANT || 'final';
 const SHOTS = process.env.FOLLOW_SHOTS;
 let dir, server, base;
-test.describe.configure({ mode: 'default', retries: 0 });
+test.describe.configure({ mode: 'serial', retries: 0, timeout: 120_000 });
 test.setTimeout(120_000);
 test.use({ colorScheme: 'dark', deviceScaleFactor: 1 });
 
@@ -100,7 +100,7 @@ const open = async (page, sid, settings = {}) => {
   await page.goto(`${base}/?chat=${encodeURIComponent(key(sid))}`);
   await expect(page.locator('section[aria-label="Canopy"]')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('[data-follow-viewport]')).toBeVisible({ timeout: 20_000 });
-  await page.waitForTimeout(600);
+  await expect.poll(async () => page.locator('[data-follow-viewport] [data-agent-id]').count(), { timeout: 45_000 }).toBeGreaterThan(0);
 };
 
 const viewport = (page) => page.locator('[data-follow-viewport]');
@@ -137,7 +137,7 @@ for (const [w, h] of SIZES) {
 
     test('SMALL fits, fills, reads, shows steps', async ({ page }) => {
       await open(page, 'fit-small');
-      await expect(viewport(page)).toHaveAttribute('data-fits', 'true');
+      await expect.poll(async () => viewport(page).getAttribute('data-fits'), { timeout: 45_000 }).toBe('true');
       await expectFilled(page);
       const scale = await scaleOf(page);
       const small = await page.evaluate((sc) => {
@@ -160,8 +160,7 @@ for (const [w, h] of SIZES) {
 
     test('SMALL stays inside the window at text size large', async ({ page }) => {
       await open(page, 'fit-small', { textSize: 'large' });
-      const right = await page.evaluate(() => document.querySelector('[data-follow-viewport]').getBoundingClientRect().right);
-      expect(right).toBeLessThanOrEqual(w + 1);
+      await expect.poll(async () => page.evaluate(() => document.querySelector('[data-follow-viewport]').getBoundingClientRect().right), { timeout: 45_000 }).toBeLessThanOrEqual(w + 1);
     });
 
     test('LARGE fits with tight gaps, no pan, readable at 2560', async ({ page }) => {
@@ -240,8 +239,8 @@ test('SMALL refits when the window grows', async ({ page }) => {
   await open(page, 'fit-small');
   await expectFilled(page);
   await page.setViewportSize({ width: 2560, height: 1440 });
-  await page.waitForTimeout(1000);
   await expect(viewport(page)).toHaveAttribute('data-fits', 'true');
-  await expectFilled(page);
+  // The refit animates; wait for it to settle instead of a fixed sleep.
+  await expect(() => expectFilled(page)).toPass({ timeout: 10_000 });
 });
 

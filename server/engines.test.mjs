@@ -1,3 +1,4 @@
+import "../shared/test-env.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -52,8 +53,12 @@ test("a failed PC keeps its last known engines and reports the error", async () 
 
 test("CANOPY_STANDALONE=1 limits hosts to the local machine", () => {
   const config = { machines: [{ name: "A", local: true }, { name: "B", ssh: "b" }] };
+  const previous = process.env.CANOPY_STANDALONE;
   process.env.CANOPY_STANDALONE = "1";
-  try { assert.deepEqual(hostsFrom(config).map((h) => h.name), ["A"]); } finally { delete process.env.CANOPY_STANDALONE; }
+  try { assert.deepEqual(hostsFrom(config).map((h) => h.name), ["A"]); } finally {
+    if (previous === undefined) delete process.env.CANOPY_STANDALONE;
+    else process.env.CANOPY_STANDALONE = previous;
+  }
 });
 
 test("POSIX probe finds CLIs and parses models with an injected runner", async () => {
@@ -146,4 +151,16 @@ test("refresh survives an engines file without hosts", async () => {
       assert.equal(d.hosts.A.ok, false);
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("claudeInstalls lists every claude on the PATH once with its version", async () => {
+  const { claudeInstalls } = await import("./engines.mjs");
+  const { makePlatform } = await import("./platform.mjs");
+  const exec = async (c, a) => c === "/bin/sh" ? "/opt/homebrew/bin/claude\n/n/bin/claude\n/n/bin/claude\n" : `${c === "/n/bin/claude" ? "2.1.323" : "2.1.75"} (Claude Code)\n`;
+  const plat = makePlatform({ platform: "darwin", env: {}, home: "/h", exists: () => false });
+  assert.deepEqual(await claudeInstalls({ exec, plat, exists: () => false }),
+    [{ path: "/opt/homebrew/bin/claude", version: "2.1.75 (Claude Code)" }, { path: "/n/bin/claude", version: "2.1.323 (Claude Code)" }]);
+  // A login sh that skips ~/.local/bin still finds the native install there.
+  const local = await claudeInstalls({ exec, plat, exists: (f) => f === "/h/.local/bin/claude" });
+  assert.deepEqual(local.map((c) => c.path), ["/opt/homebrew/bin/claude", "/n/bin/claude", "/h/.local/bin/claude"]);
 });

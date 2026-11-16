@@ -123,7 +123,7 @@ export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: stri
         return <CloudAgents projectName={projectName} />;
       case 'new':
         return <AutomationEditor key={content.n} initial={content.draft} automation={null} timeZone={zone} onOpenChat={onOpenChat} onDirty={(d) => { if (scope.current.generation === generation) dirty.current = d; }}
-          onSaved={(a) => { if (scope.current.generation === generation) { dirty.current = false; setPane({ kind: 'edit', id: a.id }); } reload(); }} onDeleted={() => { if (scope.current.generation === generation) { dirty.current = false; setPane({ kind: 'gallery' }); } reload(); }} />;
+          onSaved={(a) => { if (scope.current.generation !== generation) return; dirty.current = false; setPane({ kind: 'edit', id: a.id }); reload(); }} onDeleted={() => { if (scope.current.generation !== generation) return; dirty.current = false; setPane({ kind: 'gallery' }); reload(); }} />;
       case 'edit':
         if (!selected) return null;
         return <AutomationEditor key={content.id} initial={draftFromAutomation(selected)} automation={selected} timeZone={zone} onOpenChat={onOpenChat} onDirty={(d) => { if (scope.current.generation === generation) dirty.current = d; }}

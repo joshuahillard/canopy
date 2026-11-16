@@ -46,6 +46,19 @@ export function syncPackCss(): void {
   else if (link.getAttribute('href') !== href) link.setAttribute('href', href);
 }
 
+const darkTextFloor = '#e0e0e0';
+
+function textLuminance(hex: string): number | null {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  const r = ((n >> 16) & 255) / 255;
+  const g = ((n >> 8) & 255) / 255;
+  const b = (n & 255) / 255;
+  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
 export function applyCustomTheme(mode: ThemeMode, el: HTMLElement = document.documentElement): void {
   syncPackCss();
   const vars = readStored()?.vars?.[mode];
@@ -54,6 +67,15 @@ export function applyCustomTheme(mode: ThemeMode, el: HTMLElement = document.doc
     if (!/^--[\w-]+$/.test(k) || !isSafeValue(v)) continue;
     el.style.setProperty(k, v);
     applied.push(k);
+  }
+  if (mode === 'dark') {
+    const text = vars.text ?? el.style.getPropertyValue('--text');
+    const lum = typeof text === 'string' ? textLuminance(text) : null;
+    const floor = textLuminance(darkTextFloor);
+    if (lum !== null && floor !== null && lum < floor) {
+      el.style.setProperty('--text-primary', darkTextFloor);
+      applied.push('--text-primary');
+    }
   }
 }
 

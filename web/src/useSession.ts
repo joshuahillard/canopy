@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { LiveSessionInfo, SessionEvent, SessionTokens } from './api';
+import type { AttachmentMeta, LiveSessionInfo, OutboundMessage, SessionEvent, SessionTokens } from './api';
 import { answerPermission, listEvents, listSessions, listTitles, normalizeEvent, unwrapFrame, openSessionSocket, sendMessage, stopSession, sharedPollStore } from './api';
 import type { HookEvent, Session } from './shared';
 import { useChatMarks, withMarkTitles } from './qol/chatMarks';
-import { readQueues, refused, saveQueue, writeQueue } from './sessionQueue';
+import { readQueues, refused, saveQueue, writeQueue, type QueuedMessage } from './sessionQueue';
 import { clearTranscriptStore, notifyTranscriptListeners, publishTranscript, subscribeTranscript, TRANSCRIPT_EMPTY, type Store } from './transcriptStore';
 
 export { dropQueue } from './sessionQueue';
@@ -89,7 +89,7 @@ export function useSessionHistory(session: Session | null, live: boolean): Sessi
 }
 
 export type ChatItem =
-  | { kind: 'user'; key: string; ts: string; text: string }
+  | { kind: 'user'; key: string; ts: string; text: string; attachments?: AttachmentMeta[] }
   | { kind: 'assistant'; key: string; ts: string; text: string; streaming: boolean }
   | { kind: 'tool'; key: string; ts: string; id: string; name: string; input: unknown; result: { content: string; isError: boolean } | null; permission?: ToolPermission }
   | { kind: 'result'; key: string; ts: string; isError: boolean; text?: string; costUsd?: number; durationMs?: number; tokens?: SessionTokens; model?: string; contextTokens?: number; contextWindow?: number }
@@ -138,11 +138,11 @@ export interface SessionHandle {
   ended: boolean;
   pending: PendingPermission | null;
   /** Messages typed while busy or not accepted by the server, sent one at a time whenever the chat is free. */
-  queue: string[];
+  queue: QueuedMessage[];
   error: string | null;
-  send: (text: string) => void;
+  send: (msg: string | OutboundMessage) => void;
   /** Puts the message into the running turn now; sends it as usual when idle. */
-  steer: (text: string) => void;
+  steer: (msg: string | OutboundMessage) => void;
   answer: (allow: boolean, message?: string, requestId?: string, input?: unknown) => Promise<void>;
   stop: () => Promise<void>;
   /** Removes the queued message at index; given its text, only when it is still that message. */
@@ -174,15 +174,28 @@ const posting = new Map<string, Promise<boolean>>();
 // The stop requested for each chat and not answered yet. A failed stop puts the queue back, so a chat opened again waits for it.
 const stopping = new Map<string, Promise<void>>();
 // Posts that failed and were restored while a Stop was pending: sent before the queue Stop kept, so they go back first.
-const restoredDuringStop = new Map<string, string[]>();
+const restoredDuringStop = new Map<string, QueuedMessage[]>();
 // Stops per chat across visits, so a steer that fails after leaving knows whether Stop came since.
 const stopCount = new Map<string, number>();
 // The open view of each chat takes a failed steer from an earlier visit into its own queue.
-const requeue = new Map<string, (text: string) => void>();
-const putBack = (ahead: string[], kept: string[], rest: string[]) => {
+const requeue = new Map<string, (msg: QueuedMessage) => void>();
+const msgKey = (m: QueuedMessage) => `${m.text}\0${m.attachments.join(',')}`;
+const putBack = (ahead: QueuedMessage[], kept: QueuedMessage[], rest: QueuedMessage[]) => {
   const left = [...rest];
-  for (const t of ahead) { const i = left.indexOf(t); if (i >= 0) left.splice(i, 1); }
+  for (const t of ahead) { const i = left.findIndex((x) => msgKey(x) === msgKey(t)); if (i >= 0) left.splice(i, 1); }
   return [...ahead, ...kept, ...left];
+};
+const asOutbound = (raw: string | OutboundMessage): OutboundMessage => {
+  if (typeof raw === 'string') return { text: raw.trim(), attachments: [] };
+  const out: OutboundMessage = { text: raw.text.trim(), attachments: raw.attachments ?? [] };
+  if (raw.attachmentMeta?.length) out.attachmentMeta = raw.attachmentMeta;
+  return out;
+};
+const canPost = (m: OutboundMessage) => !!(m.text || m.attachments?.length);
+const toQueued = (m: OutboundMessage): QueuedMessage => {
+  const entry: QueuedMessage = { text: m.text, attachments: m.attachments ?? [] };
+  if (m.attachmentMeta?.length) entry.attachmentMeta = m.attachmentMeta;
+  return entry;
 };
 
 /** A worker's own messages and tool calls carry the dispatching tool's id; the main conversation leaves them out. */
@@ -197,7 +210,7 @@ export function useSession(id: string | null): SessionHandle {
   const counter = useRef(0);
   const generation = useRef(0);
   // Optimistic user items not yet echoed by the server; after is the newest event seq when it was posted, so only a later echo confirms it.
-  const optimistic = useRef<{ key: string; ts: string; text: string; after: number; echoed: boolean }[]>([]);
+  const optimistic = useRef<{ key: string; ts: string; text: string; attachments?: AttachmentMeta[]; attIds: string; after: number; echoed: boolean }[]>([]);
   const lastSeq = useRef(0);
   // Sends posted but not answered yet: the turn they start is not reported, so an older idle status must not clear busy.
   const inFlight = useRef(0);
@@ -230,16 +243,18 @@ export function useSession(id: string | null): SessionHandle {
   const flush: (sid: string) => void = useCallback((sid: string) => {
     const st = store.current;
     if (st.busy || st.pending || inFlight.current || !st.queue.length) return;
-    const [text, ...rest] = st.queue;
+    const [head, ...rest] = st.queue;
     writeQueue(st, sid, rest);
     const epoch = generation.current;
-    const sent = { key: nextKey(), ts: new Date().toISOString(), text, after: lastSeq.current, echoed: false };
+    const sent = { key: nextKey(), ts: new Date().toISOString(), text: head.text, attachments: head.attachmentMeta, attIds: head.attachments.join(','), after: lastSeq.current, echoed: false };
     optimistic.current.push(sent);
-    st.items = [...st.items, { kind: 'user', key: sent.key, ts: sent.ts, text }];
+    st.items = [...st.items, { kind: 'user', key: sent.key, ts: sent.ts, text: head.text, ...(head.attachmentMeta?.length ? { attachments: head.attachmentMeta } : {}) }];
     st.busy = true;
     inFlight.current++;
     let dropped = false;
-    const posted = sendMessage(sid, text).then(() => true, (e) => {
+    const out: OutboundMessage = { text: head.text, attachments: head.attachments };
+    if (head.attachmentMeta?.length) out.attachmentMeta = head.attachmentMeta;
+    const posted = sendMessage(sid, out).then(() => true, (e) => {
       // The echo already showed the server took it; only the reply was lost.
       if (sent.echoed) return true;
       // Refused: dropped so it does not hold the messages after it. Otherwise back to the head of the saved queue,
@@ -248,9 +263,9 @@ export function useSession(id: string | null): SessionHandle {
       // The live queue is the truth while the chat is mounted (storage may be full); storage only after leaving it.
       const mounted = generation.current === epoch;
       const rest = mounted ? store.current.queue : readQueues()[sid] ?? [];
-      const queue = dropped ? rest : [text, ...rest];
+      const queue = dropped ? rest : [head, ...rest];
       saveQueue(sid, queue);
-      if (!dropped && stopping.has(sid)) restoredDuringStop.set(sid, [...(restoredDuringStop.get(sid) ?? []), text]);
+      if (!dropped && stopping.has(sid)) restoredDuringStop.set(sid, [...(restoredDuringStop.get(sid) ?? []), head]);
       if (mounted) {
         const cur = store.current;
         optimistic.current = optimistic.current.filter((o) => o !== sent);
@@ -291,7 +306,7 @@ export function useSession(id: string | null): SessionHandle {
     const controller = new AbortController();
     let closed = false;
     let replaying = false;
-    const back = (text: string) => { writeQueue(store.current, sid, [text, ...store.current.queue]); flush(sid); publish(); };
+    const back = (msg: QueuedMessage) => { writeQueue(store.current, sid, [msg, ...store.current.queue]); flush(sid); publish(); };
     requeue.set(sid, back);
     // A send from an earlier visit is still waiting: hold the queue until it is answered, then pick up a message it put back.
     const earlierPost = posting.get(sid);
@@ -323,14 +338,14 @@ export function useSession(id: string | null): SessionHandle {
           st.ended = false;
           break;
         case 'user': {
-          // Echoes arrive in send order, so the oldest optimistic copy of this text is the one it confirms.
+          const evAtt = ev.attachments?.map((a) => a.id).join(',') ?? '';
           const o = optimistic.current;
-          const at = o.findIndex((x) => x.text === ev.text && seq > x.after);
+          const at = o.findIndex((x) => x.text === ev.text && x.attIds === evAtt && seq > x.after);
           if (at >= 0) {
             o.splice(at, 1)[0].echoed = true;
             if (!replaying) break;
           }
-          items.push({ kind: 'user', key: nextKey(), ts: ev.ts, text: ev.text });
+          items.push({ kind: 'user', key: nextKey(), ts: ev.ts, text: ev.text, ...(ev.attachments?.length ? { attachments: ev.attachments } : {}) });
           break;
         }
         case 'text': {
@@ -426,7 +441,7 @@ export function useSession(id: string | null): SessionHandle {
       replaying = false;
       // Sends the replay has no echo for yet keep their bubble and keep the turn they start running.
       const st = store.current;
-      for (const o of optimistic.current) st.items.push({ kind: 'user', key: o.key, ts: o.ts, text: o.text });
+      for (const o of optimistic.current) st.items.push({ kind: 'user', key: o.key, ts: o.ts, text: o.text, ...(o.attachments?.length ? { attachments: o.attachments } : {}) });
       if (inFlight.current) st.busy = true;
     };
     earlier.current = async () => {
@@ -517,39 +532,38 @@ export function useSession(id: string | null): SessionHandle {
     };
   }, [id, publish, flush]);
 
-  const send = useCallback((raw: string) => {
-    const text = raw.trim();
-    if (!id || !text) return;
-    writeQueue(store.current, id, [...store.current.queue, text]);
+  const send = useCallback((raw: string | OutboundMessage) => {
+    const msg = asOutbound(raw);
+    if (!id || !canPost(msg)) return;
+    writeQueue(store.current, id, [...store.current.queue, toQueued(msg)]);
     retried.current = false;
     flush(id);
     publish();
   }, [id, publish, flush]);
 
-  const steer = useCallback((raw: string) => {
-    const text = raw.trim();
+  const steer = useCallback((raw: string | OutboundMessage) => {
+    const msg = asOutbound(raw);
     const st = store.current;
-    if (!id || !text) return;
-    if (!st.busy) return send(text);
-    const sent = { key: nextKey(), ts: new Date().toISOString(), text, after: lastSeq.current, echoed: false };
+    if (!id || !canPost(msg)) return;
+    if (!st.busy) return send(msg);
+    const q = toQueued(msg);
+    const sent = { key: nextKey(), ts: new Date().toISOString(), text: msg.text, attachments: msg.attachmentMeta, attIds: (msg.attachments ?? []).join(','), after: lastSeq.current, echoed: false };
     optimistic.current.push(sent);
-    st.items = [...st.items, { kind: 'user', key: sent.key, ts: sent.ts, text }];
+    st.items = [...st.items, { kind: 'user', key: sent.key, ts: sent.ts, text: msg.text, ...(msg.attachmentMeta?.length ? { attachments: msg.attachmentMeta } : {}) }];
     const epoch = generation.current, stopped = stopCount.get(id) ?? 0;
-    sendMessage(id, text, true).catch((e) => {
+    sendMessage(id, msg, true).catch((e) => {
       if (sent.echoed) return;
-      // Left the chat meanwhile: the bubble went with the old store, so the text goes back to the saved queue.
       if (generation.current !== epoch) {
         if ((stopCount.get(id) ?? 0) !== stopped) return;
         const back = requeue.get(id);
-        if (back) back(text); else saveQueue(id, [text, ...(readQueues()[id] ?? [])]);
+        if (back) back(q); else saveQueue(id, [q, ...(readQueues()[id] ?? [])]);
         return;
       }
       optimistic.current = optimistic.current.filter((o) => o !== sent);
       store.current.items = store.current.items.filter((it) => it.key !== sent.key);
       if ((stopCount.get(id) ?? 0) !== stopped) store.current.error = `Not sent: ${errMsg(e)}`;
       else {
-        // Kept in the queue so a failed steer still goes out when the turn ends, unless Stop came since.
-        writeQueue(store.current, id, [text, ...store.current.queue]);
+        writeQueue(store.current, id, [q, ...store.current.queue]);
         store.current.error = `Not steered, queued instead: ${errMsg(e)}`;
         flush(id);
       }
@@ -584,7 +598,7 @@ export function useSession(id: string | null): SessionHandle {
     const kept = store.current.queue;
     writeQueue(store.current, id, []);
     // Settles after an unmounted chat's queue is back in storage, so a chat opened meanwhile reads it afterward.
-    let ahead: string[] = [];
+    let ahead: QueuedMessage[] = [];
     const stopped = stopSession(id).then(() => null, (e: unknown) => ({ e })).then((failure) => {
       ahead = restoredDuringStop.get(id) ?? [];
       restoredDuringStop.delete(id);
@@ -604,7 +618,7 @@ export function useSession(id: string | null): SessionHandle {
   }, [id, publish]);
 
   const unqueue = useCallback((i: number, text?: string) => {
-    if (!id || (text !== undefined && store.current.queue[i] !== text)) return false;
+    if (!id || (text !== undefined && store.current.queue[i]?.text !== text)) return false;
     writeQueue(store.current, id, store.current.queue.filter((_, j) => j !== i));
     publish();
     return true;

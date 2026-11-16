@@ -1,5 +1,5 @@
 import { SquareTerminal } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Session, State } from '../shared';
 import { BrandLogo, logoFor } from '../logos';
 import { engineOf } from '../models';
@@ -8,22 +8,30 @@ import { chatTotals, ESTIMATED_COST_BASIS, sessionDuration } from '../numbers';
 import { shortAge, tokensLabel } from '../canopy/live';
 import { workingAgents } from '../FlowPanel';
 import { hostLabel } from '../machines';
+import { useLiveSessions } from '../useSession';
 import { Pop, UsageMeter, useLimits } from './UsageMeter';
+import { resolveStatusSession, resolveStatusModel } from './resolveSession';
 import { TEAM } from '../team';
 
 const PROVIDER = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor' } as Record<string, string>;
 
-export function StatusBar({ session, state, account, mask, termOpen, onToggleTerminal }: {
-  session: Session | null; state: State; account?: string | null; mask?: boolean; termOpen: boolean; onToggleTerminal: () => void;
+export function StatusBar({ session, state, account, mask, termOpen, onToggleTerminal, active }: {
+  session: Session | null; state: State; account?: string | null; mask?: boolean; termOpen: boolean; onToggleTerminal: () => void; active: string | null;
 }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 30_000);
     return () => clearInterval(timer);
   }, []);
-  const current = session ? state.sessions[session.key] ?? session : null;
+  const { sessions: lives } = useLiveSessions();
+  const resolved = useMemo(
+    () => resolveStatusSession(state, lives, session, active),
+    [state, lives, session, active],
+  );
+  const current = resolved ? state.sessions[resolved.key] ?? resolved : null;
   // The meter follows the open chat: its provider, and its account when it is not the default.
-  const engine = current ? engineOf(current.model) : 'claude';
+  const model = resolveStatusModel(lives, active, current);
+  const engine = current ? engineOf(model) : 'claude';
   const { limits, busy, load } = useLimits(!TEAM && (engine === 'claude' || engine === 'codex') ? account ?? engine : null);
   const totals = current ? chatTotals(current, []) : null;
   const last = current ? Date.parse(current.last_seen) : NaN;
@@ -39,7 +47,7 @@ export function StatusBar({ session, state, account, mask, termOpen, onToggleTer
   ] : [];
   return <footer data-testid="status-bar" className="aw-statusbar" aria-label="Status bar">
     <Pop testId="model-button" popId="model-popover" label="Chat details"
-      trigger={<>{current && <BrandLogo kind={logoFor(current.model, engineOf(current.model))} size={13} />}<span>{current ? modelLabel(current.model ?? null) : 'No chat'}</span></>}>
+      trigger={<>{current && <BrandLogo kind={logoFor(model, engineOf(model))} size={13} />}<span>{current ? modelLabel(model) : 'No chat'}</span></>}>
       {current ? <dl className="aw-sb-facts" title={ESTIMATED_COST_BASIS}>
         {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
       </dl> : <p className="aw-sb-note">No chat is open.</p>}

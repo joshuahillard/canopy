@@ -152,13 +152,15 @@ function continueAfterPermission(s: Sess, allow: boolean, message?: string, requ
 export async function mockCreate(b: CreateSessionBody): Promise<{ id: string }> {
   const id = `mock-${++counter}`;
   const s = make(id, b.cwd, b.model ?? 'claude-opus-5-5', b.mode ?? 'default', b.title ?? null, 'starting');
-  emit(s, { type: 'user', text: b.prompt });
+  const attachments = (b.attachments ?? []).map((aid, i) => ({ id: aid, name: `file-${i + 1}.txt`, mime: 'text/plain', size: 12, kind: 'file' as const }));
+  emit(s, { type: 'user', text: b.prompt, ...(attachments.length ? { attachments } : {}) });
   runTurn(s);
   return { id };
 }
-export async function mockSend(id: string, text: string): Promise<void> {
+export async function mockSend(id: string, body: { text: string; attachments?: string[] }): Promise<void> {
   const s = get(id);
-  emit(s, { type: 'user', text });
+  const attachments = (body.attachments ?? []).map((aid, i) => ({ id: aid, name: `file-${i + 1}.txt`, mime: 'text/plain', size: 12, kind: 'file' as const }));
+  emit(s, { type: 'user', text: body.text, ...(attachments.length ? { attachments } : {}) });
   runTurn(s);
 }
 export async function mockPermission(id: string, requestId: string, allow: boolean, message?: string): Promise<void> {
@@ -176,6 +178,7 @@ export async function mockStop(id: string): Promise<void> {
   setStatus(s, 'idle', false);
 }
 export async function mockArchive(id: string): Promise<void> { get(id).info.archived = true; }
+export async function mockUnarchive(id: string): Promise<void> { get(id).info.archived = false; }
 export async function mockUpdate(id: string, p: { title?: string; model?: string; mode?: PermissionMode }): Promise<void> {
   const s = get(id);
   if (p.title !== undefined) { s.info.title = p.title; emit(s, { type: 'title', title: p.title }); }

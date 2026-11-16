@@ -6,6 +6,23 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import github, { clonedRepos } from "./github/index.mjs";
+import { createConnectors } from "./index.mjs";
+
+const store = new Map();
+const secrets = {
+  get: async (s, a) => store.get(`${s}/${a}`) ?? null,
+  set: async (s, a, v) => void store.set(`${s}/${a}`, v),
+  remove: async (s, a) => store.delete(`${s}/${a}`),
+};
+
+function route(status, search) {
+  return async (file, args) => {
+    if (file === "/bin/sh") return { code: 0, stdout: "gh\n", stderr: "" };
+    if (args[0] === "auth" && args[1] === "status") return status;
+    if (args[0] === "search") return search;
+    return { code: 0, stdout: "[]", stderr: "" };
+  };
+}
 
 const mac = makePlatform({ platform: "darwin", home: "/Users/x", env: {} });
 const lbl = [{ name: "bug", color: "d73a4a" }];
@@ -17,6 +34,7 @@ function setup(data, view = {}) {
   const run = async (file, args) => {
     calls.push([file, ...args]);
     if (file === "/bin/sh") return { code: 0, stdout: "gh\n", stderr: "" };
+    if (args[0] === "auth" && args[1] === "status") return { code: 0, stdout: "Logged in to github.com account me\n", stderr: "" };
     if (args[0] !== "search") return { code: 0, stdout: JSON.stringify(view), stderr: "" };
     const want = args[args.indexOf("--state") + 1];
     const out = (args[1] === "issues" ? data.issues : args.includes("--merged") ? data.merged : data.prs).filter((p) => !args.includes("--state") || p.state === want);
@@ -36,28 +54,64 @@ test("items returns the shared InboxItem shape, newest first, open by default", 
   assert.deepEqual(items.map((i) => i.number), [9, 1]);
   assert.deepEqual(items[1], { provider: "github", kind: "pr", id: "https://github.com/o/r/pull/1", number: 1, title: "pr1", url: "https://github.com/o/r/pull/1", state: "open", updatedAt: "2026-01-01T00:00:00Z", labels: lbl, assignees: [{ login: "bo" }], draft: true, repo: "o/r", author: "ana" });
   assert.deepEqual([items[0].draft, items[0].labels, items[0].kind], [false, [], "issue"]);
-  assert.equal(s.gh().length, 2);
-  assert.ok(s.gh().every((c) => c.includes("--involves=@me") && !c.some((a) => a.startsWith("--assignee")) && c.includes("open")));
-  assert.ok(!s.gh().find((c) => c[2] === "issues").join(",").includes("isDraft"));
+  const search = s.gh().filter((c) => c.includes("search"));
+  assert.equal(search.length, 2);
+  assert.ok(search.every((c) => c.includes("--involves=@me") && !c.some((a) => a.startsWith("--assignee")) && c.includes("open")));
+  assert.ok(!search.find((c) => c[2] === "issues").join(",").includes("isDraft"));
 });
 
 test("all detects merged prs and keeps closed ones", async () => {
   const s = setup(data);
   const { items } = await github.actions.items.run(s.ctx, { state: "all" });
   assert.deepEqual(items.map((i) => [i.number, i.state]), [[3, "merged"], [2, "closed"], [9, "open"], [1, "open"]]);
-  assert.equal(s.gh().length, 3);
+  assert.equal(s.gh().filter((c) => c.includes("search")).length, 3);
   await assert.rejects(github.actions.items.run(setup(data).ctx, { state: "merged" }), /state must be/);
 });
 
 test("mine adds --assignee=@me to both searches", async () => {
   const s = setup(data);
   await github.actions.items.run(s.ctx, { mine: true });
-  assert.ok(s.gh().every((c) => c.includes("--assignee=@me")));
+  assert.ok(s.gh().filter((c) => c.includes("search")).every((c) => c.includes("--assignee=@me")));
 });
 
-test("items reports gh errors", async () => {
-  const run = async (file) => (file === "/bin/sh" ? { code: 0, stdout: "gh\n", stderr: "" } : { code: 1, stdout: "", stderr: "x\nnot logged in" });
-  await assert.rejects(github.actions.items.run(defaultCtx({ platform: mac, run, auth: async () => {} }), {}), /not logged in/);
+test("items reports gh auth errors as 401, not an unhandled 500", async () => {
+  const run = async (file, args) => {
+    if (file === "/bin/sh") return { code: 0, stdout: "gh\n", stderr: "" };
+    if (args[0] === "auth" && args[1] === "status") return { code: 0, stdout: "Logged in to github.com account me\n", stderr: "" };
+    return { code: 1, stdout: "", stderr: "x\nnot logged in" };
+  };
+  await assert.rejects(github.actions.items.run(defaultCtx({ platform: mac, run, auth: async () => {} }), {}), (e) => e.status === 401 && /Sign in/.test(e.message));
+});
+
+test("items does not preflight auth status; search auth errors map to 401", async () => {
+  const run = async (file, args) => {
+    if (file === "/bin/sh") return { code: 0, stdout: "gh\n", stderr: "" };
+    if (args[0] === "auth") throw new Error("auth status should not run");
+    return { code: 1, stdout: "", stderr: "not logged in" };
+  };
+  await assert.rejects(github.actions.items.run(defaultCtx({ platform: mac, run, auth: async () => {} }), {}), (e) => e.status === 401);
+});
+
+test("items maps gh timeouts to 504", async () => {
+  const run = async (file, args) => {
+    if (file === "/bin/sh") return { code: 0, stdout: "gh\n", stderr: "" };
+    if (args[0] === "auth") return { code: 0, stdout: "Logged in to github.com account me\n", stderr: "" };
+    return { code: -1, stdout: "", stderr: "boom\ntimed out" };
+  };
+  await assert.rejects(github.actions.items.run(defaultCtx({ platform: mac, run, auth: async () => {} }), {}), (e) => e.status === 504);
+});
+
+test("the items HTTP route returns 401 when gh search is not authed", async () => {
+  const c = createConnectors({ secrets, platform: mac, run: route({ code: 0, stdout: "Logged in to github.com account me\n", stderr: "" }, { code: 1, stdout: "", stderr: "not logged in\n" }), auth: async () => {} });
+  await c.loaded;
+  const res = await new Promise((resolve) => {
+    c.handle({ method: "POST", body: {} }, {}, new URL("http://x/api/connectors/github/actions/items"), {
+      json: (_res, code, obj) => resolve({ code, obj }),
+      readBody: (_req, _res, cb) => cb({}),
+    });
+  });
+  assert.equal(res.code, 401);
+  assert.match(res.obj.error, /Sign in/);
 });
 
 test("the notifications inbox action is gone", () => {

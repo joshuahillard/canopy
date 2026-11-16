@@ -148,13 +148,54 @@ test('marks move from a live key to the hook key and merge', async () => {
 });
 
 test('unread: only stopped chats newer than the last look or the first-run baseline', async () => {
-  const { isUnread } = await import('./qol/unread.ts');
+  const { isUnread, markSeen, markUnread } = await import('./qol/unread.ts');
   const s = { since: 100, at: { a: 500 } };
   assert.equal(isUnread(s, 'a', 600, 'idle'), true);
   assert.equal(isUnread(s, 'a', 400, 'idle'), false);
   assert.equal(isUnread(s, 'a', 600, 'working'), false);
   assert.equal(isUnread(s, 'b', 50, 'waiting'), false, 'older than the baseline');
   assert.equal(isUnread(s, 'b', 150, 'waiting'), true);
+});
+
+test('markUnread clears the saved read time for one chat', async () => {
+  const { markSeen, markUnread, isUnread } = await import('./qol/unread.ts');
+  markSeen('ux', 1000);
+  markUnread('ux');
+  const raw = JSON.parse(localStorage.getItem('canopy.seen'));
+  assert.equal(raw.unread.ux, true);
+  assert.equal(isUnread(raw, 'ux', 500, 'idle'), true);
+});
+
+test('markUnread on a never-opened chat persists and mark read clears it', async () => {
+  const { markUnread, markSeen, isUnread } = await import('./qol/unread.ts');
+  markUnread('cold');
+  const raw = JSON.parse(localStorage.getItem('canopy.seen'));
+  assert.equal(isUnread(raw, 'cold', 50, 'idle'), true);
+  markSeen('cold', 50);
+  assert.equal(JSON.parse(localStorage.getItem('canopy.seen')).unread?.cold, undefined);
+});
+
+test('markSeen clears explicit unread even when read time is already newer', async () => {
+  const { markSeen, markUnread } = await import('./qol/unread.ts');
+  markSeen('hot', 2000);
+  markUnread('hot');
+  markSeen('hot', 100);
+  assert.equal(JSON.parse(localStorage.getItem('canopy.seen')).unread?.hot, undefined);
+});
+
+test('markAllSeen and moveSeen carry or clear the unread map', async () => {
+  const { markUnread, markAllSeen, moveSeen } = await import('./qol/unread.ts');
+  markUnread('bulk-a');
+  markUnread('bulk-b');
+  markAllSeen({ 'bulk-a': 1, 'bulk-b': 2 });
+  const afterAll = JSON.parse(localStorage.getItem('canopy.seen'));
+  assert.equal(afterAll.unread?.['bulk-a'], undefined);
+  assert.equal(afterAll.unread?.['bulk-b'], undefined);
+  markUnread('live:mv');
+  moveSeen('live:mv', 'MAIN-PC:mv');
+  const unread = JSON.parse(localStorage.getItem('canopy.seen')).unread ?? {};
+  assert.equal(unread['MAIN-PC:mv'], true);
+  assert.equal(unread['live:mv'], undefined);
 });
 
 test('budget warns once at 80% and once at 100%, highest first when both are crossed', async () => {

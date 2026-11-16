@@ -79,7 +79,9 @@ test('usage bubble shows remaining and used, Escape closes it; model button open
   const bubble = page.getByTestId('usage-bubble');
   await expect(bubble).toBeVisible();
   await expect(bubble).toContainText('Claude Code usage');
-  await expect(bubble).toContainText('58% remaining');
+  await expect(bubble).toContainText('70% left');
+  await expect(bubble).toContainText('30% used');
+  await expect(bubble).toContainText('58% left');
   await expect(bubble).toContainText('42% used');
   await page.keyboard.press('Escape');
   await expect(bubble).toBeHidden();

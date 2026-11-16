@@ -29,7 +29,7 @@
 .nk-btn-primary::before { background: color-mix(in srgb, var(--accent-fill) 34%, var(--glass-fill)); border-color: color-mix(in srgb, var(--accent-fill) 70%, var(--glass-edge)); box-shadow: var(--glass-highlight), var(--shadow-1); -webkit-backdrop-filter: blur(10px) saturate(160%); backdrop-filter: blur(10px) saturate(160%); }
 .nk-btn-primary:hover:not(:disabled)::before { background: color-mix(in srgb, var(--accent-fill) 48%, var(--glass-fill-hover)); transform: translateY(var(--btn-lift)); box-shadow: var(--glass-highlight), var(--shadow-btn); }
 
-.nk-btn-ghost { color: var(--text-2); }
+.nk-btn-ghost { color: var(--text-primary); }
 .nk-btn-ghost:hover:not(:disabled) { color: var(--text); }
 .nk-btn-ghost:hover:not(:disabled)::before { background: var(--glass-fill-hover); border-color: var(--glass-edge); transform: translateY(var(--btn-lift)); box-shadow: var(--glass-highlight), var(--shadow-btn); }
 
@@ -43,7 +43,7 @@
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   width: var(--icon-btn); height: var(--icon-btn); padding: 0;
   border: 0; border-radius: var(--radius-s);
-  background: transparent; color: var(--text-2);
+  background: transparent; color: var(--text-primary);
   cursor: pointer;
   transition: background-color 120ms var(--ease), color 120ms var(--ease), transform 120ms var(--ease), box-shadow 120ms var(--ease);
 }

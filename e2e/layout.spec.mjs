@@ -74,7 +74,7 @@ async function commonChecks(page) {
 
 test('Home', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
-  await expect(page.locator('[data-chat]').first()).toBeVisible({ timeout: 20_000 }); // first page load of the run warms the server's state; later tests load in about a second
+  await expect.poll(async () => page.locator('[data-chat]').first().isVisible(), { timeout: 45_000 }).toBe(true); // parallel suite cold start can exceed 20s on the first load
   await settle(page);
   await commonChecks(page);
   expect.soft(await noClipping(page, 'nav[aria-label="Canopy"]'), 'sidebar clipping').toEqual([]);

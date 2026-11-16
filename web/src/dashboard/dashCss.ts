@@ -171,30 +171,15 @@ export const dashCss = `
 .dg-layout-form button:disabled { opacity: 0.5; cursor: not-allowed; }
 @container (max-width: 560px) { .dg-repo-row { grid-template-columns: minmax(0, 1fr); gap: 2px; } .dg-repo-name { padding-top: 0; flex-direction: row; gap: 8px; align-items: baseline; } }
 
-/* Home controls: range segments and the layout menu. */
+/* Home controls: kit Segmented and Menu in the header toolbar. */
 .hm-range-seg { flex: none; }
-.hm-menu { position: relative; display: inline-flex; }
-.hm-menu > button { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-control); background: var(--raised); color: var(--text-2); font-size: var(--fs-body); cursor: pointer; }
-.hm-menu > button:hover { background: var(--hover); color: var(--text); }
-.hm-menu > .hm-menu-icon { width: 34px; padding: 0; justify-content: center; }
-.hm-menu > button:focus-visible, .hm-menu-pop button:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
-.hm-menu-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 200px; padding: 6px; display: flex; flex-direction: column; background: var(--raised); border: 1px solid var(--border); border-radius: var(--r-card); box-shadow: var(--shadow-2); }
-.hm-menu-pop button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--r-control); background: transparent; color: var(--text); font-size: var(--fs-body); text-align: left; white-space: nowrap; cursor: pointer; }
-.hm-menu-pop button:hover { background: var(--hover); }
-.hm-menu-check { width: 14px; display: inline-flex; color: var(--accent-text); }
-.hm-menu-pop .hm-menu-edit { margin-top: 4px; border-top: 1px solid var(--border); border-radius: 0 0 var(--r-control) var(--r-control); padding-top: 10px; }
 .hm-more { margin-top: var(--space-2); }
-.hm-dash-actions .dg-seg button { border: 0; background: transparent; padding: 0 10px; font-size: var(--fs-meta); color: var(--text-2); }
-.hm-dash-actions .dg-seg button.is-on { color: var(--on-accent); }
-.hm-dash-actions .dg-seg button:hover { background: transparent; }
-.hm-dash-actions .hm-menu-pop button { border: 0; background: transparent; padding: 8px 10px; }
-.hm-dash-actions .hm-menu-pop button:hover { background: var(--hover); }
 
 /* Info icon and its tooltip: opens on hover and keyboard focus, solid surface so it reads in dark and light. */
 .dg-title { display: inline-flex; align-items: baseline; min-width: 0; }
 .dg-title .dg-info { align-self: center; }
 .dg-info { display: inline-flex; align-items: center; margin-left: 6px; vertical-align: middle; }
-.dg-info-btn { width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1px solid var(--border-strong); background: transparent; color: var(--text-2); font: italic 600 var(--fs-meta)/1 serif; cursor: help; display: inline-flex; align-items: center; justify-content: center; }
+.dg-info-btn { width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1px solid var(--border-strong); background: transparent; color: var(--text-primary); font: italic var(--fw-semibold) var(--fs-meta)/1 var(--font-ui); cursor: help; display: inline-flex; align-items: center; justify-content: center; }
 .dg-info-btn:hover { color: var(--text); background: var(--hover); }
 .dg-info-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .dg-info-tip { position: fixed; z-index: 60; transform: translateX(-50%); width: max-content; max-width: 280px; padding: 8px 10px; border-radius: var(--r-card); color: var(--text); font: 400 var(--fs-meta)/17px inherit; font-family: inherit; white-space: normal; text-align: left; pointer-events: none; }

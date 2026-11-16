@@ -24,6 +24,24 @@ test("a failing feed drops the harness silently", async () => {
   assert.deepEqual((await h.list()).updates.map((u) => u.id), ["codex"]);
 });
 
+test("list invalidates cached updates when installed versions change", async () => {
+  const versions = { claude: "1.0.0" };
+  const calls = [];
+  const h = createHarnessUpdates({
+    installed: async () => versions,
+    fetchImpl: feed({ "@anthropic-ai/claude-code": "2.0.0", "@openai/codex": "0.2.0" }, calls),
+  });
+  assert.equal((await h.list()).updates[0].installed, "1.0.0");
+  versions.claude = "2.0.0";
+  assert.deepEqual(await h.list(), { updates: [] });
+  versions.codex = "0.1.0";
+  assert.deepEqual((await h.list()).updates.map((u) => u.id), ["codex"]);
+  delete versions.codex;
+  assert.deepEqual(await h.list(), { updates: [] });
+  await h.list();
+  assert.equal(calls.length, 5);
+});
+
 test("update runs the fixed command and judges by the version afterwards", async () => {
   let ver = "2.0.0";
   const runs = [];
@@ -52,6 +70,19 @@ test("update reports a stuck version, failures without detail, and 404 for unkno
   assert.equal(r.ok, false);
   assert.ok(!r.error.includes("abc123"));
   await assert.rejects(() => bad.update("cursor"), (e) => e.status === 404);
+});
+
+test("update names the other install when claude update lands somewhere else (CEOPS-386)", async () => {
+  const h = createHarnessUpdates({
+    installed: async () => ({ claude: "2.1.75 (Claude Code)" }),
+    fetchImpl: feed({ "@anthropic-ai/claude-code": "2.1.323" }),
+    run: async () => {},
+    claudePath: async () => "/opt/homebrew/bin/claude",
+    claudeInstalls: async () => [{ path: "/opt/homebrew/bin/claude", version: "2.1.75 (Claude Code)" }, { path: "/n/bin/claude", version: "2.1.323 (Claude Code)" }],
+  });
+  const r = await h.update("claude");
+  assert.equal(r.ok, false);
+  assert.match(r.error, /different install: \/n\/bin\/claude is on 2\.1\.323.*runs \/opt\/homebrew\/bin\/claude, still on 2\.1\.75/);
 });
 
 import { makePlatform } from "./platform.mjs";

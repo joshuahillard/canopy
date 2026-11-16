@@ -59,7 +59,7 @@ for (const scheme of ['dark', 'light']) {
 test('the find bar frame shows focus', async ({ page }) => {
   await page.goto(`${base}/?chat=${encodeURIComponent(`${HOST}:focus-a`)}`);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await page.keyboard.press('Control+f');
+  await page.keyboard.press('ControlOrMeta+f');
   const bar = page.getByRole('search', { name: 'Find in this chat' });
   await expect(bar).toBeVisible();
   await expect(bar.locator('input')).toBeFocused();

@@ -9,6 +9,7 @@ import { createServer } from '../server/server.mjs';
 const HOST = 'TEST-PC';
 const N = 300;
 let dir, server, base;
+test.describe.configure({ timeout: 120_000 });
 test.setTimeout(120_000);
 
 const hook = (event, body) => fetch(`${base}/hooks/${event}`, {

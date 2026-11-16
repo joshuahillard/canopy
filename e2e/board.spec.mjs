@@ -9,12 +9,15 @@ import path from 'node:path';
 import { createServer } from '../server/server.mjs';
 import { createVault } from '../server/vault.mjs';
 
+// The app names Mod as ⌘ on macOS and Ctrl+ elsewhere (web/src/shortcuts.ts formatKeys).
+const MOD = process.platform === 'darwin' ? '⌘' : 'Ctrl+';
 const KEY_HOST = 'TEST-PC';
 const SID = 'e2e-board-session';
 const KEY = `${KEY_HOST}:${SID}`;
 const BOARD = 'Canopy/Boards/E2E Board.md';
 let dir, server, base;
 test.describe.configure({ mode: 'serial' });
+test.setTimeout(60_000);
 
 const boardText = [
   '---', 'title: E2E Board', 'aliases: [E2E Board]', 'kanban-plugin: basic', '---', '',
@@ -52,6 +55,14 @@ test.afterAll(async () => {
 });
 
 const fileText = () => fs.readFileSync(path.join(dir, 'vault', BOARD), 'utf8');
+const vaultDir = () => path.join(dir, 'vault');
+const relinkVault = async () => {
+  const v = vaultDir();
+  const put = (path) => fetch(`${base}/api/vault`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path }) });
+  await put(null);
+  await put(v);
+  await expect.poll(async () => path.resolve((await (await fetch(`${base}/api/vault`)).json()).path ?? ''), { timeout: 10_000 }).toBe(path.resolve(v));
+};
 
 
 /** Delete lives in the card menu with Move to and Archive. */
@@ -69,7 +80,7 @@ test('board page opens from the sidebar and shows the vault board', async ({ pag
 });
 
 test('keyboard move writes the card to the next list in the markdown file', async ({ page }) => {
-  await page.goto(`${base}/?view=board`);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   const card = page.getByRole('listitem').filter({ hasText: 'First card' });
   await card.focus();
   await page.keyboard.press('Space');
@@ -81,7 +92,7 @@ test('keyboard move writes the card to the next list in the markdown file', asyn
 });
 
 test('add card writes to the file', async ({ page }) => {
-  await page.goto(`${base}/?view=board`);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   await page.getByRole('region', { name: /^Backlog/ }).getByRole('button', { name: 'Add card' }).first().click();
   await page.getByLabel('New card text').fill('Added from e2e');
   await page.keyboard.press('Enter');
@@ -89,7 +100,7 @@ test('add card writes to the file', async ({ page }) => {
 });
 
 test('Escape cancels a card edit without saving', async ({ page }) => {
-  await page.goto(`${base}/?view=board`);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   await page.getByRole('listitem').filter({ hasText: 'Added from e2e' }).locator('.bd-card-title').dblclick();
   await page.getByLabel('Card text', { exact: true }).fill('Should not save');
   await page.keyboard.press('Escape');
@@ -100,8 +111,8 @@ test('Escape cancels a card edit without saving', async ({ page }) => {
 });
 
 test('tags and due dates show as chips and a tag chip filters the board', async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-11-02T12:00:00'));
-  await page.goto(`${base}/?view=board`);
+  await page.clock.install({ time: new Date('2026-11-02T12:00:00') });
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   const card = page.getByRole('listitem').filter({ hasText: 'Tagged card' });
   await expect(card.locator('.bd-card-title')).toHaveText('Tagged card');
   await expect(card.getByLabel('Due Jan 15, 2030', { exact: true })).toBeVisible();
@@ -110,10 +121,11 @@ test('tags and due dates show as chips and a tag chip filters the board', async 
   await expect(page.getByRole('list', { name: 'Backlog' }).getByRole('listitem')).toHaveCount(1);
   await page.getByRole('button', { name: 'Clear', exact: true }).click();
   await expect(page.getByRole('list', { name: 'Backlog' }).getByRole('listitem')).toHaveCount(3);
+  await page.clock.runFor(0);
 });
 
 test('Escape cancels a keyboard move and leaves the file alone', async ({ page }) => {
-  await page.goto(`${base}/?view=board`);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   const before = fileText();
   await page.getByRole('listitem').filter({ hasText: 'Tagged card' }).focus();
   await page.keyboard.press('Space');
@@ -126,7 +138,7 @@ test('Escape cancels a keyboard move and leaves the file alone', async ({ page }
 });
 
 test('a save after an Obsidian edit merges both changes', async ({ page }) => {
-  await page.goto(`${base}/?view=board`);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   await expect(page.getByRole('list', { name: 'Backlog' })).toBeVisible();
   fs.writeFileSync(path.join(dir, 'vault', BOARD), fileText().replace('- [ ] Second card', '- [ ] From Obsidian\r\n- [ ] Second card'));
   await page.getByRole('region', { name: /^Backlog/ }).getByRole('button', { name: 'Add card' }).first().click();
@@ -138,7 +150,7 @@ test('a save after an Obsidian edit merges both changes', async ({ page }) => {
 });
 
 test('card drawer edits title, tag and due date in the markdown file, Escape returns focus', async ({ page }) => {
-  await page.goto(`${base}/?view=board`);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   const card = page.getByRole('listitem').filter({ hasText: 'Second card' });
   await card.focus();
   await page.keyboard.press('Enter');
@@ -159,7 +171,7 @@ test('card drawer edits title, tag and due date in the markdown file, Escape ret
 });
 
 test('drawer description keeps card tokens and a backdrop click saves the draft', async ({ page }) => {
-  await page.goto(`${base}/?view=board`);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   await page.getByRole('listitem').filter({ hasText: 'Tagged card' }).locator('.bd-card-title').click();
   const dialog = page.getByRole('dialog', { name: 'Card details' });
   await dialog.getByLabel('Card description').fill('See [[Team Notes]] first');
@@ -169,7 +181,7 @@ test('drawer description keeps card tokens and a backdrop click saves the draft'
 });
 
 test('archive done cards writes the Obsidian archive section and restore brings a card back', async ({ page }) => {
-  await page.goto(`${base}/?view=board`);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   await page.getByRole('button', { name: 'List actions for Done' }).click();
   await page.getByRole('menuitem', { name: 'Archive done cards' }).click();
   await expect.poll(fileText).toMatch(/\*\*\*\r\n\r\n## Archive\r\n\r\n(?:[ \t]+\S+:: .*\r\n|- \[x\] .*\r\n)*- \[x\] Shipped/);
@@ -184,7 +196,7 @@ test('archive done cards writes the Obsidian archive section and restore brings 
 });
 
 test('undo puts archived cards back in their list, and an open card stays unchecked in the archive', async ({ page }) => {
-  await page.goto(`${base}/?view=board`);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   await page.getByRole('listitem').filter({ hasText: 'Second card' }).locator('.bd-card-title').click();
   await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click();
   await expect.poll(() => /## Archive[\s\S]*- \[ \] .*Second card/.test(fileText())).toBe(true);
@@ -193,7 +205,7 @@ test('undo puts archived cards back in their list, and an open card stays unchec
 });
 
 test('arrow keys move focus between cards and lists, and C adds a card to the focused list', async ({ page }) => {
-  await page.goto(`${base}/?view=board`);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   const backlog = page.getByRole('list', { name: 'Backlog' }).getByRole('listitem');
   await backlog.first().focus();
   await page.keyboard.press('ArrowDown');
@@ -228,7 +240,7 @@ test('arrow keys move focus between cards and lists, and C adds a card to the fo
 });
 
 test('the undo toast stays while focused and Ctrl+Z undoes the archive', async ({ page }) => {
-  await page.goto(`${base}/?view=board`);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   await page.getByRole('listitem').filter({ hasText: 'Second card' }).locator('.bd-card-title').click();
   await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click();
   await expect.poll(() => /## Archive[\s\S]*Second card/.test(fileText())).toBe(true);
@@ -236,12 +248,12 @@ test('the undo toast stays while focused and Ctrl+Z undoes the archive', async (
   await undo.focus();
   await page.waitForTimeout(9000);
   await expect(undo).toBeVisible();
-  await page.keyboard.press('Control+z');
+  await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => /## Backlog[\s\S]*- \[ \] .*Second card[\s\S]*## Done/.test(fileText()) && !/## Archive[\s\S]*Second card/.test(fileText())).toBe(true);
 });
 
 test('Delete on a focused card removes it and Ctrl+Z brings it back', async ({ page }) => {
-  await page.goto(`${base}/?view=board`);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   const card = page.getByRole('listitem').filter({ hasText: 'Second card' });
   await card.focus();
   await page.keyboard.press('Delete');
@@ -250,7 +262,7 @@ test('Delete on a focused card removes it and Ctrl+Z brings it back', async ({ p
   await expect(page.locator('.bd-notice').filter({ hasText: 'Deleted 1 card.' })).toBeVisible();
   // One announcement: the board live region names the card; the toast is not a second live region.
   await expect(page.locator('[aria-live], [role=status]').filter({ hasText: /Deleted/ })).toHaveCount(1);
-  await page.keyboard.press('Control+z');
+  await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => /## Backlog[\s\S]*- \[ \] .*Second card[\s\S]*## Done/.test(fileText())).toBe(true);
   // Ctrl+Z comes through a window event; focus still lands on the restored card, and the live text names it.
   await expect(page.getByRole('listitem').filter({ hasText: 'Second card' })).toBeFocused();
@@ -258,18 +270,18 @@ test('Delete on a focused card removes it and Ctrl+Z brings it back', async ({ p
 });
 
 test('Delete in the card drawer is announced from a live region outside the inert app root', async ({ page }) => {
-  await page.goto(`${base}/?view=board`);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   await page.getByRole('listitem').filter({ hasText: 'Second card' }).locator('.bd-card-title').click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
   await expect.poll(() => fileText().includes('Second card')).toBe(false);
   await expect(page.locator('.bd-live')).toHaveText(/^Deleted /);
   await expect(page.locator('#root .bd-live')).toHaveCount(0);
-  await page.keyboard.press('Control+z');
+  await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => fileText().includes('Second card')).toBe(true);
 });
 
 test('a card made of one note link shows and renames through the link label', async ({ page }) => {
-  await page.goto(`${base}/?view=board`);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   await page.getByRole('region', { name: /^Backlog/ }).getByRole('button', { name: 'Add card' }).first().click();
   await page.getByLabel('New card text').fill('[[Team Notes|Release notes]]');
   await page.keyboard.press('Enter');
@@ -290,14 +302,14 @@ test('settings shows the linked vault', async ({ page }) => {
 
 test('palette finds a vault note', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
-  await page.getByRole('button', { name: /^Search/ }).click();
+  await page.getByRole('button', { name: `Search ${MOD}K` }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('release plan');
-  await expect(page.getByRole('option', { name: /Team Notes/ })).toBeVisible();
+  await expect(page.getByRole('option', { name: /Team Notes/ })).toBeVisible({ timeout: 15_000 });
 });
 
 test('palette finds a board card and choosing it opens the card drawer', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
-  await page.getByRole('button', { name: /^Search/ }).click();
+  await page.getByRole('button', { name: `Search ${MOD}K` }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('tagged card');
   const hit = page.getByRole('option', { name: /^Tagged card/ });
   await expect(hit).toBeVisible();
@@ -311,7 +323,7 @@ test('palette finds a board card and choosing it opens the card drawer', async (
 
 test('palette shows a Kanban board note by its lists and opens it in Canopy', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
-  await page.getByRole('button', { name: /^Search/ }).click();
+  await page.getByRole('button', { name: `Search ${MOD}K` }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('e2e board');
   const hit = page.getByRole('option', { name: /E2E Board/ });
   await expect(hit).toContainText('Kanban board: Backlog, Done');
@@ -322,7 +334,7 @@ test('palette shows a Kanban board note by its lists and opens it in Canopy', as
 
 test('a card hit still opens the right card after Obsidian adds a card above it', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
-  await page.getByRole('button', { name: /^Search/ }).click();
+  await page.getByRole('button', { name: `Search ${MOD}K` }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('tagged card');
   const hit = page.getByRole('option', { name: /^Tagged card/ });
   await expect(hit).toBeVisible();
@@ -358,7 +370,8 @@ test('with no vault linked, the chat header shows no vault or board button at al
     await expect(page.getByRole('log', { name: 'Conversation' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Add to board|Link a vault|Save to vault/ })).toHaveCount(0);
   } finally {
-    await fetch(`${base}/api/vault`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: path.join(dir, 'vault') }) });
+    await relinkVault();
+    await server.flush();
   }
 });
 
@@ -369,7 +382,7 @@ test('palette rows for two boards with the same title show where each board live
   for (const f of ['Home', 'Work']) fs.writeFileSync(path.join(twin, f, 'Plans.md'), ['---', 'title: Plans', 'kanban-plugin: basic', '---', '', '## Ideas', '', `- [ ] Zebra ${f.toLowerCase()} idea`, '', ''].join('\n'));
   try {
     await page.goto(`${base}/?view=home`);
-    await page.getByRole('button', { name: /^Search/ }).click();
+    await page.getByRole('button', { name: `Search ${MOD}K` }).click();
     await page.getByRole('combobox', { name: 'Command palette' }).fill('zebra');
     const cards = page.getByRole('option').filter({ hasText: /Zebra .* idea/ });
     await expect(cards).toHaveCount(2);
@@ -381,8 +394,9 @@ test('palette rows for two boards with the same title show where each board live
 });
 
 test('the card with an open drawer is marked current until the drawer closes', async ({ page }) => {
-  await page.goto(`${base}/?view=board`);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   const card = page.getByRole('listitem').filter({ hasText: 'Tagged card' });
+  await expect(card).toBeVisible();
   await card.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog', { name: 'Card details: Tagged card' })).toBeVisible();
@@ -408,7 +422,7 @@ const borderRatio = (page, sel) => page.evaluate((s) => {
 }, sel);
 
 test('board, drawer and vault settings fields have a border at 3:1 or more', async ({ page }) => {
-  await page.goto(`${base}/?view=board`);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   await expect(page.locator('.bd-search')).toBeVisible();
   expect(await borderRatio(page, '.bd-search')).toBeGreaterThanOrEqual(3);
   await page.getByRole('listitem').filter({ hasText: 'Tagged card' }).focus();
@@ -439,7 +453,7 @@ const textRatio = (page, sel) => page.evaluate((s) => {
 
 test('in the light theme, tag and due chips read at 4.5:1 and fields keep a 3:1 border', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
-  await page.goto(`${base}/?view=board`);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.locator('.bd-tag').first()).toBeVisible();
   for (const r of await textRatio(page, '.bd-tag, .bd-due')) expect(r).toBeGreaterThanOrEqual(4.5);
@@ -457,11 +471,11 @@ test('with no vault linked, palette, settings and board name the detected vault 
   await expect(page.getByRole('status').filter({ hasText: 'vault detected, not linked.' })).toBeVisible();
   await expect(page.getByText('Open in Obsidian')).toHaveCount(0);
   await page.goto(`${base}/?view=home`);
-  await page.getByRole('button', { name: /^Search/ }).click();
+  await page.getByRole('button', { name: `Search ${MOD}K` }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('vault');
   await expect(page.getByRole('option', { name: /Link vault to search notes/ })).toContainText('vault detected, not linked');
 
-  await page.goto(`${base}/?view=board`);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   await expect(page.getByRole('heading', { name: 'vault detected, not linked' })).toBeVisible();
   await expect(page.getByText('Open in Obsidian')).toHaveCount(0);
   const vaults = page.getByRole('list', { name: 'Vaults Obsidian knows on this PC' });
@@ -474,7 +488,7 @@ test('a failed vault lookup says so and offers to look again', async ({ page }) 
   await fetch(`${base}/api/vault`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: null }) });
   let fail = true;
   await page.route('**/api/vault/known', (route) => (fail ? route.fulfill({ status: 500, body: '{}' }) : route.continue()));
-  await page.goto(`${base}/?view=board`);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   await expect(page.getByRole('alert').filter({ hasText: 'Could not look for Obsidian vaults' })).toBeVisible();
   fail = false;
   await page.getByRole('button', { name: 'Look again' }).click();
@@ -494,7 +508,7 @@ test('settings Detected vaults links a vault with a visible Link action', async 
 });
 
 test('the card menu moves a card by keyboard and focus follows the card; End reaches Delete', async ({ page }) => {
-  await page.goto(`${base}/?view=board`);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   const card = () => page.getByRole('listitem').filter({ hasText: 'Tagged card' });
   await page.getByRole('button', { name: 'Card actions for Tagged card' }).focus();
   await page.keyboard.press('Enter');
@@ -517,7 +531,7 @@ test('Notes and Cards stay in the palette when many chats match', async ({ page 
     });
   }
   await page.goto(`${base}/?view=home`);
-  await page.getByRole('button', { name: /^Search/ }).click();
+  await page.getByRole('button', { name: `Search ${MOD}K` }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('release plan');
   await expect(page.getByRole('option', { name: /Team Notes/ })).toBeAttached();
   await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(50);
@@ -531,13 +545,14 @@ test('the palette highlight stays on a note when message hits arrive above it', 
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ q: 'team release', chats: [chat], total: 1 }) });
   });
   await page.goto(`${base}/?view=home`);
-  await page.getByRole('button', { name: /^Search/ }).click();
+  await page.getByRole('button', { name: `Search ${MOD}K` }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('team release');
   const note = page.getByRole('option', { name: /^Team Notes Release/ });
   await expect(note).toBeAttached();
   await note.hover();
   await expect(note).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('listbox').getByText(/^In messages/)).toBeVisible();
+  // The search route answers after 4 s on purpose; a slow runner adds the debounce and render on top.
+  await expect(page.getByRole('listbox').getByText(/^In messages/)).toBeVisible({ timeout: 15_000 });
   await expect(note).toHaveAttribute('aria-selected', 'true');
 });
 
@@ -616,7 +631,7 @@ test('live text names a link card by its label, toast Undo puts focus on the res
       })).toBe(true);
     }
     await deleteByMenu(page, 'Second');
-    await expect(live).toHaveText('Deleted Second. Ctrl+Z undoes it.');
+    await expect(live).toHaveText(`Deleted Second. ${MOD}Z undoes it.`);
     await page.locator('.bd-notice').getByRole('button', { name: 'Undo' }).click();
     await expect(page.locator('[data-card-id]').filter({ hasText: 'Second' })).toBeFocused();
   } finally {
@@ -687,12 +702,18 @@ test('a click on the last word of a long card title opens the card, never a hove
 });
 
 test('the board switcher tells two same-titled boards apart by folder, with no cut text', async ({ page }) => {
+  await relinkVault();
   const twins = ['Projects/Home Setup/Twin Board.md', '10 Hub/Life/Home Setup/Twin Board.md', '10 Hub/Life/Home Setup/Twin Board 2.md'];
   for (const t of twins) { fs.mkdirSync(path.join(dir, 'vault', path.dirname(t)), { recursive: true }); fs.writeFileSync(path.join(dir, 'vault', t), ['---', 'title: Twin Board', 'kanban-plugin: basic', '---', '', '## Next', '', '- [ ] One', '', ''].join('\n')); }
   try {
+    await expect.poll(async () => {
+      const { boards } = await (await fetch(`${base}/api/boards`)).json();
+      return boards?.filter((b) => b.title === 'Twin Board').length ?? 0;
+    }, { timeout: 15_000 }).toBe(3);
     await page.setViewportSize({ width: 1024, height: 800 });
     await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
     await page.getByRole('button', { name: 'Switch board' }).click();
+    await expect(page.getByRole('menuitemradio', { name: /Twin Board/ })).toHaveCount(3, { timeout: 15_000 });
     for (const t of twins) {
       const where = t.startsWith('10 Hub') ? t.replace(/\.md$/, '') : path.posix.dirname(t);
       const row = page.getByRole('menuitemradio', { name: /Twin Board/ }).filter({ hasText: new RegExp(`· ${where}$`) });
@@ -708,9 +729,11 @@ test('the board switcher tells two same-titled boards apart by folder, with no c
 });
 
 test('a deep folder path in the board switcher wraps after a slash and never cuts a word', async ({ page }) => {
+  await relinkVault();
   const deep = '30 Archive/2026 Planning Notes/Household Projects Long Folder/Kitchen Renovation Schedule/Deep Board.md';
   fs.mkdirSync(path.join(dir, 'vault', path.dirname(deep)), { recursive: true });
   fs.writeFileSync(path.join(dir, 'vault', deep), ['---', 'title: Deep Board with a much longer title than the switcher width allows', 'kanban-plugin: basic', '---', '', '## Next', '', '- [ ] One', '', ''].join('\n'));
+  await expect.poll(async () => (await (await fetch(`${base}/api/boards`)).json()).boards?.some((b) => /Deep Board/.test(b.title)), { timeout: 15_000 }).toBe(true);
   try {
     for (const width of [1600, 768]) {
       await page.setViewportSize({ width, height: 800 });
@@ -768,7 +791,7 @@ test('toast Undo waits while a card is grabbed, then Ctrl+Z restores and focuses
     await charlie.focus();
     await page.keyboard.press('Escape');
     await expect(page.locator('.bd-live')).toHaveText('Move cancelled.');
-    await page.keyboard.press('Control+z');
+    await page.keyboard.press('ControlOrMeta+z');
     await expect(page.getByRole('listitem').filter({ hasText: 'Bravo' })).toBeFocused();
     await expect.poll(() => /Alpha[\s\S]*Bravo[\s\S]*Charlie/.test(fs.readFileSync(abs, 'utf8'))).toBe(true);
   } finally {

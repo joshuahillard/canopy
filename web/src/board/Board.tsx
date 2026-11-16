@@ -53,7 +53,12 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   useEffect(() => {
     if (!undo) return;
     let t = 0;
-    const tick = () => { const el = toastEl.current; if (el && (el.matches(':hover') || el.contains(document.activeElement))) t = window.setTimeout(tick, 1000); else setUndo(null); };
+    const tick = () => {
+      const el = toastEl.current;
+      const held = el && (el.matches(':hover') || el.contains(document.activeElement));
+      if (held) t = window.setTimeout(tick, 1000);
+      else setUndo(null);
+    };
     t = window.setTimeout(tick, 8000);
     return () => window.clearTimeout(t);
   }, [undo]);
@@ -460,7 +465,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   };
   const undoLast = () => {
     // A grabbed card owns focus and its own Escape; Undo waits until it drops, as Ctrl+Z does.
-    if (!undo || grab || undo.path !== path || undo.after !== board) return;
+    if (!undo || grabRef.current || undo.path !== path || undo.after !== board) return;
     const back = undo.before.lists.flatMap((l) => l.cards).filter((c) => !board.lists.some((l) => l.cards.some((x) => x.id === c.id)));
     const restored = commit(undo.before, null, undo.before); setUndo(null);
     setAnnounce(back.length === 1 ? `Restored ${nameOf(back[0])}.` : back.length ? `Restored ${back.length} cards.` : 'Undone.');
@@ -589,7 +594,13 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       cancel();
       refocusCard(grab.cardId);
     };
-    const onFocus = (e: FocusEvent) => { if ((e.target as HTMLElement | null)?.dataset?.cardId !== grab.cardId) cancel(); };
+    const onFocus = (e: FocusEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.dataset?.cardId === grab.cardId) return;
+      // Disabled Undo shares the notice; focusing it must not cancel grab or Undo could run on click.
+      if (t?.closest('.bd-notice-btn')) return;
+      cancel();
+    };
     window.addEventListener('keydown', onKey, true);
     document.addEventListener('focusin', onFocus);
     return () => { window.removeEventListener('keydown', onKey, true); document.removeEventListener('focusin', onFocus); };
@@ -894,7 +905,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       {createPortal(<>
         <div className="sr-only bd-live" aria-live="polite" aria-atomic="true"><span key={said.n}>{said.text}</span></div>
         {notice ? <div className="bd-notice glass" role="status">{notice}</div>
-          : undo && undo.path === path && undo.after === board && <div ref={toastEl} className="bd-notice glass">{undo.text}
+          : undo && undo.path === path && undo.after === board && <div ref={toastEl} tabIndex={-1} className="bd-notice glass">{undo.text}
             <button type="button" className="bd-notice-btn" aria-disabled={grab ? true : undefined} aria-keyshortcuts={undo.keys ? [...new Set(['Control', 'Meta'].map((m) => undo.keys.replace('Mod', m)))].join(' ') : undefined} onClick={undoLast}>Undo</button>
             {undo.keys && <kbd className="bd-notice-key">{formatKeys(undo.keys)}</kbd>}</div>}
       </>, document.body)}

@@ -22,3 +22,9 @@ export function meterWindows(l: Limits | null): { name: string; w: Win }[] {
   if (!l) return [];
   return [{ name: '5h', w: l.session }, { name: 'Weekly', w: l.weekly }].filter((m): m is { name: string; w: Win } => !!m.w);
 }
+
+/** Usage popover lists every provider window; missing session usage stays visible as not reported. */
+export function usageMeterRows(l: Limits | null): { name: string; w: Win | null }[] {
+  if (!l) return [];
+  return [{ name: '5h', w: l.session }, { name: 'Weekly', w: l.weekly }];
+}

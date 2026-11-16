@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent, KeyboardEvent } from 'react';
-import { createProject, SWATCHES } from './projects';
+import type { FormEvent } from 'react';
+import { CreateProjectError, createProject, SWATCHES, type ProjectField } from './projects';
 import type { ServerProject } from './projects';
 import { usePlaced } from './ProjectRow';
 import { FolderPickButton } from '../FolderBrowser';
@@ -10,6 +10,9 @@ import { hostLabel, hostNames, localHost } from '../machines';
 /** The form behind the + on the Projects heading: name, machine, folder and color. */
 export function NewProject({ onClose, onCreated }: { onClose: () => void; onCreated: (p: ServerProject) => void }) {
   const ref = useRef<HTMLFormElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const hostRef = useRef<HTMLSelectElement>(null);
+  const folderRef = useRef<HTMLInputElement>(null);
   usePlaced(ref, 12);
   const hosts = hostNames();
   const [name, setName] = useState('');
@@ -17,14 +20,28 @@ export function NewProject({ onClose, onCreated }: { onClose: () => void; onCrea
   const [folder, setFolder] = useState('');
   const [color, setColor] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [errorField, setErrorField] = useState<ProjectField | null>(null);
   const [busy, setBusy] = useState(false);
   const local = host === localHost();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('input')?.focus();
-    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.('.nk-scrim')) onClose(); };
+  }, []);
+
+  useEffect(() => {
+    if (!error) return;
+    const target = { name: nameRef, host: hostRef, folder: folderRef, color: nameRef }[errorField ?? 'name'];
+    target.current?.focus();
+  }, [error, errorField]);
+
+  useEffect(() => {
+    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.('.nk-scrim')) onCloseRef.current(); };
+    const esc = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onCloseRef.current(); } };
     document.addEventListener('mousedown', down);
-    return () => document.removeEventListener('mousedown', down);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', esc); };
   }, []);
 
   const submit = (e: FormEvent) => {
@@ -32,26 +49,29 @@ export function NewProject({ onClose, onCreated }: { onClose: () => void; onCrea
     if (busy) return;
     setBusy(true);
     setError('');
+    setErrorField(null);
     createProject({ name: name.trim(), host, folder: folder.trim(), color }).then(
       (p) => { onCreated(p); onClose(); },
-      (err: Error) => { setError(err.message); setBusy(false); },
+      (err: unknown) => {
+        if (err instanceof CreateProjectError) { setErrorField(err.field); setError(err.message); }
+        else setError(err instanceof Error ? err.message : String(err));
+        setBusy(false);
+      },
     );
   };
-  const keys = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
-
   return (
-    <form ref={ref} role="dialog" aria-label="New project" onKeyDown={keys} onSubmit={submit} className="glass aw-proj-menu aw-proj-new">
+    <form ref={ref} role="dialog" aria-label="New project" onSubmit={submit} className="glass aw-proj-menu aw-proj-new">
       <label>Project name
-        <input type="text" value={name} maxLength={60} required onChange={(e) => setName(e.target.value)} />
+        <input ref={nameRef} type="text" value={name} maxLength={60} required onChange={(e) => setName(e.target.value)} />
       </label>
       <label>Machine
-        <select value={host} onChange={(e) => setHost(e.target.value)}>
+        <select ref={hostRef} value={host} onChange={(e) => setHost(e.target.value)}>
           {hosts.map((h) => <option key={h} value={h}>{hostLabel(h)}{h === localHost() ? ' (this PC)' : ''}</option>)}
         </select>
       </label>
       <label>Folder
         <span className="flex items-center gap-1">
-          <input type="text" value={folder} required spellCheck={false} placeholder={local ? (isMac() ? '/Users/you/Developer/project' : 'C:/Users/you/project') : 'Absolute path on that machine'} onChange={(e) => setFolder(e.target.value)} />
+          <input ref={folderRef} type="text" value={folder} required spellCheck={false} placeholder={local ? (isMac() ? '/Users/you/Developer/project' : 'C:/Users/you/project') : 'Absolute path on that machine'} onChange={(e) => setFolder(e.target.value)} />
           {local && <FolderPickButton start={folder} onChoose={setFolder} />}
         </span>
         <small>{local ? 'Must be an existing folder on this PC.' : 'Typed as an absolute path; it is not checked until a chat runs there.'}</small>

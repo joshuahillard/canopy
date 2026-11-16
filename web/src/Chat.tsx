@@ -5,7 +5,8 @@ import { ArrowDown, FileDiff, Network, Pencil, Pin, Star } from 'lucide-react';
 import type { Session, State } from './shared';
 import { Button, IconButton } from './ui';
 import { useReducedMotionLive } from './ui/motion';
-import { liveIdFromKey, liveKey, updateSession, type LiveSessionInfo, type LiveStatus } from './api';
+import { liveIdFromKey, liveKey, updateSession, type AttachmentMeta, type LiveSessionInfo, type LiveStatus } from './api';
+import { UserAttachments } from './UserAttachments';
 import { ENGINES, engineOf } from './models';
 import { TEAM } from './team';
 import { ChatVaultButtons } from './vault/ChatVaultButtons'; // board lane
@@ -14,8 +15,8 @@ import { COMMAND_EVENT } from './useShortcuts';
 import { useFullTrails } from './canopy/useFullTrails';
 import { useLiveSessions, useSession, useSessionHistory, useTitles, type ChatItem } from './useSession';
 import { Markdown, markdownStyles } from './markdown';
-import { cleanTitle } from './sessions';
-import { ChatActions, isAutomaticContinuation } from './chatActions';
+import { openChatTitle } from './chatTitle';
+import { ChatActions } from './chatActions';
 import { ChatLinearButton } from './connectors/ChatLinearButton';
 import { VineLeaf } from './canopy/Vine';
 import { RecapCard } from './canopy/ChatRecap';
@@ -28,26 +29,29 @@ import { markSeen } from './qol/unread';
 import { loadDraft, saveDraft } from './qol/drafts';
 import { ExportMenu } from './qol/ExportMenu';
 import { FilesPanel } from './qol/FilesPanel';
+import { sessionHasFileEdits } from './qol/fileChanges';
 import { FindBar } from './qol/FindBar';
 import { stepTurn } from './qol/turns';
 import type { ExportMeta, ExportRow } from './qol/exportChat';
 import { localHost } from './machines';
 
-import { basename, conversationRows, stepLabel, type Row, type ToolRow } from './chatRows';
+import { conversationRows, stepLabel, type Row, type ToolRow } from './chatRows';
 import { Grow, Settle, ToolRun, WorkingLeaves } from './ChatSteps';
 import { Composer, errorText } from './Composer';
 
 export { stepLabel };
 
 
-const MessageRow = memo(function MessageRow({ id, ts, text, mine, streaming, captureLimited, first, enter, retryText, onQuote, onSend, onOpenTree, link }: {
+const MessageRow = memo(function MessageRow({ id, ts, text, mine, streaming, captureLimited, first, enter, retryText, onQuote, onSend, onOpenTree, link, attachments, sessionId }: {
   id: string; ts?: string; text: string; mine: boolean; streaming?: boolean; captureLimited?: boolean; first: boolean; enter: boolean; retryText?: string; link?: string;
+  attachments?: AttachmentMeta[]; sessionId?: string | null;
   onQuote?: (text: string) => void; onSend?: (text: string) => void; onOpenTree?: () => void;
 }) {
   return <Settle enter={enter} className={`group/reply relative ${mine && !first ? 'mt-10 mb-6' : 'my-6'}`}>
     <div data-message-id={id} data-mine={mine || undefined} title={ts ? new Date(ts).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : undefined} aria-live={mine ? undefined : 'off'} className={mine ? 'ml-auto w-fit max-w-[80%] text-left whitespace-pre-wrap break-words rounded-[var(--radius-m)] border border-white/5 border-t-white/10 bg-raised/65 px-[14px] py-[10px] text-[length:var(--text-bubble)] leading-[1.6] text-text backdrop-blur-md' : 'min-w-0 w-full text-text'}>
       <span className="sr-only">{mine ? 'You: ' : 'Assistant: '}</span>
-      {mine ? text : streaming ? <Grow><Markdown text={text} streaming /></Grow> : <Markdown text={text} />}
+      {mine ? (text ? text : null) : streaming ? <Grow><Markdown text={text} streaming /></Grow> : <Markdown text={text} />}
+      {mine && sessionId && attachments?.length ? <UserAttachments sessionId={sessionId} attachments={attachments} /> : null}
       {captureLimited && <p className="mt-2 text-[13px] text-text-2">Saved excerpt. Capture was limited to 2,000 characters.</p>}
     </div>
     {mine ? <ChatActions mine text={text} onRetry={onSend ? () => onSend(text) : undefined} />
@@ -56,7 +60,8 @@ const MessageRow = memo(function MessageRow({ id, ts, text, mine, streaming, cap
   </Settle>;
 }, (a, b) => a.id === b.id && a.text === b.text && a.mine === b.mine && a.streaming === b.streaming && a.captureLimited === b.captureLimited
   && a.first === b.first && a.retryText === b.retryText && a.onQuote === b.onQuote && a.link === b.link && a.ts === b.ts
-  && a.onSend === b.onSend && a.onOpenTree === b.onOpenTree);
+  && a.onSend === b.onSend && a.onOpenTree === b.onOpenTree && a.sessionId === b.sessionId
+  && JSON.stringify(a.attachments) === JSON.stringify(b.attachments));
 
 const POD: Partial<Record<LiveStatus, string>> = { starting: 'Pod starting', ended: 'Pod ended', error: 'Pod failed' };
 /** Team chats: agent, repo, pod state and start time under the title. */
@@ -130,8 +135,9 @@ function LoadAll({ load }: { load: () => Promise<void> }) {
 export const earlierMissing = (events: { event: string; source?: string }[]) =>
   events.length > 0 && !events.some((e) => e.event === 'SessionStart' && (!e.source || e.source === 'startup'));
 
-function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggleCanopy, active, refresh, mascot }: {
+function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggleCanopy, active, refresh, mascot, sessionKey, state, lives }: {
   session: Session | null; info: LiveSessionInfo | null; liveId: string | null; live: boolean; onOpenTree?: () => void; canopyOpen?: boolean; onToggleCanopy?: () => void; active: boolean; refresh: () => void; mascot: boolean;
+  sessionKey?: string; state: State; lives: LiveSessionInfo[];
 }) {
   const titles = useTitles();
   const handle = useSession(liveId);
@@ -267,17 +273,15 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
 
   const results = handle.items.filter((item): item is Extract<ChatItem, { kind: 'result' }> => item.kind === 'result');
   const { tokens, cost, estimated } = chatTotals(session, results);
-  const firstUser = handle.items.find(item => item.kind === 'user' && item.text.trim() && !item.text.trimStart().startsWith('<') && !isAutomaticContinuation(item.text));
-  const firstAsk = (history.firstAsk && !isAutomaticContinuation(history.firstAsk) ? history.firstAsk : undefined) || (firstUser?.kind === 'user' ? firstUser.text : undefined)
-    || session?.trail.find(t => t.kind === 'ask' && !t.agent_id && t.iteration === 1 && !isAutomaticContinuation(t.text))?.text;
-  const synopsis = session ? titles[session.key] : undefined;
-  const renamed = info?.renamed ? info.title : undefined;
-  const title = renamed || synopsis || cleanTitle(firstAsk || info?.title || session?.project || (info?.cwd ? basename(info.cwd) : 'Chat'));
+  const fileSessionId = session?.session_id ?? info?.claudeSessionId;
+  const showFiles = Boolean(fileSessionId && session && sessionHasFileEdits(session));
+  const titleKey = sessionKey ?? session?.key ?? '';
+  const title = useMemo(() => openChatTitle(titleKey, state, lives, titles), [titleKey, state.sessions, lives, titles]);
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
     <div className="dg-field-pin !absolute inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
     <style>{markdownStyles}</style>
     <Header title={title} loading={loading} liveId={liveId} chatKey={chatKey} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} onUpdated={refresh}
-      onFiles={!TEAM && session?.session_id ? () => setFilesOpen(true) : undefined}
+      onFiles={!TEAM && showFiles ? () => setFilesOpen(true) : undefined}
       meta={TEAM && info ? teamMeta(info) : undefined}
       exportData={() => ({ rows, meta: { title, host: info?.host ?? session?.host ?? localHost(), cwd: info?.cwd ?? session?.cwd, branch: session?.git_branch, model: info?.model ?? session?.model,
         started: session?.started ?? info?.created, updated: session?.last_seen ?? info?.updated, tokens, cost, estimated, status: busy ? 'working' : session?.status ?? info?.status, partial: !!liveId && handle.hasEarlier } })}
@@ -308,7 +312,8 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
           if (row.kind === 'error') return <p key={row.key} role="alert" className="my-3 text-[13px] text-stale">{row.text}</p>;
           if (row.kind === 'continuation') return <p key={row.key} className="my-3 text-center text-[12px] text-text-3">Continued automatically</p>;
           return <MessageRow key={row.key} id={row.key} ts={row.ts} text={row.text} mine={row.mine} streaming={row.streaming} captureLimited={row.captureLimited} first={row.key === rows[0]?.key}
-            enter={enteringMessages.has(row.key)} retryText={row.retryText} link={chatKey && row.ts ? messageLink(chatKey, row.ts) : undefined} onQuote={liveId ? quote : undefined} onSend={liveId ? send : undefined} onOpenTree={onOpenTree ? openTree : undefined} />;
+            enter={enteringMessages.has(row.key)} retryText={row.retryText} link={chatKey && row.ts ? messageLink(chatKey, row.ts) : undefined} attachments={row.attachments} sessionId={liveId}
+            onQuote={liveId ? quote : undefined} onSend={liveId ? send : undefined} onOpenTree={onOpenTree ? openTree : undefined} />;
         })}
         {!loading && !busy && session && <RecapCard session={session} onOpenPanel={onOpenTree} />}
         {busy && <div role="status" className="relative my-3 ml-[20px] flex min-h-9 items-center gap-2 py-2 text-[length:var(--text-meta)] text-text-2">
@@ -317,10 +322,10 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
       </div>
     </div>
     </div>
-    <FilesPanel open={filesOpen} onClose={() => setFilesOpen(false)} host={session?.host ?? info?.host ?? localHost()} sessionId={session?.session_id} title={title} />
+    <FilesPanel open={filesOpen} onClose={() => setFilesOpen(false)} host={session?.host ?? info?.host ?? localHost()} sessionId={fileSessionId} title={title} />
     <div className="relative flex max-h-[85%] shrink-0 flex-col">
       {away && (
-        <button type="button" onClick={jump} className="glass absolute bottom-full left-1/2 z-10 mb-2 inline-flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-full px-3 text-[13px] text-text-2 hover:text-text">
+        <button type="button" onClick={jump} className="glass absolute bottom-full left-1/2 z-10 mb-2 inline-flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-full px-3 text-[13px] text-text hover:bg-[var(--hover)]">
           <ArrowDown size={14} aria-hidden />Latest
         </button>
       )}
@@ -339,5 +344,6 @@ export function Chat({ session, state, live, onOpenTree, canopyOpen, onToggleCan
   const info = sessions.find((s) => s.id === liveId) ?? null;
   const current = selected ?? (info?.claudeSessionId ? Object.values(state.sessions).find((s) => s.session_id === info.claudeSessionId) ?? null : null);
   if (!liveId && !current) return <div className="flex h-full items-center justify-center text-sm text-text-2">Choose a chat from the sidebar.</div>;
-  return <ChatPane key={liveId ?? current?.key} session={current} info={info} liveId={liveId} live={live} onOpenTree={onOpenTree} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} active={active} refresh={refresh} mascot={mascot} />;
+  return <ChatPane key={liveId ?? current?.key} session={current} info={info} liveId={liveId} live={live} onOpenTree={onOpenTree} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} active={active} refresh={refresh} mascot={mascot}
+    sessionKey={sessionKey} state={state} lives={sessions} />;
 }

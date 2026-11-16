@@ -7,7 +7,13 @@ export function handoffBrief(meta, log, fromLabel) {
   const turns = [];
   const files = new Set();
   for (const ev of log) {
-    if (ev.type === "user" && ev.text) turns.push(`User:\n${clip(ev.text, 6000)}`);
+    if (ev.type === "user") {
+      const names = Array.isArray(ev.attachments) ? ev.attachments.map((a) => a.name).filter(Boolean) : [];
+      if (!ev.text?.trim() && !names.length) continue;
+      const body = ev.text?.trim() ? clip(ev.text, 6000) : "";
+      const att = names.length ? (body ? `\n(attachments: ${names.join(", ")})` : `User attached: ${names.join(", ")}`) : "";
+      turns.push(body ? `User:\n${body}${att}` : att);
+    }
     else if (ev.type === "assistant_text" && ev.text?.trim()) turns.push(`${fromLabel}:\n${clip(ev.text, 6000)}`);
     else if (ev.type === "tool_use" && ev.name) {
       const p = PATH_KEYS.map((k) => ev.input?.[k]).find((v) => typeof v === "string");

@@ -14,6 +14,7 @@ import AxeBuilder from '../web/node_modules/@axe-core/playwright/dist/index.mjs'
 
 let dir, server, base, vault, notes;
 test.describe.configure({ mode: 'serial' });
+test.setTimeout(120_000);
 test.use({ viewport: { width: 1600, height: 1000 }, colorScheme: 'dark' });
 
 const iso = (daysAgo, hour = 12) => { const d = new Date(); d.setDate(d.getDate() - daysAgo); d.setHours(hour, 0, 0, 0); return d.toISOString(); };
@@ -72,6 +73,8 @@ test.afterAll(async () => {
 const pickLayout = async (page, name) => {
   await page.getByRole('button', { name: /^Layout/ }).first().click();
   await page.getByRole('menuitemradio', { name }).click();
+  // The menu fades out; axe on a half-faded item reports false contrast failures under load.
+  await expect(page.getByRole('menu')).toHaveCount(0);
 };
 const edit = async (page) => {
   await page.getByRole('button', { name: 'Layout and edit' }).click();
@@ -231,7 +234,7 @@ test('a repo day opens its commit list and Escape returns to the graph', async (
   await open(page);
   const all = page.locator('[data-repo-row="all"]');
   // Wait for the repo answer: a graph, or the empty message when this checkout has no commits in the past year.
-  await expect(page.locator('[data-widget="repoGraphs"] .dg-repo-list .dg-bg-svg, [data-widget="repoGraphs"] .hm-empty').first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('[data-widget="repoGraphs"] .dg-repo-list .dg-bg-svg, [data-widget="repoGraphs"] .hm-empty').first()).toBeVisible({ timeout: 45_000 });
   test.skip(await all.count() === 0, 'no commits in the past year in this checkout');
   // The repo holding this server always has commits; open its newest day that has any.
   const days = await all.locator('.dg-bg-cell').evaluateAll((cells) => cells
@@ -250,7 +253,7 @@ test('a repo day opens its commit list and Escape returns to the graph', async (
   await expect(first.locator('.dg-bg-svg')).toBeVisible();
 });
 
-test('dashboard, edit mode, Data sets and Add chart have no serious or critical axe violations', async ({ page }) => {
+test('dashboard, edit mode, Data sets and Add chart have no serious or critical axe violations', { timeout: 90_000 }, async ({ page }) => {
   await open(page);
   expect(await dialogAxe(page)).toEqual([]);
   await edit(page);

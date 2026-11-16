@@ -44,3 +44,11 @@ test('the Inbox page shows a connectors load error and Refresh reloads the list 
 test('hiding every team clears an old error', () => {
   assert.match(src('./InboxView.tsx'), /if \(teamIds && !teamIds\.length\) \{ setError\(''\); setItems\(\[\]\); return; \}/);
 });
+
+test('a failed GitHub items fetch stops loading and offers sign-in or retry', () => {
+  const v = src('./InboxView.tsx');
+  assert.match(v, /setItems\(\[\]\)/);
+  assert.match(v, /inboxAuthError\(e\)/);
+  assert.match(v, /SignInPanel/);
+  assert.match(v, /Retry<\/Button>/);
+});

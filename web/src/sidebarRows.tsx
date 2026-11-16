@@ -2,8 +2,9 @@ import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import type { State } from './shared';
 import type { CurrentTool, SessionStatus } from '../../shared/types';
-import { sessionTitle } from './sessions';
+import { plainChatTitle, sessionTitle } from './sessions';
 import { liveKey } from './api';
+import { chatAliases } from './chatKeys';
 import type { LiveSessionInfo } from './api';
 import { dashboardActivity, isWorking } from './numbers';
 import { modelInfo } from './models';
@@ -26,15 +27,21 @@ export const baseName = (cwd: string) => cwd.replace(/[\\/]+$/, '').split(/[\\/]
 export const dayStart = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
 export const DAY = 86400000;
 
+type ListCtx = { lives: readonly { id: string; host?: string; claudeSessionId?: string | null }[]; sessions: Record<string, { key: string; host?: string; session_id?: string }> };
+
 /** A chat the sidebar lists: it has a prompt or any activity, or it is the chat open now (by hook key or Canopy live key). */
-export const isListed = (r: { key: string; empty?: boolean; live?: { id: string } }, openKey?: string | null) =>
-  !r.empty || (!!openKey && (r.key === openKey || (!!r.live && liveKey(r.live.id) === openKey)));
+export const isListed = (r: { key: string; empty?: boolean; live?: { id: string } }, openKey?: string | null, ctx?: ListCtx) => {
+  if (!r.empty) return true;
+  if (!openKey) return false;
+  if (r.key === openKey || (!!r.live && liveKey(r.live.id) === openKey)) return true;
+  return !!ctx && chatAliases(openKey, ctx.lives, ctx.sessions).includes(r.key);
+};
 
 export type ActivityChat = ReturnType<typeof dashboardActivity>['chats'][number];
 /** Activity for the visible listed chats that have a working agent (parent or subagent) in the last 30 minutes, with its count.
  *  The sidebar's Working list and Home's headline both use this, so their chat counts match. */
-export function workingChats(visible: { key: string; empty?: boolean; status: string }[], chats: ActivityChat[], now: number) {
-  const listed = new Set(visible.filter((r) => isListed(r)).map((r) => r.key));
+export function workingChats(visible: { key: string; empty?: boolean; live?: { id: string }; status: string }[], chats: ActivityChat[], now: number, openKey?: string | null, ctx?: ListCtx) {
+  const listed = new Set(visible.filter((r) => isListed(r, openKey, ctx)).map((r) => r.key));
   return chats.filter((c) => listed.has(c.key))
     .map((c) => ({ key: c.key, agents: [{ status: c.status, last_seen: new Date(c.last).toISOString() }, ...c.subagents].filter((w) => isWorking(w, now)).length }))
     .filter((c) => c.agents > 0);
@@ -50,7 +57,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
   for (const s of Object.values(state.sessions)) {
     const last = Date.parse(s.last_seen);
     rows.set(s.key, {
-      key: s.key, title: titles[s.key] ?? sessionTitle({ ...s, ask: firstAsk(s) ?? s.ask }), host: s.host, project: s.content_project ?? s.project ?? 'Unknown project', cwd: s.cwd ?? '',
+      key: s.key, title: plainChatTitle(titles[s.key] ?? sessionTitle({ ...s, ask: firstAsk(s) ?? s.ask })), host: s.host, project: s.content_project ?? s.project ?? 'Unknown project', cwd: s.cwd ?? '',
       model: s.model, branch: s.git_branch ?? null, tool: s.current_tool, status: statuses.get(s.key)!, last,
       since: Date.parse(s.ask_at ?? s.started) || last,
       started: Date.parse(s.started) || last,
@@ -68,7 +75,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
     const key = hook?.key ?? liveKey(live.id);
     rows.set(key, {
       key,
-      title: (live.renamed && live.title) || titles[key] || live.title || hook?.title || 'New session',
+      title: plainChatTitle((live.renamed && live.title) || titles[key] || live.title || hook?.title || 'New session'),
       host: live.host,
       project: hook?.project ?? baseName(live.cwd),
       cwd: live.cwd,
@@ -83,7 +90,8 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
       archived: live.archived,
       headless: hook?.headless ?? false,
       root: live.root ?? hook?.root ?? null, why: hook?.why ?? null,
-      empty: hook?.empty ?? false,
+      // A Canopy engine row is listed as soon as it exists; an empty hook must not hide it mid-turn.
+      empty: hook?.empty && !live ? true : false,
     });
   }
   // A chat whose stop event never arrived stays "working"; treat it as idle after 30 quiet minutes.

@@ -2,7 +2,7 @@ import { RotateCw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { maskEmail } from '../connectors/accounts';
-import { meterWindows } from '../settings/accountUsage';
+import { usageMeterRows } from '../settings/accountUsage';
 
 export interface Limits {
   status: 'ok' | 'expired' | 'unavailable' | 'rate-limited' | 'failed' | 'signed-out';
@@ -82,6 +82,17 @@ export function untilReset(at: string | number | null | undefined, now: number):
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+type MeterWin = { name: string; used: number | null; left: number | null; reset: string; clock: string };
+
+/** First window with a reported limit drives the status-bar meter; all-null means show the status note, not empty cards. */
+export function meterTriggerWin(wins: MeterWin[]) {
+  return wins.find((w) => w.left !== null) ?? wins[0];
+}
+
+export function meterWinsAllNull(wins: MeterWin[]) {
+  return wins.length > 0 && wins.every((w) => w.left === null);
+}
+
 export function UsageMeter({ limits, now, onRefresh, busy, mask = false, provider = 'Claude Code' }: { limits: Limits | null; now: number; onRefresh: () => void; busy: boolean; mask?: boolean; provider?: string }) {
   const messages: Record<string, string> = {
     expired: `Your ${provider} sign-in has expired. Sign in again, then refresh.`,
@@ -90,27 +101,38 @@ export function UsageMeter({ limits, now, onRefresh, busy, mask = false, provide
     'rate-limited': 'Usage checks are rate limited. Try refresh in a few minutes.',
     'signed-out': `Not signed in to ${provider} on this machine.`,
   };
-  const wins = limits?.status === 'ok' ? meterWindows(limits).map(({ name, w }) => {
+  const wins = limits?.status === 'ok' ? usageMeterRows(limits).map(({ name, w }) => {
+    if (!w) return { name, used: null as number | null, left: null as number | null, reset: '', clock: '' };
     const used = Math.min(100, Math.max(0, Math.round(w.usedPercent)));
     return { name, used, left: 100 - used, reset: untilReset(w.resetsAt, now), clock: resetClock(w.resetsAt, now) };
   }) : [];
   const age = limits?.updatedAt ? Math.max(1, Math.round((now - limits.updatedAt) / 60_000)) : null;
   const who = [limits?.plan && `${cap(limits.plan)} plan`, limits?.account].filter(Boolean).join(' · ');
   const whoShown = mask ? maskEmail(who) : who;
-  const first = wins[0];
+  const trigger = meterTriggerWin(wins);
+  const allNull = meterWinsAllNull(wins);
   return <>
     <Pop testId="usage-button" popId="usage-bubble" label={`${provider} usage`} trigger={<>
-      <span className="aw-sb-meter" aria-hidden><span style={{ width: `${first?.left ?? 0}%` }} /></span>
-      <span>{wins.length ? wins.map((m) => `${m.name === 'Weekly' ? 'Wk' : m.name} ${m.left}% left`).join(' · ') : 'Usage'}</span></>}>
+      <span className="aw-sb-meter" aria-hidden><span style={{ width: `${trigger?.left ?? 0}%` }} /></span>
+      <span>{wins.length ? wins.map((m) => {
+        if (m.left === null) return `${m.name === 'Weekly' ? 'Wk' : m.name} —`;
+        return `${m.name === 'Weekly' ? 'Wk' : m.name} ${m.left}% left`;
+      }).join(' · ') : 'Usage'}</span></>}>
       <h2 className="aw-sb-title">{provider} usage</h2>
       <p className="aw-sb-sub">{age !== null ? `Updated ${age}m ago` : 'Not updated yet'}</p>
       {whoShown && <p className="aw-sb-sub">{whoShown}</p>}
-      {wins.length ? wins.map((m) => <div key={m.name} className="aw-sb-card">
+      {wins.length && !allNull ? wins.map((m) => m.left === null ? <div key={m.name} className="aw-sb-card">
+        <div className="aw-sb-row"><strong>{m.name === 'Weekly' ? 'This week' : 'This 5 hour session'}</strong><span className="text-text-2">Not reported yet</span></div>
+      </div> : <div key={m.name} className="aw-sb-card">
         <div className="aw-sb-row"><strong>{m.name === 'Weekly' ? 'This week' : 'This 5 hour session'}</strong><span>{m.left}% left</span></div>
         <div className="aw-sb-bar" role="progressbar" aria-label={`${m.name} limit remaining`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={m.left}><span style={{ width: `${m.left}%` }} /></div>
         <div className="aw-sb-row aw-sb-sub"><span>{m.used}% used</span><span>{m.reset ? `Resets ${m.clock} (in ${m.reset})` : 'Reset time unavailable'}</span></div>
       </div>) : <p className="aw-sb-note">{limits ? messages[limits.status] ?? messages.failed : 'Loading usage…'}</p>}
-      {wins.length > 0 && <p className="aw-sb-note">Both limits count every message. A window starts full again at its reset time.</p>}
+      {wins.some((m) => m.left !== null) && <p className="aw-sb-note">
+        {wins.every((m) => m.left !== null)
+          ? 'Both limits count every message. A window starts full again at its reset time.'
+          : 'Counted limits start full again at their reset time. A missing window is not reported yet.'}
+      </p>}
     </Pop>
     <button type="button" data-testid="usage-refresh" className="aw-sb-btn aw-sb-icon" aria-label="Refresh usage" title="Refresh usage" disabled={busy} onClick={onRefresh}>
       <RotateCw size={14} aria-hidden className={busy ? 'aw-sb-spin' : ''} />

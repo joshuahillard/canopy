@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
-import { Button } from '../ui';
+import { Button, GlassOverlay } from '../ui';
 import { MODELS } from '../models';
 import { listRemoteAgents, startRemoteAgent, type RemoteAgents } from './api';
 import { formatRunAt } from './model';
@@ -10,6 +10,7 @@ export function CloudAgents({ projectName }: { projectName: (cwd: string) => str
   const [error, setError] = useState('');
   const [starting, setStarting] = useState<string | null>(null);
   const [startError, setStartError] = useState('');
+  const [confirmId, setConfirmId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const r = await listRemoteAgents();
@@ -33,6 +34,7 @@ export function CloudAgents({ projectName }: { projectName: (cwd: string) => str
 
   if (!data) return <p role={error ? 'alert' : undefined} className="p-6 text-[length:var(--fs-meta)] text-text-3">{error || 'Loading cloud agents...'}</p>;
   const { account, agents } = data;
+  const pending = confirmId ? agents.find((a) => a.id === confirmId) : null;
   const alert = (text: string) => <div role="alert" className="pv-row text-[length:var(--fs-meta)] text-[var(--stale)]">{text}</div>;
 
   return (
@@ -60,11 +62,23 @@ export function CloudAgents({ projectName }: { projectName: (cwd: string) => str
             </div>
             <div className="flex shrink-0 items-center gap-2">
               {a.lastRun?.url && <a href={a.lastRun.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[length:var(--fs-meta)] text-text-2 hover:text-text"><ExternalLink size={12} aria-hidden />Open on claude.ai</a>}
-              <Button disabled={!account.ok || starting === a.id} onClick={() => void start(a.id)}>{starting === a.id ? 'Starting...' : 'Start'}</Button>
+              <Button disabled={!account.ok || starting === a.id} onClick={() => setConfirmId(a.id)}>{starting === a.id ? 'Starting...' : 'Start'}</Button>
             </div>
           </div>
         ))}
       </div>
+      {pending && (
+        <GlassOverlay open onClose={() => setConfirmId(null)} label="Start cloud agent">
+          <div className="flex max-w-md flex-col gap-4 p-6 text-text">
+            <h2 className="text-[length:var(--fs-title)] font-semibold">Start {pending.name}?</h2>
+            <p className="text-[length:var(--fs-body)] text-text-2">This launches a cloud agent on the provider's paid cloud using {account.email ?? 'your signed-in account'}.</p>
+            <div className="flex justify-end gap-2">
+              <Button onClick={() => setConfirmId(null)}>Cancel</Button>
+              <Button variant="primary" onClick={() => { setConfirmId(null); void start(pending.id); }}>Start</Button>
+            </div>
+          </div>
+        </GlassOverlay>
+      )}
     </div>
   );
 }

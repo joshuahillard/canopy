@@ -7,6 +7,7 @@ import type { Overrides } from './shortcuts';
 import type { State } from './shared';
 import { PERMISSION_MODES, choosableModel } from './models';
 import { Field, Hint, Row, Slider, Switch } from './settings/ui';
+import { attachmentDisplayOf } from './attachmentDisplay';
 import { ProvidersSection } from './settings/Providers';
 import { McpSection } from './settings/Mcp';
 import { PluginsSection } from './settings/Plugins';
@@ -23,7 +24,7 @@ import { DataSection } from './settings/Data';
 import { HealthPage } from './setup/Setup';
 import { NotifySettings } from './qol/NotifySettings';
 import { ThemeSection } from './themes/ThemeSection';
-import { activeTheme, useActiveThemeId, applyCustomTheme, clearCustomTheme } from './themes/applyTheme';
+import { activeTheme, useActiveThemeId, applyCustomTheme, clearCustomTheme, setActiveTheme } from './themes/applyTheme';
 
 // With no Motion choice saved, the OS reduced-motion setting decides.
 const motionOf = (m?: 'full' | 'reduced') => m ?? (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'reduced' : 'full');
@@ -52,6 +53,8 @@ export interface AppSettings {
   };
   /** Settings > Archive: list archived chats alongside active ones in the sidebar. */
   showArchivedInSidebar?: boolean;
+  /** Composer attachment chips (compact) or cards (preview tiles). */
+  attachmentDisplay?: 'chips' | 'cards';
 }
 
 export const SETTINGS_KEY = 'canopy.settings';
@@ -107,6 +110,7 @@ export function readSettings(): AppSettings {
         model: choosableModel(p.sessions?.model) ? p.sessions.model : d.sessions.model,
         permissionMode: known(PERMISSION_MODES.map((m) => m.id), p.sessions?.permissionMode, d.sessions.permissionMode),
       },
+      attachmentDisplay: attachmentDisplayOf(p.attachmentDisplay),
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -221,17 +225,26 @@ function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (
   const set = (p: Partial<AppSettings>) => { onChange(p); applyAppearance({ ...settings, ...p }); };
   useActiveThemeId();
   const themed = activeTheme();
+  const accentLocked = themed?.only;
+  const pickAccent = (fill: string) => {
+    if (themed && !themed.only) setActiveTheme(null);
+    set({ accent: fill });
+  };
   return (
     <>
       <Row label="Theme" hint={THEME_HINTS[settings.theme ?? 'system']}><Segmented label="Theme" value={settings.theme ?? 'system'} options={THEMES} onChange={(theme) => set({ theme })} /></Row>
       <Field label="Accent color">
-        {themed ? <Hint>{themed.name} sets the accent.{themed.only ? '' : ' Pick Default under Custom theme to choose one here.'}</Hint> : <div role="radiogroup" aria-label="Accent color" className="flex gap-2">
-          {ACCENTS.map((a) => (
-            <button key={a.fill} type="button" role="radio" aria-checked={accent === a.fill} aria-label={a.name} title={a.name} className="st-swatch" style={{ background: a.fill }} onClick={() => set({ accent: a.fill })} />
-          ))}
-        </div>}
+        {accentLocked ? <Hint>{themed!.name} sets the accent.</Hint> : <>
+          {themed && <Hint>{themed.name} is active. Picking an accent returns to the default theme.</Hint>}
+          <div role="radiogroup" aria-label="Accent color" className="flex gap-2">
+            {ACCENTS.map((a) => (
+              <button key={a.fill} type="button" role="radio" aria-checked={accent === a.fill} aria-label={a.name} title={a.name} className="st-swatch" style={{ background: a.fill }} onClick={() => pickAccent(a.fill)} />
+            ))}
+          </div>
+        </>}
       </Field>
       <Row label="Glass or solid" hint="Solid turns off blur and tint."><Slider label="Glass to solid" low="Glass" high="Solid" value={solidPercent(settings.solid)} onChange={(solid) => set({ solid })} /></Row>
+      <Row label="Attachments" hint="How files look above the message box before you send."><Segmented label="Attachments" value={settings.attachmentDisplay ?? 'chips'} options={[{ value: 'chips', label: 'Chips' }, { value: 'cards', label: 'Cards' }]} onChange={(attachmentDisplay) => set({ attachmentDisplay })} /></Row>
       <Row label="Text size"><Segmented label="Text size" value={settings.textSize} options={SIZES} onChange={(textSize) => set({ textSize })} /></Row>
       <Row label="Density"><Segmented label="Density" value={settings.density ?? 'comfortable'} options={[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]} onChange={(density) => set({ density })} /></Row>
       <Row label="Motion"><Segmented label="Motion" value={motionOf(settings.motion)} options={[{ value: 'full', label: 'Full' }, { value: 'reduced', label: 'Reduced' }]} onChange={(motion) => set({ motion })} /></Row>

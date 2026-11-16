@@ -1,7 +1,16 @@
 import type { Session } from './shared';
 
+/** Sidebar, tab and header titles: markdown to plain text, no leading quote marker. */
+export function plainChatTitle(text: string): string {
+  let s = text.replace(/^\s*(?:>\s*)+/, '').trim();
+  s = s.replace(/^#+\s+/gm, '');
+  s = s.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+  s = s.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/__([^_]+)__/g, '$1').replace(/\*([^*]+)\*/g, '$1').replace(/`([^`]+)`/g, '$1');
+  return s.replace(/\s+/g, ' ').trim();
+}
+
 export function cleanTitle(ask: string | null | undefined): string {
-  const t = (ask ?? '').trimStart();
+  const t = plainChatTitle((ask ?? '').trimStart());
   if (!t.trim()) return 'New session';
   if (t.startsWith('<')) return 'Continuing';
   const s = t.replace(/\s+/g, ' ').trim();
@@ -20,7 +29,7 @@ export function sessionTitle(s: Pick<Session, 'ask' | 'trail'>): string {
   const own = s.trail.filter((t) => !t.agent_id && t.text?.trim());
   const step = own.find((t) => t.kind === 'tool' && DESCRIBED.has(t.tool_name ?? ''))?.text
     ?? own.find((t) => t.kind === 'say' || t.kind === 'message')?.text.split(/(?<=[.!?])\s/)[0];
-  const text = step?.replace(/[`*#>]/g, '').replace(/\s+/g, ' ').trim().replace(/[.:;,]+$/, '');
+  const text = step ? plainChatTitle(step).replace(/[.:;,]+$/, '') : '';
   if (!text) return 'New session';
   if (text.length <= SYNOPSIS_MAX) return text;
   const at = text.slice(0, SYNOPSIS_MAX + 1).lastIndexOf(' ');

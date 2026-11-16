@@ -43,7 +43,7 @@ test('Home stays reachable and ?view=home skips the new-chat view', async ({ pag
 test('Ctrl+N and the canopy:new-chat event open the new-chat view from Home', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
   await expect(page.getByRole('button', { name: 'Canopy home' }).first()).toBeVisible();
-  await page.keyboard.press('Control+n');
+  await page.keyboard.press('ControlOrMeta+n');
   await expect(page.getByRole('region', { name: /What should we work on/ })).toBeVisible();
   await page.getByRole('button', { name: 'Canopy home' }).first().click();
   await expect(page.getByRole('region', { name: /What should we work on/ })).toHaveCount(0);
@@ -57,7 +57,7 @@ test('the shortcut sheet lists New chat with Ctrl+N', async ({ page }) => {
   await page.keyboard.press('Shift+/');
   const sheet = page.getByRole('dialog');
   await expect(sheet).toContainText('New chat');
-  await expect(sheet).toContainText('Ctrl');
+  await expect(sheet).toContainText(process.platform === 'darwin' ? '⌘N' : 'Ctrl+N');
 });
 
 test('the last folder, model and mode come back, and recent folders fill the picker', async ({ page }) => {
@@ -117,7 +117,7 @@ test('Enter on a focused engine tab selects the tab and leaves the model picker 
 test('Escape that ends an IME composition does not cancel the new chat', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
   await expect(page.getByRole('button', { name: 'Canopy home' }).first()).toBeVisible();
-  await page.keyboard.press('Control+n');
+  await page.keyboard.press('ControlOrMeta+n');
   const region = page.getByRole('region', { name: /What should we work on/ });
   const prompt = page.getByLabel('First prompt');
   await expect(prompt).toBeFocused();

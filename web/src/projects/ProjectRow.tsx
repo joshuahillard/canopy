@@ -2,7 +2,7 @@ import { Shimmer } from '../ui/Shimmer';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Archive, ChevronDown, ChevronRight, Code2, FolderOpen, Globe, MessageSquarePlus, MoreHorizontal, Pencil, Pin, PinOff, Plus, Trash2 } from 'lucide-react';
-import { IconButton } from '../ui';
+import { BodyPortal, IconButton } from '../ui';
 import { colorOf, logoUrl, openInEditor, patchProject, reveal, SWATCHES, uploadLogo } from './projects';
 import type { ServerProject } from './projects';
 import { hostLabel, hostNames, localHost } from '../machines';
@@ -21,29 +21,31 @@ export function ProjectIcon({ project, busy = false }: { project: ServerProject;
   );
 }
 
-/** Pins a popover to the viewport under its parent (or above it when there is more room) so the nav's overflow never clips it; it scrolls inside when short. */
-export function usePlaced(ref: React.RefObject<HTMLElement | null>, inset = 0) {
+/** Pins a popover to the viewport under its anchor (default: its parent), or above it when there is more room. Clamped 8px inside the viewport; it scrolls inside when short. */
+export function usePlaced(ref: React.RefObject<HTMLElement | null>, inset = 0, anchor?: () => Element | null | undefined, width?: number) {
   useLayoutEffect(() => {
     const el = ref.current;
-    const a = el?.parentElement?.getBoundingClientRect();
+    const a = (anchor ? anchor() : el?.parentElement)?.getBoundingClientRect();
     if (!el || !a) return;
     // The Working card sits at the foot of the column; a popover that opens downward stops above it instead of covering it.
     const card = document.querySelector('[aria-label="Chats working"], [aria-label="Needs you and working"]')?.getBoundingClientRect();
     const floor = card && card.width && card.top > a.bottom ? card.top : innerHeight;
-    const below = floor - a.bottom - 8, above = a.top - 8;
+    const below = floor - a.bottom - 12, above = a.top - 12;
     const up = below < 280 && above > below;
     const limit = up ? above : below;
-    el.style.left = `${a.left + inset}px`;
-    el.style.width = `${a.width - inset * 2}px`;
+    const w = Math.min(width ?? a.width - inset * 2, innerWidth - 16);
+    const left = width ? a.right - w - 4 : a.left + inset;
+    el.style.left = `${Math.max(8, Math.min(left, innerWidth - w - 8))}px`;
+    el.style.width = `${w}px`;
     el.style.maxHeight = `${Math.max(96, limit)}px`;
-    if (up) el.style.bottom = `${innerHeight - a.top + 4}px`; else el.style.top = `${a.bottom + 4}px`;
+    if (up) { el.style.top = ''; el.style.bottom = `${innerHeight - a.top + 4}px`; } else { el.style.bottom = ''; el.style.top = `${a.bottom + 4}px`; }
   }, []);
 }
 
-function ProjectMenu({ project, editor, onClose }: { project: ServerProject; editor: string | null; onClose: () => void }) {
+function ProjectMenu({ project, editor, anchor, onClose }: { project: ServerProject; editor: string | null; anchor: () => Element | null; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  usePlaced(ref);
+  usePlaced(ref, 0, anchor);
   const [name, setName] = useState(project.name);
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -53,10 +55,14 @@ function ProjectMenu({ project, editor, onClose }: { project: ServerProject; edi
 
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus();
-    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.('.nk-scrim')) onClose(); };
+    const down = (e: MouseEvent) => {
+      const t = e.target as Node;
+      const ownMore = anchor()?.querySelector('.aw-proj-more');
+      if (!ref.current?.contains(t) && !ownMore?.contains(t) && !(e.target as Element).closest?.('.nk-scrim')) onClose();
+    };
     document.addEventListener('mousedown', down);
     return () => document.removeEventListener('mousedown', down);
-  }, []);
+  }, [anchor]);
 
   const commitName = () => {
     const next = name.trim();
@@ -90,6 +96,7 @@ function ProjectMenu({ project, editor, onClose }: { project: ServerProject; edi
   };
 
   return (
+    <BodyPortal>
     <div ref={ref} role="dialog" aria-label="Project settings" onKeyDown={keys} className="glass aw-proj-menu">
       <div role="menu" aria-label="Project actions" className="flex flex-col">
         <button type="button" role="menuitem" aria-disabled={!cwd} title={cwd ? undefined : 'No folder set'} className={itemCls} onClick={disabled(!!cwd, () => { window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd } })); onClose(); })}><MessageSquarePlus size={14} aria-hidden />New chat here</button>
@@ -153,6 +160,7 @@ function ProjectMenu({ project, editor, onClose }: { project: ServerProject; edi
       </div>
       {error && <div role="alert" className="text-[12px]" style={{ color: 'var(--stale)' }}>{error}</div>}
     </div>
+    </BodyPortal>
   );
 }
 
@@ -164,11 +172,11 @@ export function ProjectRow(p: {
   expanded?: boolean; onToggle?: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const moreRef = useRef<HTMLButtonElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
   const x = p.project;
-  const close = () => { setOpen(false); moreRef.current?.focus(); };
+  const close = () => { setOpen(false); rowRef.current?.querySelector<HTMLElement>('.aw-proj-more')?.focus(); };
   return (
-    <div className="aw-proj group relative" onContextMenu={(e) => { e.preventDefault(); setOpen(true); }}>
+    <div ref={rowRef} className="aw-proj group relative" onContextMenu={(e) => { e.preventDefault(); setOpen(true); }}>
       <button type="button" data-nav aria-pressed={p.selected} title={x.folder ? `${x.name}: ${x.folder}` : x.name} onClick={p.onSelect}
         className={`aw-proj-btn${p.onToggle ? ' has-chev' : ''} ${p.className} ${p.selected ? 'bg-[var(--raised)] text-text shadow-[inset_0_0_0_1px_var(--border)]' : 'text-text-2'}${p.compact ? ' aw-nav-icon' : ''}`}>
         <ProjectIcon project={x} busy={p.busy > 0} />
@@ -193,17 +201,15 @@ export function ProjectRow(p: {
         )}
       </button>
       {p.onToggle && !p.compact && (
-        <button type="button" className="aw-proj-chev" aria-expanded={p.expanded} aria-label={`${p.expanded ? 'Collapse' : 'Expand'} ${x.name}`} onClick={p.onToggle}><ChevronRight size={14} aria-hidden /></button>
+        <IconButton icon={ChevronRight} label={`${p.expanded ? 'Collapse' : 'Expand'} ${x.name}`} className="aw-proj-chev" aria-expanded={p.expanded} onClick={p.onToggle} />
       )}
       {!p.compact && cwdOf(x) && (
         <IconButton icon={Plus} label={`New chat in ${x.name}`} className="aw-proj-new aw-proj-add" onClick={() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd: cwdOf(x) } }))} />
       )}
       {!p.compact && (
-        <button ref={moreRef} type="button" className="aw-proj-more" aria-label={`Project settings for ${x.name}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-          <MoreHorizontal size={14} />
-        </button>
+        <IconButton icon={MoreHorizontal} label={`Project settings for ${x.name}`} className="aw-proj-more" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)} />
       )}
-      {open && <ProjectMenu project={x} editor={p.editor} onClose={close} />}
+      {open && <ProjectMenu project={x} editor={p.editor} anchor={() => rowRef.current} onClose={close} />}
     </div>
   );
 }

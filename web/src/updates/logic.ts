@@ -60,3 +60,8 @@ const SECTIONS = /^(new|changed|fixed|improved|removed)$/i;
 export function firstLine(text: string | undefined): string {
   return (text ?? '').split('\n').map(l => l.replace(/^[#>*\-\s]+/, '').trim()).find(l => l && !SECTIONS.test(l)) ?? '';
 }
+
+/** Harness updates the user has not dismissed. A dismissal is per harness and version, so a newer version shows again. */
+export function visibleHarness<T extends { id: string; latest: string }>(updates: T[], dismissed: string[]): T[] {
+  return updates.filter((u) => !dismissed.includes(`${u.id}@${u.latest}`));
+}

@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { githubPrAction } from './api.ts';
+import { githubPrAction, inboxAuthError } from './api.ts';
+
+test('inboxAuthError is true only for HTTP 401', () => {
+  assert.equal(inboxAuthError(Object.assign(new Error('nope'), { status: 401 })), true);
+  assert.equal(inboxAuthError(Object.assign(new Error('nope'), { status: 502 })), false);
+  assert.equal(inboxAuthError(new Error('nope')), false);
+});
 
 test('githubPrAction sends confirm:true, since the server refuses write actions without it', async () => {
   let sent;

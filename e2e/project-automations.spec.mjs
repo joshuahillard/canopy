@@ -43,7 +43,6 @@ test.afterAll(async () => {
   server.closeAllConnections?.();
   await new Promise((r) => server.close(r));
   fs.rmSync(dir, { recursive: true, force: true });
-  try { fs.rmdirSync(path.dirname(dir)); } catch {}
 });
 
 test('the project switch lists its automations and opens one in the editor', async ({ page }) => {

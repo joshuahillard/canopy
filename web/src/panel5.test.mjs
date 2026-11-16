@@ -28,6 +28,8 @@ test('working chat counts skip chats with no prompt', () => {
   const chats = [{ key: 'a', status: 'working', last: now, subagents: [] }];
   assert.equal(workingChats([{ key: 'a', empty: true, status: 'working' }], chats, now).length, 0);
   assert.equal(workingChats([{ key: 'a', status: 'working' }], chats, now).length, 1);
+  const ctx = { lives: [{ id: 'x1', host: 'h', claudeSessionId: 's1' }], sessions: { hook: { key: 'hook', host: 'h', session_id: 's1' } } };
+  assert.equal(workingChats([{ key: 'hook', empty: true, status: 'working' }], [{ key: 'hook', status: 'working', last: now, subagents: [] }], now, 'live:x1', ctx).length, 1);
 });
 
 test('unpriced models read No price; priced zero stays $0.00', () => {

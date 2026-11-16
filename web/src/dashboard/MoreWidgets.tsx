@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { HourHeatmap, MonthForecast, TopChats, type TokenKinds } from './MoreCharts';
 import { Panel, Pending } from './UsageWidgets';
 import { fmtCost } from '../components/homeParts';
@@ -68,10 +68,13 @@ export function TopChatsWidget({ usage, now, range, resolve, onOpen, tall = fals
       };
     });
   }, [usage, facts, range, now, resolve, tall, kinds]);
-  const keys = useMemo(() => new Map(rows.map(r => [r.id, resolve(r.id)?.key])), [rows, resolve]);
+  const openRow = useCallback((id: string) => {
+    const chat = resolve(id);
+    if (chat) onOpen(chat.key);
+  }, [resolve, onOpen]);
   return (
     <Panel id="dm-chats" title={`Top chats, ${rangeLabel}`} scanning={Boolean(usage?.scanning && rows.length)}>
-      {rows.length ? <TopChats rows={rows} onOpen={(id) => { const k = keys.get(id); if (k) onOpen(k); }} />
+      {rows.length ? <TopChats rows={rows} onOpen={openRow} />
         : <Pending usage={usage} kind="chats" rows={tall ? 16 : 8} empty="No chats in this range" />}
     </Panel>
   );

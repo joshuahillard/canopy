@@ -1,6 +1,4 @@
 .nk-reduce-motion *, .nk-reduce-motion *::before, .nk-reduce-motion *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
-.nk-compact { --space-2: 6px; --space-3: 8px; --space-4: 12px; --space-5: 16px; --control-h: 22px; }
-.nk-compact .nk-btn, .nk-compact .nk-seg-item { padding-top: 1px; padding-bottom: 1px; }
 .nk-title-1 .line-clamp-2 { -webkit-line-clamp: 1; line-clamp: 1; }
 .st-shell { width: min(1040px, calc(100vw - 32px)); height: min(880px, calc(100vh - 32px)); display: flex; }
 .nk-scrim:has(.st-shell) { padding: 16px; align-items: center; }
@@ -35,7 +33,7 @@
 .st-sw[aria-checked="true"]::after { transform: translateX(14px); background: var(--on-accent); }
 .st-range { width: 160px; accent-color: var(--accent-fill); }
 .st-range:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
-.st-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; min-height: var(--control-h-lg); border-bottom: 1px solid var(--border); }
+.st-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; min-height: var(--row-h-settings, var(--control-h-lg)); border-bottom: 1px solid var(--border); }
 .st-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
 
 /* Sentiment panel 3: settings segmented controls were 24 px; 32 px with labels centered. */

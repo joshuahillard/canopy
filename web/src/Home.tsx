@@ -10,6 +10,7 @@ const HostActivityChart = lazy(() => import('./Charts').then((m) => ({ default: 
 import { RecentChats, fmtCost, fmtSecs, fmtTokens, usePoll, type Metrics, type Pull } from './components/homeParts';
 import { dashboardActivity, ESTIMATED_COST_BASIS, HOME_USAGE_BASIS } from './numbers';
 import { homeCss } from './components/homeStyles';
+import { mergeArchived } from './archive';
 import { mergeLive, workingChats as busyChats } from './Sidebar';
 import { useLiveSessions, useTitles } from './useSession';
 import { useProjects } from './projects/projects';
@@ -236,7 +237,7 @@ export function Home(props: HomeProps) {
   const archivedKeys = useArchivedKeys();
   const deletedKeys = useDeletedKeys();
   const merged = useMemo(() => mergeLive(state, lives, titles).filter(r => !r.headless && !deletedKeys[r.key])
-    .map(r => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [state, lives, titles, archivedKeys, deletedKeys]);
+    .map(r => ({ ...r, archived: mergeArchived(r.key, r.archived, archivedKeys) })), [state, lives, titles, archivedKeys, deletedKeys]);
   const chats = useMemo(() => {
     const statuses = new Map(activity.chats.map(chat => [chat.key, chat.status]));
     return merged.map(chat => ({ ...chat, status: (statuses.get(chat.key) ?? chat.status) as typeof chat.status }));
@@ -253,8 +254,15 @@ export function Home(props: HomeProps) {
   const recent = chats.filter(chat => !chat.empty && !chat.archived).slice(0, 8)
     .map(({ key, title, host, cwd, since, last, status }) =>
       ({ key, title, host, project: projectOf(host || local, cwd, projects)?.name ?? '', since, last, status }));
-  // Hook chat keys end in the Claude session id, which is the transcript file name the usage scan reports.
-  const chatById = useMemo(() => new Map(chats.map(chat => [chat.key.slice(chat.key.lastIndexOf(':') + 1), chat])), [chats]);
+  // Usage rows name Claude transcript ids; match sidebar rows by hook suffix or live claudeSessionId.
+  const chatById = useMemo(() => {
+    const m = new Map<string, { key: string; title: string }>();
+    for (const chat of chats) {
+      if (!chat.key.startsWith('live:')) m.set(chat.key.slice(chat.key.lastIndexOf(':') + 1), { key: chat.key, title: chat.title });
+      if (chat.live?.claudeSessionId) m.set(chat.live.claudeSessionId, { key: chat.key, title: chat.title });
+    }
+    return m;
+  }, [chats]);
   const resolveChat = useCallback((id: string) => {
     const chat = chatById.get(id);
     return chat ? { key: chat.key, title: chat.title } : null;
@@ -483,7 +491,7 @@ export function Home(props: HomeProps) {
       <div className="dg-field-pin" aria-hidden><div className="dg-field" /></div>
       <style>{homeCss + dashCss + moreCss + timeCss + toolCss + skeletonCss + dataSetCss + customCss + homeFixCss}</style>
       <span role="status" aria-live="polite" className="sr-only">{labelRanges(dash.announce)}</span>
-      <div className="hm-page dg-page mx-auto">
+      <div className="hm-page dg-page">
         <PageHeader title={greeting(user, new Date(now))} subtitle={date} actions={headerActions} />
         {!dash.editing && (
           <div className="dg-slab-wrap">

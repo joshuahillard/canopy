@@ -53,7 +53,7 @@ export function createSessionRoutes({ sessions, handoff, setup, deviceOf, shownS
       } else if (method === "PATCH") readBody(req, res, (b) => run(200, () => sessions.update(id, b)));
       else return false;
     } else if (method !== "POST") return false;
-    else if (action === "send") readBody(req, res, (b) => warm(deviceOfChat()).then(() => run(202, () => sessions.send(id, b.text, { steer: b.steer === true }))));
+    else if (action === "send") readBody(req, res, (b) => warm(deviceOfChat()).then(() => run(202, () => sessions.send(id, b.text, { steer: b.steer === true, attachments: b.attachments }))));
     else if (action === "transfer") readBody(req, res, (b) => warm(deviceOfChat()).then(() => run(201, () => sessions.transfer(id, b))));
     else if (action === "permission") readBody(req, res, (b) => run(200, () => { sessions.permission(id, b.requestId, !!b.allow, b.message, b.input); return { ok: true }; }));
     else run(200, () => (action === "stop" ? sessions.stop(id) : action === "unarchive" ? sessions.unarchive(id) : sessions.archive(id)));

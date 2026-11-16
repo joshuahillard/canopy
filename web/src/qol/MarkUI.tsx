@@ -1,14 +1,22 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Hash, Pin, Plus, Star, Tag } from 'lucide-react';
+import { Check, CheckCheck, Hash, Mail, Pin, Plus, Star, Tag } from 'lucide-react';
 import { allTags, getMarks, normTag, setMark, tagHue, toggleTag, useChatMarks } from './chatMarks';
+import { isUnread, markSeen, markUnread, useSeen } from './unread';
 
 const itemCls = 'flex h-[var(--control-h-lg)] w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[length:var(--fs-body)] text-text hover:bg-hover';
 
-/** Pin, star and tag entries for a chat's action menu. */
-export function MarkMenuItems({ chatKey, onClose, onTags }: { chatKey: string; onClose: (refocus?: boolean) => void; onTags: () => void }) {
+/** Pin, star, read state and tag entries for a chat's action menu. */
+export function MarkMenuItems({ chatKey, last, status, onClose, onTags }: { chatKey: string; last: number; status: string; onClose: (refocus?: boolean) => void; onTags: () => void }) {
   const mark = useChatMarks()[chatKey] ?? {};
+  const seen = useSeen();
+  const unread = isUnread(seen, chatKey, last, status);
   return <>
+    {(unread || status !== 'working') && (
+      <button type="button" role="menuitem" className={itemCls} onClick={() => { onClose(); if (unread) markSeen(chatKey, last); else markUnread(chatKey); }}>
+        {unread ? <CheckCheck size={14} aria-hidden /> : <Mail size={14} aria-hidden />}{unread ? 'Mark read' : 'Mark unread'}
+      </button>
+    )}
     <button type="button" role="menuitem" className={itemCls} onClick={() => { onClose(); setMark(chatKey, { pinned: !mark.pinned }); }}>
       <Pin size={14} aria-hidden />{mark.pinned ? 'Unpin' : 'Pin to top'}
     </button>

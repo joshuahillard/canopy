@@ -29,6 +29,7 @@
  --fs-phone-figure 30 px, a dashboard slab number on the phone, so $23.41 fits beside its icon in half the screen
 
  --row-pad-y / --row-h-chat / --row-h-proj / --row-h-bubble  row heights: Chats column tiles, project rows, Working and Needs-you bubble rows (MonoCode session card is py-2 around two text lines, about 52 px; dense rail rows 32 px)
+ --row-h-sidebar  sidebar chat rows and buttons (32 px comfortable; not the Chats column tile height)
 */
 :root {
   --fs-page: 24px; --fs-title: 14px; --fs-row-title: 13px; --fs-body: 13px; --fs-meta: 12.5px; --fs-quiet: 11.5px; --fs-floor: 11.5px; --fs-display: 40px;
@@ -38,15 +39,45 @@
   --text-primary: var(--text); --text-quiet: var(--text-3);
   --space-r-1: 0.25rem; --space-r-2: 0.5rem; --space-r-3: 0.75rem; --space-r-4: 1rem; --space-r-5: 1.5rem; --space-r-6: 2rem;
   --icon-col: 1.625rem;
-  --tab-min: 120px; --tab-max: 200px;
+  --tab-min: 140px; --tab-max: 200px;
   --r-control: var(--radius-s); --r-card: var(--radius-m); --r-chip: 4px;
   --fs-chip: var(--fs-floor); --control-h-lg: 32px; --space-half: 6px;
   --board-col-min: 232px; --board-col-max: 300px; --board-col-floor: 176px; --board-cols: 5; --board-add-w: 104px;
   --dg-name-col: 148px;
-  --row-pad-y: 1rem; --row-h-chat: 4.25rem; --row-h-proj: 2.625rem; --row-h-bubble: 3.5rem;
+  --row-pad-y: 1rem; --row-h-chat: 4.25rem; --row-h-proj: 2.625rem; --row-h-bubble: 3.5rem; --row-h-sidebar: 32px;
+  --att-chip-h: var(--control-h-lg); --att-card-w: 150px; --att-card-preview-h: 108px;
 }
+:root[data-theme="dark"] :is(.st-group-label, .nk-seg-item:not(.is-active)) { color: var(--text-primary); }
 
 /* Brand logos never sit on a tile, circle, border or shadow. */
 :is(span, div, a):not(.pv-tile):has(> svg.brand-logo:only-child) {
   background: none !important; border: 0 !important; box-shadow: none !important;
 }
+
+/* Compact density: tighter rows and gaps; icon buttons stay 32 px; text never below --fs-floor. */
+.nk-compact {
+  --space-2: 6px;
+  --space-3: 7px;
+  --space-4: 10px;
+  --space-5: 14px;
+  --space-half: 4px;
+  --control-h: 22px;
+  --row-pad-y: 0.375rem;
+  --row-h-chat: 3.25rem;
+  --row-h-proj: 2rem;
+  --row-h-bubble: 2.75rem;
+  --row-h-settings: 28px;
+}
+.nk-compact .st-row {
+  min-height: var(--row-h-settings);
+  padding-block: 4px;
+  gap: var(--space-3);
+}
+.nk-compact .st-tab { padding: 5px 8px; gap: 6px; }
+.nk-compact .st-body { gap: var(--space-4); }
+.nk-compact .nk-seg { height: 28px; padding: 1px; }
+.nk-compact .st-row .nk-seg { height: 28px; }
+.nk-compact .nk-seg-item { padding-inline: 8px; font-size: var(--fs-meta); }
+.nk-compact .nk-btn { padding-inline: 6px; }
+
+.nk-compact { --row-h-sidebar: 28px; }

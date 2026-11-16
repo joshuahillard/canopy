@@ -6,6 +6,15 @@ import type { ReposResponse, UsageResponse } from './usageTypes';
 const usageStore = sharedPollStore<UsageResponse>('api/usage', 30_000);
 // The server caches git counts; a short poll picks up folders found later in the first usage scan.
 const reposStore = sharedPollStore<ReposResponse>('api/repos', 120_000);
+const REPOS_CACHE = 'canopy.repos';
+function readReposCache(): ReposResponse | null {
+  try {
+    const raw = sessionStorage.getItem(REPOS_CACHE);
+    return raw ? JSON.parse(raw) as ReposResponse : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Reads the usage scan again now, for numbers that should follow chats as they work. */
 export const refreshUsage = () => usageStore.refresh();
@@ -25,7 +34,11 @@ export function useUsage(): UsageResponse | null {
 export const useUsageSettled = () => useSyncExternalStore(usageStore.subscribe, usageStore.settled);
 
 export function useRepos(): ReposResponse | null {
-  return useSyncExternalStore(reposStore.subscribe, reposStore.getSnapshot);
+  const live = useSyncExternalStore(reposStore.subscribe, reposStore.getSnapshot);
+  useEffect(() => {
+    if (live) sessionStorage.setItem(REPOS_CACHE, JSON.stringify(live));
+  }, [live]);
+  return live ?? readReposCache();
 }
 
 /** Daily cost budget in USD, or null when unset. One store with Settings and the budget warning (qol/budget.ts). */

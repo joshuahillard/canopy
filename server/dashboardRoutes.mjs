@@ -4,9 +4,44 @@ import { json, cachedJson, pack } from "./http.mjs";
 export function createDashboardRoutes({ loadModule, setup, titler, localFolder, settle, shownSessions, nextVersion, localName }) {
   let metricsMemo = null;
   let metricsPending = null;
+  /** Cwds from the last usage answer, so /api/repos can return cached git counts without waiting for a full rescan. */
+  let repoFolders = [];
+  let reposCache = null;
+  let reposScan = null;
+  let reposLastRefresh = 0;
+  let reposGen = 0;
 
   function reset() {
     metricsMemo = null;
+    reposGen++;
+    reposCache = null;
+    repoFolders = [];
+    reposLastRefresh = 0;
+    reposScan = null;
+  }
+
+  async function refreshRepos() {
+    const gen = reposGen;
+    try {
+      const usage = await (await loadModule("./usage.mjs")).getUsage({ hiddenFolders: setup.get().hiddenFolders, historySince: setup.get().historySince });
+      if (gen !== reposGen) return;
+      const folders = [...new Set(usage.days.flatMap((d) => Object.keys(d.byFolder)))];
+      repoFolders = folders;
+      const body = await (await loadModule("./repos.mjs")).getRepos({ folders });
+      if (gen !== reposGen) return;
+      reposCache = { at: Date.now(), body, folders };
+      reposLastRefresh = reposCache.at;
+    } catch (err) {
+      if (gen !== reposGen) return;
+      console.error(`canopy: repos refresh failed: ${err.message}`);
+    }
+  }
+
+  function scheduleReposRefresh() {
+    if (reposScan || Date.now() - reposLastRefresh < 60_000) return;
+    reposLastRefresh = Date.now();
+    const gen = reposGen;
+    reposScan = refreshRepos().finally(() => { if (gen === reposGen) reposScan = null; });
   }
 
   async function dashboardRoute(req, res, pathname, url) {
@@ -29,15 +64,18 @@ export function createDashboardRoutes({ loadModule, setup, titler, localFolder, 
         return true;
       }
       if (pathname === "/api/usage" || pathname === "/api/repos") {
-        const usage = await (await loadModule("./usage.mjs")).getUsage({ hiddenFolders: setup.get().hiddenFolders, historySince: setup.get().historySince });
-        if (pathname === "/api/usage") {
-          const body = pack(usage);
-          // Weak validator: only generatedAt can differ between two answers with the same tag.
-          cachedJson(req, res, body, `W/"usage-${createHash("sha1").update(JSON.stringify({ ...usage, generatedAt: 0 })).digest("base64url").slice(0, 16)}"`);
+        if (pathname === "/api/repos") {
+          const folders = reposCache?.folders ?? repoFolders;
+          const body = reposCache?.body ?? await (await loadModule("./repos.mjs")).getRepos({ folders });
+          json(res, 200, body);
+          scheduleReposRefresh();
           return true;
         }
-        const folders = [...new Set(usage.days.flatMap((d) => Object.keys(d.byFolder)))];
-        json(res, 200, await (await loadModule("./repos.mjs")).getRepos({ folders }));
+        const usage = await (await loadModule("./usage.mjs")).getUsage({ hiddenFolders: setup.get().hiddenFolders, historySince: setup.get().historySince });
+        repoFolders = [...new Set(usage.days.flatMap((d) => Object.keys(d.byFolder)))];
+        const body = pack(usage);
+        // Weak validator: only generatedAt can differ between two answers with the same tag.
+        cachedJson(req, res, body, `W/"usage-${createHash("sha1").update(JSON.stringify({ ...usage, generatedAt: 0 })).digest("base64url").slice(0, 16)}"`);
         return true;
       }
       if (pathname === "/api/metrics") {

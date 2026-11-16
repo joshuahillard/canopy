@@ -21,3 +21,10 @@ test('a machine with no folder is sent as null, which the server reads as unset'
   const row = readFileSync(new URL('./ProjectRow.tsx', import.meta.url), 'utf8');
   assert.match(row, /\(h === host \? val : folders\[h\]\?\.trim\(\) \?\? folderFor\(h\)\)\.trim\(\) \|\| null\]\)\) \};/);
 });
+
+test('project menu outside click ignores only its own more button', () => {
+  const row = readFileSync(new URL('./ProjectRow.tsx', import.meta.url), 'utf8');
+  const menu = row.slice(row.indexOf('function ProjectMenu'), row.indexOf('const commitName'));
+  assert.match(menu, /ownMore = anchor\(\)\?\.querySelector\('\.aw-proj-more'\)/);
+  assert.doesNotMatch(menu, /closest\?\.\('\.nk-scrim, \.aw-proj-more'\)/);
+});

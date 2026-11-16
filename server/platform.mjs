@@ -39,9 +39,26 @@ export function makePlatform({ platform = process.platform, env = process.env, h
     killTreeCommand: (pid) => win ? ["taskkill", ["/PID", String(pid), "/T", "/F"]] : ["kill", ["-TERM", `-${pid}`]],
     // Command that prints the full path of a CLI, or exits non-zero.
     whichCommand: (name) => win ? ["where.exe", [name]] : ["/bin/sh", ["-lc", `command -v ${name}`]],
+    // Command that prints every install of a CLI on the PATH, one per line.
+    whichAllCommand: (name) => win ? ["where.exe", [name]] : ["/bin/sh", ["-lc", `which -a ${name}`]],
     // Places a CLI is usually installed that a GUI-launched app's PATH may miss.
     cliDirs: (bin) => {
-      if (!win) return ["/opt/homebrew/bin", "/usr/local/bin", p.join(home, ".local", "bin"), p.join(home, ".npm-global", "bin"), p.join(home, ".bun", "bin"), p.join(home, ".claude", "local"), "/home/linuxbrew/.linuxbrew/bin"].map((d) => p.join(d, bin));
+      if (!win) {
+        let nvmBin;
+        try {
+          const nvm = env.NVM_DIR || p.join(home, ".nvm");
+          const isVersion = (v) => /^v?\d+(?:\.\d+){0,2}$/.test(v);
+          let version = "default";
+          // An alias names a version or another alias (default -> lts/* -> lts/jod -> v22.12.0); node and stable mean the newest installed.
+          for (let hops = 0; hops < 4 && !isVersion(version) && version !== "node" && version !== "stable"; hops++) version = fs.readFileSync(p.join(nvm, "alias", version), "utf8").trim();
+          const want = isVersion(version) ? `v${version.replace(/^v/, "")}` : null;
+          const versions = p.join(nvm, "versions", "node");
+          const selected = fs.readdirSync(versions).filter((v) => /^v\d/.test(v) && (!want || v === want || v.startsWith(`${want}.`)))
+            .sort((a, b) => b.localeCompare(a, "en", { numeric: true }))[0];
+          if (selected && exists(p.join(versions, selected, "bin"))) nvmBin = p.join(versions, selected, "bin");
+        } catch { /* nvm is optional */ }
+        return ["/opt/homebrew/bin", "/usr/local/bin", p.join(home, ".local", "bin"), p.join(home, ".npm-global", "bin"), p.join(home, ".bun", "bin"), p.join(home, ".claude", "local"), "/home/linuxbrew/.linuxbrew/bin", nvmBin].filter(Boolean).map((d) => p.join(d, bin));
+      }
       const dirs = [
         env.APPDATA && p.join(env.APPDATA, "npm"),
         env.LOCALAPPDATA && p.join(env.LOCALAPPDATA, "Programs", bin),

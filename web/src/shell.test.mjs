@@ -33,6 +33,7 @@ test('hook keys and chats with no hook yet keep their own key', () => {
 });
 test('the label follows the sidebar row title, then the first ask', () => {
   assert.equal(chatLabel({ title: 'Renamed' }, 'fix the build'), 'Renamed');
+  assert.equal(chatLabel({ title: '[Docs](http://x)' }, null), 'Docs');
   assert.equal(chatLabel(undefined, 'fix the build'), 'fix the build');
   assert.equal(chatLabel(undefined, '  '), 'New chat');
 });
@@ -48,7 +49,7 @@ test('a project pick is dropped once the server row carries it, so a later move 
 
 test('the shell resolves live:<id> chats through rowKeyOf for the session, tabs, title and sidebar highlight', () => {
   const main = src('./main.tsx');
-  assert.match(main, /const session = home \? null : state\.sessions\[rowKeyOf\(active, lives, state\.sessions\)\]/);
+  assert.match(main, /resolveStatusSession\(state, lives, row, chatKey\)/);
   assert.match(main, /chatLabel\(row, state\.sessions\[key\]\?\.ask\)/);
   assert.doesNotMatch(main, /session_id === managed\.claudeSessionId/);
   const tabs = src('./Tabs.tsx');
@@ -151,5 +152,7 @@ test('window title: pages beat the chat that is still active underneath', async 
   assert.equal(windowTitle({ ...base, boardOpen: true, inboxOpen: true }), 'Board - Canopy');
   assert.equal(windowTitle({ ...base, settingsOpen: true, boardOpen: true, inboxOpen: true }), 'Settings - Canopy');
   assert.equal(windowTitle({ ...base, home: true, archived: true }), 'Archived - Canopy');
+  assert.equal(windowTitle({ ...base, home: true, archived: true, automationsOpen: true }), 'Automations - Canopy');
+  assert.equal(windowTitle({ ...base, home: true, canopyName: 'Garden' }), 'Garden - Canopy');
   assert.equal(windowTitle({ ...base, home: true }), 'Home - Canopy');
 });

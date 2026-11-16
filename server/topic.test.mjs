@@ -6,7 +6,11 @@ import path from "node:path";
 import { detectProject, knownProjects, createOverrides, _resetKnown } from "./topic.mjs";
 import { _resetRoots } from "./contentProject.mjs";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "topic-test-")).replaceAll("\\", "/");
+const fixture = fs.mkdtempSync(path.join(os.tmpdir(), "topic-test-"));
+const previousCwd = process.cwd();
+process.chdir(fixture);
+// Keep scratch ancestors out of project paths while all fixture I/O stays in temp.
+const root = "fixtures";
 const mk = (...p) => { const d = path.join(root, ...p); fs.mkdirSync(d, { recursive: true }); return d.replaceAll("\\", "/"); };
 const home = mk("home");
 const canopy = mk("home", "Documents", "Personal", "canopy");
@@ -21,7 +25,7 @@ const sub = mk("home", "Documents", "Library Nook", "Operations", "Handoff");
 fs.writeFileSync(`${vault}/10 Hub/Moss Lane.md`, "x");
 fs.writeFileSync(`${vault}/_System/Memory/project_ceal.md`, "---\ntitle: Ceal\naliases:\n  - Career Signal\n---\nbody");
 
-test.after(() => fs.rmSync(root, { recursive: true, force: true }));
+test.after(() => { process.chdir(previousCwd); fs.rmSync(fixture, { recursive: true, force: true }); });
 test.beforeEach(() => { _resetRoots(); _resetKnown(); });
 
 const known = () => knownProjects({ projects: [{ name: "Main-pc", folder: canopy, host: "MAIN-PC" }], vaultRoot: vault, names: {}, home, scratch: [`${root}/scratchy`] });

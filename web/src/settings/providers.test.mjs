@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CLIS, inPicker, scopePrefs, unavailableHint, withScopePrefs } from './providerModels.ts';
-import { limitsStatus, meterWindows, percentText, shownPercent } from './accountUsage.ts';
+import { limitsStatus, meterWindows, percentText, shownPercent, usageMeterRows } from './accountUsage.ts';
 import { isInstalled } from './providerAvailability.ts';
 
 test('the catalog lists every harness once, with install hints that name the CLI', () => {
@@ -43,6 +43,7 @@ test('usage meters fill with what is left, or what is used', () => {
   assert.equal(percentText(w, true), '78% left');
   assert.equal(percentText({ usedPercent: 140, resetsAt: 0 }, true), '0% left');
   assert.deepEqual(meterWindows({ session: null, weekly: w }).map((m) => m.name), ['Weekly']);
+  assert.deepEqual(usageMeterRows({ session: null, weekly: w }).map((m) => m.name), ['5h', 'Weekly']);
   assert.deepEqual(meterWindows(null), []);
 });
 

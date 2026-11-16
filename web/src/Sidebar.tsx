@@ -26,7 +26,7 @@ import { engineOf } from './models';
 import { useConnectors } from './connectors/api';
 import { ConnectorIcon } from './connectors/ConnectorIcon';
 import { useInboxUnread } from './inbox/useInboxUnread';
-import { markDeleted, setRowArchived, useArchivedKeys, useDeletedKeys } from './archive';
+import { markDeleted, mergeArchived, setRowArchived, useArchivedKeys, useDeletedKeys } from './archive';
 import { openBoard, useBoardRoute } from './board/route'; // board lane
 import { openInbox, useInboxRoute } from './inbox/route';
 import { openAutomations, useAutomationsRoute } from './automationsRoute';
@@ -39,7 +39,7 @@ import { useProjects } from './projects/projects';
 import { ProjectIcon, ProjectRow } from './projects/ProjectRow';
 import { NewProject } from './projects/NewProject';
 import { MarkBadges, TagEditor } from './qol/MarkUI';
-import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
+import { allTags, markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
 import { BulkBar, useChatSelection } from './qol/BulkBar';
 import { filterByQuery } from './listFilter';
 import { Toast, type ToastMessage } from './Toast';
@@ -172,9 +172,10 @@ export function Sidebar(p: {
   // Chats keep their place: mergeLive sorts by recent activity (Home needs that), the list sorts by start time.
   const merged = useMemo(() => !ready ? [] : byLast(mergeLive(p.state, lives, titles)), [ready, p.state, lives, titles]);
   useEffect(() => { setProjectOf((m) => unconfirmedPicks(m, merged)); }, [merged, projectOf]);
+  const listCtx = useMemo(() => ({ lives, sessions: p.state.sessions }), [lives, p.state.sessions]);
   const all = useMemo(() => merged
-    .filter((r) => !deletedKeys[r.key] && (isListed(r, p.activeKey) || !!marks[r.key]?.pinned))
-    .map((r) => ({ ...r, ...projectOf[r.key], archived: !!(r.archived || archivedKeys[r.key]) })), [merged, archivedKeys, deletedKeys, p.activeKey, marks, projectOf]);
+    .filter((r) => !deletedKeys[r.key] && (isListed(r, p.activeKey, listCtx) || !!marks[r.key]?.pinned))
+    .map((r) => ({ ...r, ...projectOf[r.key], archived: mergeArchived(r.key, r.archived, archivedKeys) })), [merged, archivedKeys, deletedKeys, p.activeKey, marks, projectOf, listCtx]);
   // Headless runs are not chats: they never reach the list, the working tray or the counts.
   const rows = useMemo(() => all.filter((r) => !r.archived && !r.headless), [all]);
   useEffect(() => {
@@ -208,7 +209,7 @@ export function Sidebar(p: {
       }), (e) => notify(`Could not move chat to project: ${e instanceof Error ? e.message : String(e)}`));
   };
   // Chats with any working agent, parent or subagent, in the last 30 minutes: the same rule Home uses for "N agents in M chats".
-  const workingKeys = useMemo(() => new Set(workingChats(rows, dashboardActivity(p.state, lives, p.now).chats, p.now).map((c) => c.key)), [rows, p.state, lives, p.now]);
+  const workingKeys = useMemo(() => new Set(workingChats(rows, dashboardActivity(p.state, lives, p.now).chats, p.now, p.activeKey, listCtx).map((c) => c.key)), [rows, p.state, lives, p.now, p.activeKey, listCtx]);
   // A chat stays in the working tray until its turn ends (its own status), not only while recent activity counts it.
   const traySeen = useRef(new Map<string, number>()).current;
   const heldKeys = holdWorking(rows, new Set(rows.filter((r) => workingKeys.has(r.key) || statusWorking(r, p.now)).map((r) => r.key)), traySeen, p.now);
@@ -228,7 +229,9 @@ export function Sidebar(p: {
   const base = show === 'archived' ? archived : show === 'both' ? [...rows, ...archived] : rows;
   const picked = filter === 'archived' ? archived : markFilter(filter, base, marks) ?? base;
   // A chat whose worker runs on after its own turn ended is working here too, as in the Working tray.
-  const scoped = chatFilter.stages.length ? picked.filter((r) => chatFilter.stages.includes(heldKeys.has(r.key) ? 'working' : r.status)) : picked;
+  const tagChoices = useMemo(() => allTags(marks), [marks]);
+  const staged = chatFilter.stages.length ? picked.filter((r) => chatFilter.stages.includes(heldKeys.has(r.key) ? 'working' : r.status)) : picked;
+  const scoped = chatFilter.tags.length ? staged.filter((r) => chatFilter.tags.some((t) => marks[r.key]?.tags?.includes(t))) : staged;
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     const hit = filterByQuery(scoped, q, (r) => `${r.title} ${r.host} ${r.project} ${r.branch ?? ''} ${(marks[r.key]?.tags ?? []).map((t) => `#${t}`).join(' ')}`);
@@ -577,6 +580,8 @@ ${projectTip(r)}` : r.title}
             }}
             onRequestDelete={() => setDeleteKey(r.key)}
             chatKey={r.key}
+            last={r.last}
+            status={r.status}
             projects={projectChoices(machineProjects, r.host)}
             onTags={() => setTagging(r.key)}
             onClose={closeMenu}
@@ -712,7 +717,7 @@ ${projectTip(r)}` : r.title}
               {!navCompact && (
                 <span className="aw-nav-section-actions">
                   {unreadShown && <IconButton icon={CheckCheck} label="Mark all as read" onClick={() => markAllSeen(Object.fromEntries(shown.map((r) => [r.key, r.last])))} />}
-                  <ChatFilterMenu value={chatFilter} onChange={setChatFilter} />
+                  {!(searchOpen || query) && <ChatFilterMenu value={chatFilter} onChange={setChatFilter} tags={tagChoices} />}
                   <IconButton icon={FolderPlus} label="New folder" onClick={() => { setDraft(''); setFolderEdit('new'); }} />
                   {filter !== 'all' && <IconButton icon={MessagesSquare} label="All chats" onClick={() => setFilter('all')} />}
                   <IconButton icon={Plus} label="New project" aria-expanded={newProject} aria-haspopup="dialog" onClick={() => (serverProjects.available ? setNewProject((o) => !o) : (setDraft(''), setAdding(true)))} />
@@ -723,26 +728,29 @@ ${projectTip(r)}` : r.title}
             )}
             {(navCompact || projectsOpen || TEAM || !!query) && <div className={navCompact ? 'px-1' : 'px-3'}>
               {!navCompact && (searchOpen || !!query) && (
-                <label className="aw-list-search flex h-8 min-w-0 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3 transition-[border-color] focus-within:border-border-strong">
-                  <Search size={14} aria-hidden />
-                  <input
-                    ref={searchRef}
-                    type="search"
-                    aria-label="Search conversations"
-                    placeholder="Search conversations"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Escape') {
-                        // Clearing the search is all this Escape does; a chat selection stays.
-                        e.preventDefault();
-                        e.stopPropagation();
-                        if (query) setQuery(''); else setSearchOpen(false);
-                      }
-                    }}
-                    className="min-w-0 flex-1 bg-transparent text-[13px] text-text outline-none placeholder:text-text-3"
-                  />
-                </label>
+                <div className="mb-1 flex min-w-0 items-center gap-1">
+                  <label className="aw-list-search flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3 transition-[border-color] focus-within:border-border-strong">
+                    <Search size={14} aria-hidden />
+                    <input
+                      ref={searchRef}
+                      type="search"
+                      aria-label="Search conversations"
+                      placeholder="Search conversations"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          // Clearing the search is all this Escape does; a chat selection stays.
+                          e.preventDefault();
+                          e.stopPropagation();
+                          if (query) setQuery(''); else setSearchOpen(false);
+                        }
+                      }}
+                      className="min-w-0 flex-1 bg-transparent text-[13px] text-text outline-none placeholder:text-text-3"
+                    />
+                  </label>
+                  <ChatFilterMenu value={chatFilter} onChange={setChatFilter} tags={tagChoices} />
+                </div>
               )}
               {navCompact && machineProjects.map((x) => {
                 const mine = rows.filter((r) => inClosestProject(r, x, machineProjects));
@@ -845,7 +853,7 @@ ${projectTip(r)}` : r.title}
                               </button>
                             )}
                             {renamingProject !== x.id && newestCwd(mine) && <IconButton icon={Plus} label={`New chat in ${x.name}`} className="aw-proj-new" onClick={() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd: newestCwd(mine) } }))} />}
-                            {renamingProject !== x.id && <button type="button" className="aw-proj-chev" aria-expanded={open} aria-label={open ? `Collapse ${x.name}` : `Expand ${x.name}`} onClick={() => toggleProject(x.id)}><ChevronRight size={14} aria-hidden /></button>}
+                            {renamingProject !== x.id && <IconButton icon={ChevronRight} label={open ? `Collapse ${x.name}` : `Expand ${x.name}`} className="aw-proj-chev" aria-expanded={open} onClick={() => toggleProject(x.id)} />}
                             {projectMenu === x.id && (
                               <ProjectMenu
                                 project={x}

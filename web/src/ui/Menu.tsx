@@ -3,7 +3,13 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Check, ChevronDown } from 'lucide-react';
-import { leafIn } from './motion';
+import { leafEase } from './motion';
+
+const menuIn = {
+  hidden: { opacity: 0, y: -4, scale: 0.99 },
+  shown: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.16, ease: leafEase } },
+  exit: { opacity: 0, transition: { duration: 0.12, ease: leafEase } },
+};
 
 export type MenuEntry =
   | { heading: string }
@@ -11,6 +17,8 @@ export type MenuEntry =
 
 export interface MenuProps {
   label: string;
+  /** Accessible name on the portaled menu; defaults to `label`. */
+  menuLabel?: string;
   title?: string;
   trigger: ReactNode;
   entries: MenuEntry[];
@@ -19,12 +27,14 @@ export interface MenuProps {
   disabled?: boolean;
   className?: string;
   width?: number;
+  iconOnly?: boolean;
 }
 
 type Item = Extract<MenuEntry, { value: string }>;
 const isItem = (e: MenuEntry): e is Item => 'value' in e;
 
-export function Menu({ label, title, trigger, entries, value, onSelect, disabled, className = '', width = 260 }: MenuProps) {
+export function Menu({ label, menuLabel, title, trigger, entries, value, onSelect, disabled, className = '', width = 260, iconOnly = false }: MenuProps) {
+  const menuAria = menuLabel ?? label;
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; maxHeight: number }>({ left: 0, maxHeight: 320 });
@@ -59,9 +69,13 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
     else setPos({ left, top: r.bottom + 6, maxHeight: Math.min(360, below) });
   }, [open, width]);
 
-  useEffect(() => { if (open) list.current?.focus(); }, [open]);
   useEffect(() => {
-    if (open && active >= 0) document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: 'nearest' });
+    if (!open) return;
+    if (active >= 0) {
+      const el = document.getElementById(`${id}-${active}`);
+      el?.scrollIntoView({ block: 'nearest' });
+      el?.focus();
+    } else list.current?.focus();
   }, [open, active, id]);
 
   useEffect(() => {
@@ -90,10 +104,22 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
     setActive(enabled[next]);
   };
 
+  const tabAway = (back: boolean) => {
+    setOpen(false);
+    const el = btn.current;
+    if (!el) return;
+    window.setTimeout(() => {
+      const tabbable = Array.from(document.querySelectorAll<HTMLElement>('a[href],button,input,select,textarea,[tabindex]'))
+        .filter((n) => !(n as HTMLButtonElement).disabled && n.tabIndex >= 0 && n.getClientRects().length);
+      const i = tabbable.indexOf(el);
+      tabbable[i + (back ? -1 : 1)]?.focus();
+    }, 0);
+  };
+
   const onListKey = (e: KeyboardEvent) => {
     const stop = () => { e.preventDefault(); e.stopPropagation(); e.nativeEvent.stopPropagation(); };
     if (e.key === 'Escape') { stop(); close(true); }
-    else if (e.key === 'Tab') { close(true); }
+    else if (e.key === 'Tab') { stop(); tabAway(e.shiftKey); }
     else if (e.key === 'ArrowDown') { stop(); step(1); }
     else if (e.key === 'ArrowUp') { stop(); step(-1); }
     else if (e.key === 'Home') { stop(); if (enabled.length) setActive(enabled[0]); }
@@ -115,25 +141,31 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
 
   const onBtnKey = (e: KeyboardEvent) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openMenu(); }
+    else if ((e.key === 'Enter' || e.key === ' ') && !open) { e.preventDefault(); openMenu(); }
   };
+
+  const current = value !== undefined ? items.find((it) => it.value === value)?.label : undefined;
+  const buttonLabel = current ? `${label}: ${current}` : label;
 
   let n = -1;
   return <>
     <button
       ref={btn}
       type="button"
-      aria-label={label}
-      title={title ?? label}
+      aria-label={iconOnly || label.includes(', permissions') ? label : buttonLabel}
+      title={title ?? buttonLabel}
       aria-haspopup="menu"
       aria-expanded={open}
       aria-controls={open ? `${id}-menu` : undefined}
       disabled={disabled}
       onClick={() => (open ? close(false) : openMenu())}
       onKeyDown={onBtnKey}
-      className={`inline-flex min-h-8 items-center gap-1.5 rounded-[var(--radius-s)] border border-border bg-raised px-2.5 text-[13px] text-text transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] disabled:opacity-50 ${className}`}
+      className={iconOnly
+        ? `nk-icon-btn${open ? ' is-active' : ''} ${className}`
+        : `inline-flex min-h-8 items-center gap-1.5 rounded-[var(--radius-s)] border border-border bg-raised px-2.5 text-[13px] text-text transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] disabled:opacity-50 ${className}`}
     >
       {trigger}
-      <ChevronDown size={13} className={`shrink-0 text-text-3 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
+      {!iconOnly && <ChevronDown size={13} className={`shrink-0 text-text-3 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />}
     </button>
     {createPortal(
       <AnimatePresence>
@@ -142,11 +174,11 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
             ref={list}
             id={`${id}-menu`}
             role="menu"
-            aria-label={label}
+            aria-label={menuAria}
             aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}
             tabIndex={-1}
             onKeyDown={onListKey}
-            variants={reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : leafIn}
+            variants={reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : menuIn}
             initial="hidden"
             animate="shown"
             exit="exit"
@@ -154,15 +186,16 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
             className="glass overflow-y-auto rounded-[var(--radius-s)] border border-border p-1 shadow-xl outline-none"
           >
             {entries.map((en, k) => {
-              if (!isItem(en)) return <div key={`h${k}`} role="separator" aria-label={en.heading} className="px-2.5 pb-1 pt-2 text-[12px] font-medium uppercase tracking-wide text-text-3">{en.heading}</div>;
+              if (!isItem(en)) return <div key={`h${k}`} role="separator" aria-label={en.heading} className="px-2.5 pb-1 pt-2 text-[12px] font-medium uppercase tracking-wide text-text">{en.heading}</div>;
               const i = ++n;
               const sel = en.value === value;
+              const action = en.value.startsWith('__');
               return <div
                 key={en.value}
                 id={`${id}-${i}`}
-                role="menuitemradio"
+                role={action ? 'menuitem' : 'menuitemradio'}
                 tabIndex={-1}
-                aria-checked={sel}
+                aria-checked={action ? undefined : sel}
                 aria-disabled={en.disabled || undefined}
                 onMouseMove={() => !en.disabled && setActive(i)}
                 onClick={() => choose(i)}
@@ -173,7 +206,7 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
                   <span className="block break-words">{en.label}</span>
                   {en.secondary && <span className="block break-words text-[12px] text-text-3">{en.secondary}</span>}
                 </span>
-                {sel && <Check size={14} className="shrink-0 text-text-2" aria-hidden />}
+                {!action && sel && <Check size={14} className="shrink-0 text-text-2" aria-hidden />}
               </div>;
             })}
           </motion.div>

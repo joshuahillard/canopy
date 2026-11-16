@@ -1,7 +1,35 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fail } from "../../http.mjs";
 import { cliConnector, resolveCli, SIGN_IN_MS } from "../cli.mjs";
+
+const AUTH = /not logged in|auth login|authentication required|HTTP 401|invalid token|GH_TOKEN|no oauth token|requires authentication/i;
+
+function ghErr(r, fallback) {
+  const tail = r.stderr.trim().split(/\r?\n/).filter(Boolean).pop() || "";
+  const blob = `${tail}\n${r.stderr}`;
+  if (AUTH.test(blob)) throw fail(401, "Sign in to GitHub in Settings > Connections.");
+  if (/timed out/i.test(r.stderr)) throw fail(504, "GitHub took too long. Try again.");
+  throw fail(502, tail || fallback);
+}
+
+function wrapCliErr(err) {
+  if (err.status) throw err;
+  const m = String(err.message ?? "");
+  if (/not installed/i.test(m)) throw fail(409, m);
+  if (/timed out/i.test(m)) throw fail(504, "GitHub took too long. Try again.");
+  throw fail(502, m.slice(0, 240) || "GitHub command failed");
+}
+
+async function ghCall(c, ctx, args, opts) {
+  try { return await c.call(ctx, args, opts); } catch (err) { wrapCliErr(err); }
+}
+
+function ghJson(r, fallback, empty = "[]") {
+  if (r.code !== 0) ghErr(r, fallback);
+  try { return JSON.parse(r.stdout || empty); } catch { throw fail(502, "GitHub returned unreadable data."); }
+}
 
 const repo = (args) => {
   if (!args?.path || typeof args.path !== "string") throw Object.assign(new Error("path is required"), { status: 400 });
@@ -80,9 +108,8 @@ c.actions = {
   prs: {
     kind: "read", label: "Open pull requests",
     async run(ctx, args) {
-      const r = await c.call(ctx, ["pr", "list", "--json", "number,title,url,state,baseRefName,author", "--limit", "20"], { cwd: repo(args), timeout: 30_000 });
-      if (r.code !== 0) throw new Error(r.stderr.trim().split(/\r?\n/).pop() || "gh pr list failed");
-      return { prs: JSON.parse(r.stdout || "[]") };
+      const r = await ghCall(c, ctx, ["pr", "list", "--json", "number,title,url,state,baseRefName,author", "--limit", "20"], { cwd: repo(args), timeout: 30_000 });
+      return { prs: ghJson(r, "gh pr list failed") };
     },
   },
   // Open issues or draft PRs in one repo by anyone, for automation triggers. repo is owner/name; without it, the repo at path.
@@ -92,9 +119,8 @@ c.actions = {
       const draft = args.kind === "draft";
       if (!draft && args.kind !== "issue") throw bad("kind must be issue or draft");
       const where = args.repo ? { args: ["--repo", checkRepo(args.repo)], opts: {} } : { args: [], opts: { cwd: repo(args) } };
-      const r = await c.call(ctx, [draft ? "pr" : "issue", "list", ...where.args, "--state", "open", ...(draft ? ["--draft"] : []), "--limit", "50", "--json", "number,title,url,author"], { ...where.opts, timeout: 30_000 });
-      if (r.code !== 0) throw new Error(r.stderr.trim().split(/\r?\n/).pop() || `gh ${draft ? "pr" : "issue"} list failed`);
-      return { items: JSON.parse(r.stdout || "[]").map((p) => ({ kind: draft ? "pr" : "issue", draft, number: p.number, title: p.title, url: p.url, author: p.author?.login ?? "" })) };
+      const r = await ghCall(c, ctx, [draft ? "pr" : "issue", "list", ...where.args, "--state", "open", ...(draft ? ["--draft"] : []), "--limit", "50", "--json", "number,title,url,author"], { ...where.opts, timeout: 30_000 });
+      return { items: ghJson(r, `gh ${draft ? "pr" : "issue"} list failed`).map((p) => ({ kind: draft ? "pr" : "issue", draft, number: p.number, title: p.title, url: p.url, author: p.author?.login ?? "" })) };
     },
   },
   repos: {
@@ -107,9 +133,8 @@ c.actions = {
     async run(ctx, { state = "open", mine = false } = {}) {
       if (!["open", "all"].includes(state)) throw bad("state must be open or all");
       const search = async (kind, flags) => {
-        const r = await c.call(ctx, ["search", kind, "--involves=@me", ...(mine ? ["--assignee=@me"] : []), "--limit", "50", "--json", kind === "prs" ? `${FIELDS},isDraft` : FIELDS, ...flags], { timeout: 30_000 });
-        if (r.code !== 0) throw new Error(r.stderr.trim().split(/\r?\n/).pop() || `gh search ${kind} failed`);
-        return JSON.parse(r.stdout || "[]");
+        const r = await ghCall(c, ctx, ["search", kind, "--involves=@me", ...(mine ? ["--assignee=@me"] : []), "--limit", "50", "--json", kind === "prs" ? `${FIELDS},isDraft` : FIELDS, ...flags], { timeout: 30_000 });
+        return ghJson(r, `gh search ${kind} failed`);
       };
       const flag = state === "all" ? [] : ["--state", "open"];
       const [prs, issues, merged] = (await Promise.all([search("prs", flag), search("issues", flag), state === "open" ? [] : search("prs", ["--merged"])]));
@@ -128,9 +153,8 @@ c.actions = {
   details: {
     kind: "read", label: "Item body and comments",
     async run(ctx, { kind, repo, number } = {}) {
-      const r = await c.call(ctx, [checkKind(kind), "view", checkNumber(number), "--repo", checkRepo(repo), "--json", "body,author,comments"], { timeout: 30_000 });
-      if (r.code !== 0) throw new Error(r.stderr.trim().split(/\r?\n/).pop() || `gh ${kind} view failed`);
-      const v = JSON.parse(r.stdout || "{}");
+      const r = await ghCall(c, ctx, [checkKind(kind), "view", checkNumber(number), "--repo", checkRepo(repo), "--json", "body,author,comments"], { timeout: 30_000 });
+      const v = ghJson(r, `gh ${kind} view failed`, "{}");
       return {
         body: v.body ?? "", author: v.author?.login ?? "",
         comments: (v.comments ?? []).map((m) => ({ id: String(m.id ?? ""), author: m.author?.login ?? "", body: m.body ?? "", createdAt: m.createdAt ?? "", url: m.url ?? "", replies: [] })),
@@ -141,8 +165,8 @@ c.actions = {
     kind: "write", label: "Post a comment",
     async run(ctx, { kind, repo, number, body } = {}) {
       if (typeof body !== "string" || !body.trim()) throw bad("The comment is empty.");
-      const r = await c.call(ctx, [checkKind(kind), "comment", checkNumber(number), "--repo", checkRepo(repo), "--body-file", "-"], { timeout: 30_000, stdin: body.trim() });
-      if (r.code !== 0) throw new Error(r.stderr.trim().split(/\r?\n/).pop() || `gh ${kind} comment failed`);
+      const r = await ghCall(c, ctx, [checkKind(kind), "comment", checkNumber(number), "--repo", checkRepo(repo), "--body-file", "-"], { timeout: 30_000, stdin: body.trim() });
+      if (r.code !== 0) ghErr(r, `gh ${kind} comment failed`);
       return { url: r.stdout.trim().split(/\r?\n/).pop() ?? "" };
     },
   },
@@ -151,8 +175,8 @@ c.actions = {
     async run(ctx, { repo, number, action } = {}) {
       const sub = Object.hasOwn(PR_ACTIONS, action) ? PR_ACTIONS[action] : null;
       if (!sub) throw bad("unknown pull request action");
-      const r = await c.call(ctx, ["pr", sub[0], checkNumber(number), "--repo", checkRepo(repo), ...sub.slice(1)], { timeout: 60_000 });
-      if (r.code !== 0) throw new Error(r.stderr.trim().split(/\r?\n/).pop() || `gh pr ${action} failed`);
+      const r = await ghCall(c, ctx, ["pr", sub[0], checkNumber(number), "--repo", checkRepo(repo), ...sub.slice(1)], { timeout: 60_000 });
+      if (r.code !== 0) ghErr(r, `gh pr ${action} failed`);
       return { ok: true };
     },
   },

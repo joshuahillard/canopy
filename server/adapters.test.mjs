@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildCodexArgs, createCodexParser, cliCommand } from "./codexAdapter.mjs";
+import { userMessage } from "./claudeAdapter.mjs";
 import { buildCursorArgs, createCursorParser } from "./cursorAdapter.mjs";
 import { engineOf, validModel, buildSpawnArgs, SESSION_MODES } from "./claudeAdapter.mjs";
 import { createSessionManager } from "./sessions.mjs";
@@ -23,6 +24,18 @@ test("engineOf routes by prefix", () => {
 test("validModel accepts discovered ids and rejects bad ones", () => {
   for (const ok of ["gpt-7", "o3", "composer-3", "grok-5-fast", "claude-opus-9[1m]"]) assert.equal(validModel(ok), true, ok);
   for (const bad of ["", 5, null, undefined, "gpt 6", "gpt-6;rm", "gpt-6/x", "llama-3", "claude-$x"]) assert.equal(validModel(bad), false, String(bad));
+});
+
+test("codex args include image flags", () => {
+  const args = buildCodexArgs({ model: "gpt-6-luna", cwd: "C:/w", images: ["C:/a.png"] });
+  const i = args.indexOf("-i");
+  assert.ok(i >= 0);
+  assert.equal(args[i + 1], "C:/a.png");
+});
+
+test("userMessage appends image content blocks after text", () => {
+  const m = userMessage("prompt", [{ type: "image", source: { type: "base64", media_type: "image/png", data: "x" } }]);
+  assert.deepEqual(m.message.content.map((b) => b.type), ["text", "image"]);
 });
 
 test("codex args per mode and resume", () => {
@@ -145,4 +158,17 @@ test("buildSpawnArgs adds effort and fast mode", () => {
   assert.equal(a[a.indexOf("--effort") + 1], "max");
   assert.equal(a[a.indexOf("--settings") + 1], '{"fastMode":true}');
   assert.equal(buildSpawnArgs({}).includes("--effort"), false);
+});
+
+test("buildSpawnArgs and buildCodexArgs pass attachment dirs", () => {
+  const dir = process.platform === "win32" ? "C:\\CanopyData\\attachments\\chat-id" : "/var/canopy/attachments/chat-id";
+  const claude = buildSpawnArgs({ resume: "sess", addDirs: [dir] });
+  const i = claude.indexOf("--add-dir");
+  assert.ok(i >= 0);
+  assert.equal(claude[i + 1], dir);
+  assert.ok(claude.includes("--resume"));
+  const codex = buildCodexArgs({ model: "gpt-6-luna", cwd: "/w", resume: "T1", addDirs: [dir] });
+  const j = codex.indexOf("--add-dir");
+  assert.ok(j >= 0);
+  assert.equal(codex[j + 1], dir);
 });

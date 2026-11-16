@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { LucideIcon } from 'lucide-react';
 
 export interface SegmentedProps<T extends string> {
-  value: T;
+  value: T | null;
   options: { value: T; label: string; icon?: LucideIcon }[];
   onChange: (v: T) => void;
   className?: string;
@@ -13,11 +13,12 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const ready = useRef(false);
   const [pill, setPill] = useState({ x: 0, w: 0 });
-  const idx = options.findIndex((o) => o.value === value);
+  const idx = value === null ? -1 : options.findIndex((o) => o.value === value);
 
   useLayoutEffect(() => {
-    const b = refs.current[idx];
+    const b = idx >= 0 ? refs.current[idx] : null;
     if (b) setPill({ x: b.offsetLeft, w: b.offsetWidth });
+    else setPill({ x: 0, w: 0 });
     ready.current = true;
   }, [idx, options]);
 
@@ -25,16 +26,17 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
     const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
     if (!d) return;
     e.preventDefault();
-    const n = (idx + d + options.length) % options.length;
+    const at = idx >= 0 ? idx : 0;
+    const n = (at + d + options.length) % options.length;
     onChange(options[n].value);
     refs.current[n]?.focus();
   };
 
   return (
-    <div role="radiogroup" aria-label={label} onKeyDown={onKey} className={`nk-seg ${ready.current ? '' : 'is-static'} ${className}`}>
+    <div role="radiogroup" aria-label={label} onKeyDown={onKey} className={`nk-seg${idx < 0 ? ' nk-seg-mixed' : ''} ${ready.current ? '' : 'is-static'} ${className}`}>
       <span className="nk-seg-pill" style={{ transform: `translateX(${pill.x}px)`, width: pill.w }} />
       {options.map(({ value: v, label, icon: Icon }, i) => (
-        <button key={v} ref={(el) => { refs.current[i] = el; }} type="button" role="radio" aria-checked={v === value} tabIndex={v === value ? 0 : -1} className={`nk-seg-item ${v === value ? 'is-active' : ''}`} onClick={() => onChange(v)}>
+        <button key={v} ref={(el) => { refs.current[i] = el; }} type="button" role="radio" aria-checked={v === value} tabIndex={value === null ? (i === 0 ? 0 : -1) : (v === value ? 0 : -1)} className={`nk-seg-item ${v === value ? 'is-active' : ''}`} onClick={() => onChange(v)}>
           {Icon && <Icon size={14} />}{label}
         </button>
       ))}

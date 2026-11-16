@@ -13,13 +13,13 @@ import { useTitles } from './useSession';
 
 /** Flat tabs of equal width that shrink to fit the bar; a long title fades out at the right edge. All neutral, no accent. Inline so it lands after shell.css and wins. */
 const TAB_CSS = `
-.aw-tab { margin: 0; max-width: none; min-width: 0; flex: 1 1 auto; width: 100%; padding-right: var(--space-r-2); }
+.aw-tab { margin: 0; width: auto; max-width: var(--tab-max); min-width: var(--tab-min); flex: 0 0 auto; padding-right: var(--space-r-2); }
 .aw-tab::before { inset: 0; border-radius: 0; border: none; background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .aw-tab:not(.is-active):hover::before { background: var(--hover); }
 .aw-tab.is-active::before { background: var(--hover); box-shadow: inset 0 -2px 0 var(--text); -webkit-backdrop-filter: none; backdrop-filter: none; }
-.aw-tab-reorder { min-width: 0; flex: 1 1 auto; }
-.aw-tab-item { flex: 1 1 0; max-width: var(--tab-max); min-width: calc(var(--tab-min) / 2); }
-.aw-tab-title { overflow: hidden; text-overflow: clip; white-space: nowrap; -webkit-mask-image: linear-gradient(to right, black calc(100% - var(--space-r-5)), transparent); mask-image: linear-gradient(to right, black calc(100% - var(--space-r-5)), transparent); }
+.aw-tab-reorder { flex: 0 0 auto; width: max-content; min-width: min-content; }
+.aw-tab-item { flex: 0 0 auto; max-width: var(--tab-max); min-width: var(--tab-min); }
+.aw-tab-title { color: var(--text); overflow: hidden; text-overflow: clip; white-space: nowrap; -webkit-mask-image: linear-gradient(to right, black calc(100% - var(--space-r-5)), transparent); mask-image: linear-gradient(to right, black calc(100% - var(--space-r-5)), transparent); }
 .aw-tab .shimmer-text { animation: none; color: inherit; }
 .aw-tab-mark path, .aw-tab-mark rect { fill: var(--text-2); }
 .aw-tab.is-active .aw-tab-mark path, .aw-tab.is-active .aw-tab-mark rect { fill: var(--text); }

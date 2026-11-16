@@ -185,7 +185,7 @@ export type ChatRow = {
 
 export function TopChats({ rows, onOpen }: { rows: ChatRow[]; onOpen?: (id: string) => void }) {
   if (!rows.length) return <div className="dg-empty">No chats yet</div>;
-  return <Donut rows={rows.map((r) => ({ key: r.id, label: r.title, value: r.cost, color: nameColor(r.id), note: r.engine === 'codex' ? 'subscription' : undefined }))} format={fmtCost} totalLabel="cost" max={8} onPick={onOpen && (d => onOpen(d.key))} />;
+  return <Donut rows={rows.map((r) => ({ key: r.id, label: r.title, value: r.cost, color: nameColor(r.id), note: r.engine === 'codex' ? 'subscription' : undefined, pick: r.openable !== false }))} format={fmtCost} totalLabel="cost" max={8} onPick={onOpen && (d => onOpen(d.key))} />;
 }
 
 // ---- Month forecast --------------------------------------------------------
