@@ -551,7 +551,8 @@ test('the palette highlight stays on a note when message hits arrive above it', 
   await expect(note).toBeAttached();
   await note.hover();
   await expect(note).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('listbox').getByText(/^In messages/)).toBeVisible();
+  // The search route answers after 4 s on purpose; a slow runner adds the debounce and render on top.
+  await expect(page.getByRole('listbox').getByText(/^In messages/)).toBeVisible({ timeout: 15_000 });
   await expect(note).toHaveAttribute('aria-selected', 'true');
 });
 

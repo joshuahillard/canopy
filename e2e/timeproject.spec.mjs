@@ -167,7 +167,7 @@ test('Home has no serious axe violations in dark and light, and light is capture
   const bad = async () => (await new AxeBuilder({ page }).analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
   expect(await bad()).toEqual([]);
   await page.emulateMedia({ colorScheme: 'light' });
-  await page.waitForTimeout(400);
-  expect(await bad()).toEqual([]);
+  // Colors transition to the light theme; a slow runner can scan mid-transition. A real contrast bug still fails.
+  await expect(async () => expect(await bad()).toEqual([])).toPass({ timeout: 15_000 });
   await shot(page, 'home-light');
 });

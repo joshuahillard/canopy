@@ -239,8 +239,8 @@ test('SMALL refits when the window grows', async ({ page }) => {
   await open(page, 'fit-small');
   await expectFilled(page);
   await page.setViewportSize({ width: 2560, height: 1440 });
-  await page.waitForTimeout(1000);
   await expect(viewport(page)).toHaveAttribute('data-fits', 'true');
-  await expectFilled(page);
+  // The refit animates; wait for it to settle instead of a fixed sleep.
+  await expect(() => expectFilled(page)).toPass({ timeout: 10_000 });
 });
 
