@@ -23,6 +23,8 @@ export function fileHref(href: string): string | undefined {
 }
 
 export function safeHref(href: string): string | undefined {
+  // An empty link would resolve to the page itself.
+  if (!href.trim()) return undefined;
   try {
     const url = new URL(href, window.location.href);
     if (url.protocol === 'obsidian:') return /^obsidian:\/\/open\?/.test(url.href) ? url.href : undefined; // board lane: open only
