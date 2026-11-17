@@ -51,10 +51,10 @@ test("inbox mine lists assigned tickets that are not solved or closed", async ()
 });
 
 test("inbox with mine false runs the open-ticket search", async () => {
-  const { fetch, calls } = fake(() => [200, { results: [ticket] }]);
+  const { fetch, calls } = fake(() => [200, { results: [{ ...ticket, group_id: 3 }], users: [{ id: 5, name: "Cy" }], groups: [{ id: 3, name: "Support" }] }]);
   const r = await zendeskConnector({ oauth: oauth(), fetch }).actions.inbox.run(ctx(), { mine: false });
-  assert.match(decodeURIComponent(calls[0].url), /search\.json\?sort_order=desc&query=type:ticket status<solved&sort_by=updated_at/);
-  assert.equal(r.items.length, 1);
+  assert.match(decodeURIComponent(calls[0].url), /search\.json\?sort_order=desc&query=type:ticket status<solved&sort_by=updated_at&include=tickets\(users,groups\)/);
+  assert.deepEqual(r.items.map((i) => [i.author, i.repo]), [["Cy", "Support"]]);
 });
 
 test("details returns the description and comments with names and internal marks", async () => {

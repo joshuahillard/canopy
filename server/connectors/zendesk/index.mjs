@@ -34,9 +34,10 @@ export function zendeskConnector({ fetch = globalThis.fetch, oauth = zendeskOaut
     return body;
   }
 
-  const toItem = (ctx, t) => ({
+  const toItem = (ctx, t, b = {}) => ({
     provider: "zendesk", kind: "zendesk", id: String(t.id), number: t.id, title: t.subject || "(no subject)", url: `${base(ctx)}/agent/tickets/${t.id}`,
-    state: t.status ?? "open", updatedAt: t.updated_at ?? "", labels: [], assignees: [], draft: false, repo: "Zendesk", author: "",
+    state: t.status ?? "open", updatedAt: t.updated_at ?? "", labels: [], assignees: [], draft: false,
+    repo: (b.groups ?? []).find((g) => g.id === t.group_id)?.name ?? "Zendesk", author: usersOf(b).get(t.requester_id) ?? "",
   });
   const usersOf = (b) => new Map((b.users ?? []).map((u) => [u.id, u.name]));
   const SEARCH = "/search.json?sort_order=desc&query=";
@@ -61,10 +62,10 @@ export function zendeskConnector({ fetch = globalThis.fetch, oauth = zendeskOaut
         kind: "read", label: "Find tickets",
         async run(ctx, { mine = true } = {}) {
           const b = mine
-            ? await api(ctx, `/users/${(await api(ctx, "/users/me")).user.id}/tickets/assigned?sort_by=updated_at&sort_order=desc`)
-            : await api(ctx, `${SEARCH}${OPEN}&sort_by=updated_at`);
+            ? await api(ctx, `/users/${(await api(ctx, "/users/me")).user.id}/tickets/assigned?sort_by=updated_at&sort_order=desc&include=users,groups`)
+            : await api(ctx, `${SEARCH}${OPEN}&sort_by=updated_at&include=tickets(users,groups)`);
           const rows = mine ? (b.tickets ?? []).filter((t) => !["solved", "closed"].includes(t.status)) : (b.results ?? []);
-          return { items: rows.slice(0, 40).map((t) => toItem(ctx, t)) };
+          return { items: rows.slice(0, 40).map((t) => toItem(ctx, t, b)) };
         },
       },
       details: {
