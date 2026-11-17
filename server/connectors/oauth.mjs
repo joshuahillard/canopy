@@ -17,7 +17,9 @@ export function oauthClient({ id, name = id, authorizeUrl, tokenUrl, scopes = []
 
   // ctx.fetch and ctx.signInMs exist for tests.
   async function token(ctx, params) {
+    // Google requires the Desktop client's secret, which Google does not treat as confidential.
     const body = new URLSearchParams({ ...params, client_id: ctx.config.clientId });
+    if (ctx.config.clientSecret) body.set("client_secret", ctx.config.clientSecret);
     const r = await (ctx.fetch ?? globalThis.fetch)(of(tokenUrl, ctx.config), {
       method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" }, body, signal: AbortSignal.timeout(20_000),
     }).catch(() => Promise.reject(fail(502, `Could not reach ${name}.`)));

@@ -54,6 +54,16 @@ test("sign-in round trip: PKCE, state, tokens saved, listener closed", async () 
   assert.equal(await client.signedIn(ctx), false);
 });
 
+test("a configured client secret goes with every token request, and only then", async () => {
+  const { ctx, posts, store } = rig({ tokenReply: () => ({ status: 200, body: { access_token: "a2", expires_in: 3600 } }) });
+  save(store, { expires_at: Date.now() });
+  await client.accessToken(ctx);
+  ctx.config.clientSecret = "sec";
+  save(store, { expires_at: Date.now() });
+  await client.accessToken(ctx);
+  assert.deepEqual(posts.map((p) => p.client_secret), [undefined, "sec"]);
+});
+
 test("a state mismatch is rejected and nothing is saved", async () => {
   const { ctx, store, posts, opened } = rig({ tokenReply: () => ({ status: 200, body: {} }) });
   const done = client.signIn(ctx);

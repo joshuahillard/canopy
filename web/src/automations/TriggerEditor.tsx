@@ -134,8 +134,9 @@ function AddTrigger({ disabled, onAdd }: { disabled: boolean; onAdd: (t: Automat
 
 export function TriggerEditor({ triggers, timeZone, onChange }: { triggers: AutomationTrigger[]; timeZone?: string; onChange: (t: AutomationTrigger[]) => void }) {
   const patch = (i: number, p: Partial<AutomationTrigger>) => onChange(triggers.map((t, j) => (j === i ? { ...t, ...p } : t)));
+  // z-10 keeps the Add trigger menu above the cards below; each glass card is its own stacking context.
   return (
-    <div className="glass rounded-[var(--r-card)] border border-border">
+    <div className="glass relative z-10 rounded-[var(--r-card)] border border-border">
       {triggers.map((t, i) => (
         <div key={t.id} className="flex min-h-10 items-center gap-3 border-b border-border px-3 py-2">
           <TriggerMark kind={t.kind} />

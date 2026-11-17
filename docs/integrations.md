@@ -37,5 +37,14 @@ How a connector reaches the Inbox, automation triggers and an OAuth sign-in. Git
 - Tokens are saved as one JSON value under the keychain key `oauth` for the connector's slot: `{ access_token, refresh_token, expires_at }`; `expires_at` is null for a token that does not expire.
 - `accessToken` refreshes 60 seconds before expiry, one refresh at a time per slot, and saves a rotated refresh token before it returns. A refresh the server rejects clears the tokens and fails with 401 "Sign in to <name> again in Settings > Connections."
 - Tokens, codes and secrets never appear in errors, logs or `detail`.
+- `config.clientSecret`, when set, goes with every token request. Google needs it for a Desktop client and does not treat it as confidential.
 
 The redirect uses `127.0.0.1`. Slack accepts an http loopback redirect only as `http://localhost` with PKCE turned on, so a Slack connector needs a `localhost` redirect host.
+
+## Google
+
+`integrations.google`: `{ "clientId", "clientSecret", "redirectPort", "gmailQuery"? }` from a Desktop OAuth client in an Internal Google Cloud app with the Gmail and Calendar APIs on. `gmailQuery` is a Gmail search (default `in:inbox is:unread newer_than:7d`).
+
+- Inbox: threads matching `gmailQuery` (ids `t:<thread>`) and today's primary-calendar meetings (ids `e:<event>`).
+- Events: `email_received` (a message matching `gmailQuery` in the last day) and `meeting_ended` (a timed meeting that ended in the last day).
+- `draft` (write): saves a Gmail draft. With `id: "t:<thread>"` it drafts a reply in that thread. Canopy never sends mail.
