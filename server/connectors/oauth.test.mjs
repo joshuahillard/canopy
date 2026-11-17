@@ -109,3 +109,10 @@ test("concurrent accessToken calls share one refresh", async () => {
   assert.equal(posts.length, 1);
   assert.equal(JSON.parse(store.get("oauth")).refresh_token, "r1");
 });
+
+test("a token without expires_in never refreshes", async () => {
+  const { ctx, store, posts } = rig({ tokenReply: () => ({ status: 200, body: { access_token: "a2" } }) });
+  save(store, { expires_at: null });
+  assert.equal(await client.accessToken(ctx), "a1");
+  assert.equal(posts.length, 0);
+});

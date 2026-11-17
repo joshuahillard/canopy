@@ -34,7 +34,7 @@ How a connector reaches the Inbox, automation triggers and an OAuth sign-in. Git
 `oauthClient({ id, authorizeUrl, tokenUrl, scopes, authParams? })` returns `{ signIn(ctx), accessToken(ctx), signOut(ctx), signedIn(ctx) }`. URLs and scopes can be functions of `ctx.config`.
 
 - Sign-in: a one-shot HTTP listener on `127.0.0.1:<config.redirectPort>` (path `/callback`), PKCE S256, a random `state`, the browser opened with `ctx.openUrl`, and `ctx.progress({ url })` so the page can show the link. It times out with the CLI sign-in limit and always closes the listener.
-- Tokens are saved as one JSON value under the keychain key `oauth` for the connector's slot: `{ access_token, refresh_token, expires_at }`.
+- Tokens are saved as one JSON value under the keychain key `oauth` for the connector's slot: `{ access_token, refresh_token, expires_at }`; `expires_at` is null for a token that does not expire.
 - `accessToken` refreshes 60 seconds before expiry, one refresh at a time per slot, and saves a rotated refresh token before it returns. A refresh the server rejects clears the tokens and fails with 401 "Sign in to <name> again in Settings > Connections."
 - Tokens, codes and secrets never appear in errors, logs or `detail`.
 

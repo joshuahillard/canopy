@@ -30,7 +30,8 @@ export function oauthClient({ id, name = id, authorizeUrl, tokenUrl, scopes = []
     const t = { ...prev, ...out };
     return ctx.secrets.set("oauth", JSON.stringify({
       ...Object.fromEntries(["access_token", "refresh_token"].map((k) => [k, t[k] ?? ""])),
-      expires_at: Date.now() + (Number(out.expires_in) > 0 ? Number(out.expires_in) * 1000 : 3600_000),
+      // A reply without expires_in is a token that does not expire.
+      expires_at: Number(out.expires_in) > 0 ? Date.now() + Number(out.expires_in) * 1000 : null,
     }));
   };
 
@@ -48,7 +49,7 @@ export function oauthClient({ id, name = id, authorizeUrl, tokenUrl, scopes = []
   async function accessToken(ctx) {
     const t = await read(ctx);
     if (!t?.access_token) throw fail(401, `Sign in to ${name} in Settings > Connections.`);
-    if (t.expires_at - SKEW > Date.now()) return t.access_token;
+    if (t.expires_at == null || t.expires_at - SKEW > Date.now()) return t.access_token;
     const slot = ctx.slot ?? "";
     if (!refreshing.has(slot)) refreshing.set(slot, refresh(ctx, t).finally(() => refreshing.delete(slot)));
     return refreshing.get(slot);
