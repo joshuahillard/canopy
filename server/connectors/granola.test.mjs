@@ -64,7 +64,7 @@ test("details joins the summary, the Granola link and the transcript", async () 
   const { fetch, calls } = fake(() => [200, full]);
   const d = await granolaConnector({ fetch }).actions.details.run(open(), { id: "not_1" });
   assert.match(calls[0].url, /\/notes\/not_1\?include=transcript$/);
-  assert.equal(d.body, "Summary\n\n[Open in Granola](https://notes.granola.ai/d/1)\n\n## Transcript\n\nAna: Hi\nmicrophone: Yo");
+  assert.deepEqual([d.body, d.url], ["Summary\n\n## Transcript\n\nAna: Hi\nmicrophone: Yo", "https://notes.granola.ai/d/1"]);
   assert.deepEqual([d.author, d.comments], ["Ana", []]);
   await assert.rejects(granolaConnector({ fetch }).actions.details.run(open(), { id: "a b" }), /id is required/);
 });

@@ -100,3 +100,16 @@ test('tabs switch and Add connector opens Settings > Inbox', async ({ page }) =>
   await page.getByRole('button', { name: 'Add connector' }).click();
   expect(await opened).toBe('inbox');
 });
+
+test('a Granola note with no list link gets Open in Granola from its details', async ({ page }) => {
+  const granola = { ...connector('granola', 'Granola'), inbox: { action: 'inbox', label: 'Notes' }, details: 'details' };
+  const note = { provider: 'granola', kind: 'granola', id: 'not_1', number: 0, title: 'Weekly sync', url: '', state: 'open', updatedAt: at(30), labels: [], assignees: [], draft: false, repo: 'Granola', author: 'Ana B' };
+  await page.route('**/api/connectors', (r) => r.fulfill({ json: [connector('github', 'GitHub'), connector('linear', 'Linear'), granola] }));
+  await page.route('**/api/connectors/inbox-seen', (r) => r.fulfill({ json: { seeded: true, items: {}, hiddenLinearTeams: [], hiddenLinearProjects: [] } }));
+  await page.route('**/api/connectors/granola/actions/*', (r) => r.fulfill({ json: r.request().url().endsWith('/inbox')
+    ? { items: [note] } : { body: '## Summary\n\nWe agreed the plan.', author: 'Ana B', comments: [], url: 'https://notes.granola.ai/d/abc' } }));
+  await page.goto(`${base}/?view=inbox&tab=granola`);
+  const detail = page.getByRole('article');
+  await expect(detail.getByRole('heading', { name: 'Weekly sync' })).toBeVisible();
+  await expect(detail.getByRole('link', { name: /Open in Granola/ })).toHaveAttribute('href', 'https://notes.granola.ai/d/abc');
+});

@@ -45,6 +45,8 @@ export interface InboxDetails {
   author: string;
   authorAvatarUrl?: string;
   comments: InboxComment[];
+  /** Web link from the details call, for sources whose list has none (Granola). */
+  url?: string;
 }
 
 export interface InboxSeenState {

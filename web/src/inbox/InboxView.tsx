@@ -83,7 +83,7 @@ function Detail({ item, onChanged }: { item: InboxItem; onChanged: () => void })
   const status = item.provider === 'github' ? inboxItemStatus(item) : item.state || inboxItemStatus(item);
   const where = item.provider === 'linear' ? item.teamName : item.repo;
   const people = [...new Set([item.author, ...item.assignees.map((a) => a.login)].filter(Boolean))].join(', ');
-  const href = safeHref(item.url);
+  const href = safeHref(item.url || details?.url || '');
   const actions = item.kind === 'pr' ? PR_ACTIONS[inboxItemStatus(item)] : [];
 
   const inFlight = useRef(false);

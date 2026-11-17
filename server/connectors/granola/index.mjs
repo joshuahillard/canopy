@@ -68,10 +68,9 @@ export function granolaConnector({ fetch = globalThis.fetch, now = () => Date.no
             off = true; note = await get(key, `/notes/${n}`);
           }
           const parts = [note.summary_markdown ?? ""];
-          if (note.web_url) parts.push(`[Open in Granola](${note.web_url})`);
           if (note.transcript?.length) parts.push("## Transcript", note.transcript.map((t) => `${typeof t.speaker === "string" ? t.speaker : t.speaker?.diarization_label ?? t.speaker?.source ?? "Speaker"}: ${t.text}`).join("\n"));
           if (off) parts.push("Transcripts are turned off by the workspace admin.");
-          return { body: parts.filter(Boolean).join("\n\n"), author: note.owner?.name ?? "", authorAvatarUrl: "", comments: [] };
+          return { body: parts.filter(Boolean).join("\n\n"), author: note.owner?.name ?? "", authorAvatarUrl: "", comments: [], url: note.web_url ?? "" };
         },
       },
       newItems: {
