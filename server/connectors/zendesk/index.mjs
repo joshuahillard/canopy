@@ -1,0 +1,113 @@
+// Zendesk through the signed-in person's OAuth token (public PKCE client). Subdomain and client id come from canopy.json.
+import { fail as bad } from "../../http.mjs";
+import { oauthClient } from "../oauth.mjs";
+
+const SUB = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const AGAIN = "Sign in to Zendesk again in Settings > Connections.";
+const ASK = "Ask your admin for Canopy's Zendesk settings.";
+const idOk = (v) => (typeof v === "string" || typeof v === "number") && /^\d{1,15}$/.test(String(v).trim());
+
+const zendeskOauth = oauthClient({
+  id: "zendesk", name: "Zendesk", scopes: ["read", "write"],
+  authorizeUrl: (c) => `https://${c.subdomain}.zendesk.com/oauth/authorizations/new`,
+  tokenUrl: (c) => `https://${c.subdomain}.zendesk.com/oauth/tokens`,
+});
+
+export function zendeskConnector({ fetch = globalThis.fetch, oauth = zendeskOauth } = {}) {
+  const cfg = (ctx) => ctx.config ?? {};
+  const configured = (ctx) => SUB.test(String(cfg(ctx).subdomain ?? "")) && !!cfg(ctx).clientId;
+  const need = (ctx) => configured(ctx) || Promise.reject(bad(400, ASK));
+  const base = (ctx) => `https://${cfg(ctx).subdomain}.zendesk.com`;
+
+  async function api(ctx, path, init = {}) {
+    await need(ctx);
+    const token = await oauth.accessToken(ctx);
+    // fetch errors can quote headers, so they never pass through.
+    const r = await fetch(`${base(ctx)}/api/v2${path}`, {
+      ...init, headers: { authorization: `Bearer ${token}`, ...(init.body && { "content-type": "application/json" }) }, signal: AbortSignal.timeout(20_000),
+    }).catch(() => Promise.reject(bad(502, "Could not reach Zendesk.")));
+    if (r.status === 401) throw bad(401, AGAIN);
+    if (r.status === 429) throw bad(429, "Zendesk rate limited this request, try again in a minute.");
+    const body = await r.json().catch(() => ({}));
+    if (r.status === 404) throw bad(404, "Zendesk did not return that ticket.");
+    if (!r.ok) throw bad(502, body.error?.message ?? body.description ?? `Zendesk answered ${r.status}`);
+    return body;
+  }
+
+  const toItem = (ctx, t) => ({
+    provider: "zendesk", kind: "zendesk", id: String(t.id), number: t.id, title: t.subject || "(no subject)", url: `${base(ctx)}/agent/tickets/${t.id}`,
+    state: t.status ?? "open", updatedAt: t.updated_at ?? "", labels: [], assignees: [], draft: false, repo: "Zendesk", author: "",
+  });
+  const usersOf = (b) => new Map((b.users ?? []).map((u) => [u.id, u.name]));
+  const SEARCH = "/search.json?sort_order=desc&query=";
+  const OPEN = encodeURIComponent("type:ticket status<solved");
+
+  return {
+    id: "zendesk", name: "Zendesk", icon: "zendesk", group: "Tools", auth: "oauth", fields: [],
+    inbox: { action: "inbox", label: "Tickets" }, details: "details",
+    events: { ticket_created: { label: "New ticket", action: "newItems" } },
+
+    async status(ctx) {
+      if (!configured(ctx)) return { installed: true, signedIn: false, configured: false, detail: ASK };
+      if (!(await oauth.signedIn(ctx))) return { installed: true, signedIn: false, detail: "Sign in to Zendesk in Settings > Connections." };
+      try { return { installed: true, signedIn: true, detail: `Signed in as ${(await api(ctx, "/users/me")).user.name}` }; }
+      catch (err) { return { installed: true, signedIn: false, detail: err.message, ...(err.status !== 401 && { failed: true }) }; }
+    },
+    async signIn(ctx) { await need(ctx); await oauth.signIn(ctx); },
+    signOut: (ctx) => oauth.signOut(ctx),
+
+    actions: {
+      inbox: {
+        kind: "read", label: "Find tickets",
+        async run(ctx, { mine = true } = {}) {
+          const b = mine
+            ? await api(ctx, `/users/${(await api(ctx, "/users/me")).user.id}/tickets/assigned?sort_by=updated_at&sort_order=desc`)
+            : await api(ctx, `${SEARCH}${OPEN}&sort_by=updated_at`);
+          const rows = mine ? (b.tickets ?? []).filter((t) => !["solved", "closed"].includes(t.status)) : (b.results ?? []);
+          return { items: rows.slice(0, 40).map((t) => toItem(ctx, t)) };
+        },
+      },
+      details: {
+        kind: "read", label: "Ticket details",
+        async run(ctx, { id } = {}) {
+          if (!idOk(id)) throw bad(400, "id is required");
+          const n = String(id).trim();
+          const [t, c] = await Promise.all([api(ctx, `/tickets/${n}.json`), api(ctx, `/tickets/${n}/comments.json?include=users`)]);
+          const names = usersOf(c), body = t.ticket.description ?? "";
+          const rows = (c.comments ?? []).slice().sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+          const first = rows[0];
+          const comments = (first && first.body === body ? rows.slice(1) : rows).map((m) => ({
+            id: String(m.id), author: names.get(m.author_id) ?? "", authorAvatarUrl: "", body: `${m.public === false ? "(internal) " : ""}${m.body ?? ""}`,
+            createdAt: m.created_at ?? "", url: "", replies: [],
+          }));
+          return { body, author: first ? names.get(first.author_id) ?? "" : "", authorAvatarUrl: "", comments };
+        },
+      },
+      comment: {
+        kind: "write", label: "Post a comment",
+        // An internal note by default; a public reply emails the requester, so it needs its own confirmation.
+        async run(ctx, { id, body, public: pub = false, confirmPublic } = {}) {
+          if (!idOk(id)) throw bad(400, "id is required");
+          if (typeof body !== "string" || !body.trim()) throw bad(400, "The comment is empty.");
+          if (pub === true && confirmPublic !== true) throw bad(400, "A public reply emails the requester. Confirm it separately.");
+          const n = String(id).trim();
+          await api(ctx, `/tickets/${n}.json`, { method: "PUT", body: JSON.stringify({ ticket: { comment: { body: body.trim(), public: pub === true } } }) });
+          return { url: `${base(ctx)}/agent/tickets/${n}`, public: pub === true };
+        },
+      },
+      newItems: {
+        kind: "read", label: "New tickets",
+        async run(ctx) {
+          const b = await api(ctx, `${SEARCH}${encodeURIComponent("type:ticket status:new")}&sort_by=created_at&include=users`);
+          const names = usersOf(b);
+          return { items: (b.results ?? []).slice(0, 40).map((t) => ({
+            key: String(t.id), title: t.subject || "(no subject)", url: `${base(ctx)}/agent/tickets/${t.id}`,
+            ...(names.get(t.requester_id) && { actor: names.get(t.requester_id) }), createdAt: t.created_at ?? "",
+          })) };
+        },
+      },
+    },
+  };
+}
+
+export default zendeskConnector();

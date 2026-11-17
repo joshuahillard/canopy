@@ -312,7 +312,7 @@ export function createAutomations({
   const CARRIES = { pull_request_opened: ["repo", "branch", "actor"], issue_opened: ["repo", "actor"], draft_opened: ["repo", "actor"], issue_created: ["actor"] };
 
   function matches(trg, item) {
-    for (const f of CARRIES[trg.event] ?? []) {
+    for (const f of Object.hasOwn(EVENTS, trg.kind) ? CARRIES[trg.event] ?? [] : ["actor"]) {
       const want = lower(trg[f]);
       if (!want) continue;
       const have = [item[f]].flat().filter(Boolean).map(lower);
@@ -340,6 +340,12 @@ export function createAutomations({
         key: String(i.url ?? i.id), title: `#${i.number} ${i.title}`, url: i.url ?? "", repo: i.repo ?? repoOfUrl(i.url), actor: i.author,
       }));
     }
+    if (trg.kind !== "linear") {
+      const action = connectors?.events?.()[trg.kind]?.[trg.event];
+      if (!action) throw new Error(`${trg.kind} has no ${trg.event} event.`);
+      const { items = [] } = (await ask(trg.kind, action, {})) ?? {};
+      return items.map((i) => ({ key: String(i.key), title: String(i.title ?? ""), url: i.url ?? "", actor: i.actor, createdAt: Date.parse(i.createdAt) || null }));
+    }
     const { issues = [] } = (await ask("linear", "issues", { mine: false })) ?? {};
     return issues.map((i) => ({
       key: String(i.url ?? i.id), title: i.identifier ? `${i.identifier} ${i.title}` : String(i.title), url: i.url ?? "",
@@ -365,7 +371,7 @@ export function createAutomations({
         continue;
       }
       const fresh = items.filter((i) => !a.seen.includes(key(i)) && matches(trg, i)
-        && (trg.kind !== "linear" || (a.polledAt != null && i.createdAt != null && i.createdAt >= a.polledAt)));
+        && (!(trg.kind === "linear" || (trg.kind !== "github" && i.createdAt != null)) || (a.polledAt != null && i.createdAt != null && i.createdAt >= a.polledAt)));
       for (const i of fresh) {
         if (activeRun(a.id) || stopping) { waiting = true; break; }
         a.seen.push(key(i));
@@ -389,7 +395,7 @@ export function createAutomations({
 
   function create(body, device = cfg.device ?? "local") {
     if (data.automations.length >= MAX_AUTOMATIONS) throw fail(409, `Up to ${MAX_AUTOMATIONS} automations are allowed.`);
-    const a = { id: uid(), ...clean(body ?? {}, [], uid), device, gen: 0, created: iso(), lastDue: now(), seen: [], seeded: [], lastError: null };
+    const a = { id: uid(), ...clean(body ?? {}, [], uid, connectors?.events?.()), device, gen: 0, created: iso(), lastDue: now(), seen: [], seeded: [], lastError: null };
     mirror(a);
     data.automations.push(a);
     save();
@@ -403,7 +409,7 @@ export function createAutomations({
       mode: a.mode, workspace: a.workspace, missedRunGraceMinutes: a.missedRunGraceMinutes, enabled: a.enabled, triggers: a.triggers };
     const input = { ...current, ...patch };
     if (!Array.isArray(patch.triggers) && (patch.trigger || patch.schedule)) delete input.triggers;
-    const next = clean(input, a.triggers, uid);
+    const next = clean(input, a.triggers, uid, connectors?.events?.());
     const times = (list) => JSON.stringify(list.filter((t) => t.kind === "time"));
     const enabling = next.enabled && !a.enabled;
     const retimed = times(next.triggers) !== times(a.triggers);

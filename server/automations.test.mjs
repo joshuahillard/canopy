@@ -865,3 +865,26 @@ test("cancelling a cloud run while the previous session stops prevents a new sta
     assert.equal(run.status, "cancelled");
   } finally { release(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("generic connector event: valid only when the connector declares it; createdAt and actor gate items", async () => {
+  let items = [];
+  const calls = [];
+  const connectors = { events: () => ({ zen: { ticket_created: "newItems" } }), action: async (id, name, args) => { calls.push([id, name, args]); return { items }; } };
+  const r = rig({ connectors });
+  for (const t of [{ kind: "zen", event: "nope" }, { kind: "other", event: "ticket_created" }]) {
+    assert.throws(() => r.a.create(body({ schedule: undefined, triggers: [t] })), (e) => e.status === 400);
+  }
+  r.a.create(body({ schedule: undefined, triggers: [{ kind: "zen", event: "ticket_created", actor: "Ann" }] }));
+  await r.a.poll();
+  r.clock.t += 60_000;
+  const now = new Date(r.clock.t).toISOString();
+  items = [
+    { key: "old", title: "old", url: "u0", actor: "Ann", createdAt: "2025-01-01T00:00:00Z" },
+    { key: "bob", title: "bob's", url: "u1", actor: "Bob", createdAt: now },
+    { key: "ann", title: "ann's", url: "u2", actor: "Ann", createdAt: now },
+  ];
+  await r.a.poll();
+  assert.deepEqual(calls[0], ["zen", "newItems", {}]);
+  assert.equal(r.made.length, 1);
+  assert.match(r.made[0].prompt, /ann's/);
+});

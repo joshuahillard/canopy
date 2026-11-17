@@ -48,6 +48,18 @@ function cleanMachines(list) {
   return out;
 }
 
+const plain = (v) => v && typeof v === "object" && !Array.isArray(v);
+// { connectorId: { setting: string | number | boolean } }, capped so canopy.json stays small.
+function cleanIntegrations(v) {
+  if (!plain(v)) throw bad("integrations must map connector ids to settings.");
+  const ids = Object.entries(v);
+  if (ids.length > 50 || JSON.stringify(v).length > 20_000) throw bad("integrations is too large.");
+  for (const [id, cfg] of ids) {
+    if (!optStr(id) || !plain(cfg) || !Object.values(cfg).every((x) => ["string", "number", "boolean"].includes(typeof x))) throw bad(`integrations.${id} must be a list of text, number or true/false settings.`);
+  }
+  return v;
+}
+
 /** Applies a partial update to a config. Throws { status: 400 } on invalid input. */
 export function applySetup(config, patch) {
   const next = { ...config };
@@ -78,6 +90,7 @@ export function applySetup(config, patch) {
     const v = optStr(patch.connectorsDir);
     if (v) next.connectorsDir = v; else delete next.connectorsDir;
   }
+  if ("integrations" in patch) next.integrations = cleanIntegrations(patch.integrations);
   if ("historySince" in patch) {
     const v = patch.historySince;
     if (v === null) delete next.historySince;
