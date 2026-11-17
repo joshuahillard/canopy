@@ -26,6 +26,10 @@ export interface InboxItem {
   teamName?: string;
   projectId?: string;
   projectName?: string;
+  /** An email thread: who wrote last, a preview and how many messages it holds. */
+  mail?: { from: string; snippet: string; messages: number; unread: boolean };
+  /** A calendar meeting. Times are ISO; all-day meetings carry dates. */
+  meeting?: { start: string; end: string; allDay: boolean; attendees: string[]; location: string; joinUrl: string };
 }
 
 export interface LinearTeam { id: string; key: string; name: string }

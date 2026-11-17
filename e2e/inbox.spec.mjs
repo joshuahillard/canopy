@@ -113,3 +113,27 @@ test('a Granola note with no list link gets Open in Granola from its details', a
   await expect(detail.getByRole('heading', { name: 'Weekly sync' })).toBeVisible();
   await expect(detail.getByRole('link', { name: /Open in Granola/ })).toHaveAttribute('href', 'https://notes.granola.ai/d/abc');
 });
+
+test('Google shows today\'s meetings beside the mail, and the calendar switches layout', async ({ page }) => {
+  const google = { ...connector('google', 'Google'), inbox: { action: 'inbox', label: 'Mail and meetings' }, details: 'details' };
+  const item = (id, title, extra) => ({ provider: 'google', kind: 'google', id, number: 0, title, url: '', state: 'open', updatedAt: at(5), labels: [], assignees: [], draft: false, author: 'Ana B', ...extra });
+  const later = (m) => new Date(Date.now() + m * 60_000).toISOString();
+  const items = [
+    item('t:1', 'Renewal paperwork', { repo: 'Gmail', mail: { from: 'Ana B', snippet: 'Can you confirm the start date?', messages: 3, unread: true } }),
+    item('e:1', 'Customer call', { repo: 'Calendar', meeting: { start: later(60), end: later(90), allDay: false, attendees: ['Ana B', 'Bo C'], location: 'Room 4', joinUrl: 'https://meet.example/x' } }),
+  ];
+  await page.route('**/api/connectors', (r) => r.fulfill({ json: [connector('github', 'GitHub'), connector('linear', 'Linear'), google] }));
+  await page.route('**/api/connectors/inbox-seen', (r) => r.fulfill({ json: { seeded: true, items: {}, hiddenLinearTeams: [], hiddenLinearProjects: [] } }));
+  await page.route('**/api/connectors/google/actions/*', (r) => r.fulfill({ json: r.request().url().endsWith('/inbox') ? { items } : { body: 'Hi', author: 'Ana B', comments: [] } }));
+  await page.goto(`${base}/?view=inbox&tab=google`);
+  await expect(page.getByRole('heading', { name: 'Mail' })).toBeVisible();
+  await expect(page.getByText('Can you confirm the start date?')).toBeVisible();
+  await expect(page.getByLabel('3 messages')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Join' })).toHaveAttribute('href', 'https://meet.example/x');
+  await page.getByRole('radio', { name: 'Timeline' }).click();
+  await expect(page.getByRole('link', { name: 'Join' })).toHaveCount(0);
+  await page.getByRole('button', { name: /Customer call/ }).click();
+  await expect(page.getByRole('article').getByRole('heading', { name: 'Customer call' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('radio', { name: 'Timeline' })).toBeChecked();
+});

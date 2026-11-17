@@ -35,16 +35,24 @@ test("status asks for admin settings, then reports the signed-in address", async
 });
 
 test("inbox lists threads from the saved search and today's meetings", async () => {
-  const { c, calls } = make((url) => url.includes("/threads?") ? [200, { threads: [{ id: "th1" }] }]
-    : url.includes("/threads/th1") ? [200, { messages: [msg("m1", "Ann <a@x.com>", "Renewal", 1), msg("m2", '"Bo Li" <b@x.com>', "Re: Renewal", NOW)] }]
-    : [200, { items: [{ id: "ev1", summary: "Standup", htmlLink: "https://cal/ev1", start: { dateTime: "2026-11-17T16:00:00Z" }, updated: "2026-11-10T09:00:00Z", organizer: { email: "c@x.com" } }, { id: "ev2", summary: "Offsite", start: { date: "2026-11-17" } }] }]);
+  const { c, calls } = make((url) => url.includes("/threads?") ? [200, { threads: [{ id: "th1", snippet: "Ann&#39;s note &amp; more" }] }]
+    : url.includes("/threads/th1") ? [200, { messages: [msg("m1", "Ann <a@x.com>", "Renewal", 1), { ...msg("m2", '"Bo Li" <b@x.com>', "Re: Renewal", NOW), labelIds: ["UNREAD"] }] }]
+    : [200, { items: [
+      { id: "ev1", summary: "Standup", htmlLink: "https://cal/ev1", start: { dateTime: "2026-11-17T16:00:00Z" }, end: { dateTime: "2026-11-17T16:30:00Z" }, updated: "2026-11-10T09:00:00Z", organizer: { email: "c@x.com" },
+        location: "Room 1", hangoutLink: "https://meet/x", attendees: [{ email: "me@x.com", self: true }, { email: "a@x.com" }, { displayName: "Bo" }, { email: "room@x.com", resource: true }] },
+      { id: "ev2", summary: "Offsite", start: { date: "2026-11-17" }, end: { date: "2026-11-18" }, conferenceData: { entryPoints: [{ entryPointType: "phone", uri: "tel:1" }, { entryPointType: "video", uri: "https://zoom/y" }] } },
+    ] }]);
   const r = await c.actions.inbox.run(ctx({ clientId: "cid", gmailQuery: "label:vip" }));
   assert.match(decodeURIComponent(calls[0].url), /threads\?maxResults=20&q=label:vip$/);
   assert.equal(calls[0].auth, "Bearer tok");
+  const base = { provider: "google", kind: "google", number: 0, state: "open", labels: [], assignees: [], draft: false };
   assert.deepEqual(r.items, [
-    { provider: "google", kind: "google", id: "t:th1", number: 0, title: "Renewal", url: "https://mail.google.com/mail/u/0/#all/th1", state: "open", updatedAt: new Date(NOW).toISOString(), labels: [], assignees: [], draft: false, repo: "Gmail", author: "Bo Li" },
-    { provider: "google", kind: "google", id: "e:ev1", number: 0, title: `${new Date("2026-11-17T16:00:00Z").toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} · Standup`, url: "https://cal/ev1", state: "open", updatedAt: "2026-11-10T09:00:00Z", labels: [], assignees: [], draft: false, repo: "Calendar", author: "c@x.com" },
-    { provider: "google", kind: "google", id: "e:ev2", number: 0, title: "All day · Offsite", url: "", state: "open", updatedAt: "", labels: [], assignees: [], draft: false, repo: "Calendar", author: "" },
+    { ...base, id: "t:th1", title: "Renewal", url: "https://mail.google.com/mail/u/0/#all/th1", updatedAt: new Date(NOW).toISOString(), repo: "Gmail", author: "Bo Li",
+      mail: { from: "Bo Li", snippet: "Ann's note & more", messages: 2, unread: true } },
+    { ...base, id: "e:ev1", title: "Standup", url: "https://cal/ev1", updatedAt: "2026-11-10T09:00:00Z", repo: "Calendar", author: "c@x.com",
+      meeting: { start: "2026-11-17T16:00:00Z", end: "2026-11-17T16:30:00Z", allDay: false, attendees: ["a@x.com", "Bo"], location: "Room 1", joinUrl: "https://meet/x" } },
+    { ...base, id: "e:ev2", title: "Offsite", url: "", updatedAt: "", repo: "Calendar", author: "",
+      meeting: { start: "2026-11-17", end: "2026-11-18", allDay: true, attendees: [], location: "", joinUrl: "https://zoom/y" } },
   ]);
 });
 

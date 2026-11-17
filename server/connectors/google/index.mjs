@@ -22,6 +22,8 @@ const who = (from) => from.replace(/\s*<[^>]*>\s*$/, "").replace(/^"|"$/g, "") |
 const iso = (ms) => (ms ? new Date(Number(ms)).toISOString() : "");
 // The first text/plain part, depth first.
 const text = (p) => (p?.mimeType === "text/plain" && p.body?.data ? Buffer.from(p.body.data, "base64url").toString("utf8") : (p?.parts ?? []).map(text).find(Boolean) ?? "");
+// Gmail snippets arrive HTML-escaped.
+const unescape = (s = "") => s.replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" })[e]);
 const threadUrl = (id) => `https://mail.google.com/mail/u/0/#all/${id}`;
 const parse = (id) => {
   const [, kind, raw] = /^([te]):(.+)$/.exec(String(id ?? "")) ?? [];
@@ -80,17 +82,22 @@ export function googleConnector({ fetch = globalThis.fetch, oauth = googleOauth,
         async run(ctx) {
           const day = new Date(now()); day.setHours(0, 0, 0, 0);
           const [list, cal] = await Promise.all([api(ctx, `${GMAIL}/threads?maxResults=20&q=${encodeURIComponent(query(ctx))}`), events(ctx, day, day.getTime() + DAY)]);
-          const ids = (list.threads ?? []).map((t) => t.id);
-          const threads = await Promise.all(ids.map((id) => thread(ctx, id)));
+          const listed = list.threads ?? [];
+          const threads = await Promise.all(listed.map((t) => thread(ctx, t.id)));
           const mail = threads.map((t, i) => {
-            const msgs = t.messages ?? [], last = msgs.at(-1);
-            return { ...base, provider: "google", kind: "google", id: `t:${ids[i]}`, title: header(msgs[0], "Subject") || "(no subject)", url: threadUrl(ids[i]),
-              state: "open", updatedAt: iso(last?.internalDate), repo: "Gmail", author: who(header(last, "From")) };
+            const msgs = t.messages ?? [], last = msgs.at(-1), id = listed[i].id, from = who(header(last, "From"));
+            return { ...base, provider: "google", kind: "google", id: `t:${id}`, title: header(msgs[0], "Subject") || "(no subject)", url: threadUrl(id),
+              state: "open", updatedAt: iso(last?.internalDate), repo: "Gmail", author: from,
+              mail: { from, snippet: unescape(listed[i].snippet), messages: msgs.length, unread: msgs.some((m) => m.labelIds?.includes("UNREAD")) } };
           });
-          // The start time leads the title; updatedAt stays the event's real last change, since the Inbox shows it as "Updated".
-          const at = (e) => (e.start?.dateTime ? new Date(e.start.dateTime).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "All day");
-          const meetings = (cal.items ?? []).map((e) => ({ ...base, provider: "google", kind: "google", id: `e:${e.id}`, title: `${at(e)} · ${e.summary || "(no title)"}`, url: e.htmlLink ?? "",
-            state: "open", updatedAt: e.updated ?? "", repo: "Calendar", author: e.organizer?.displayName ?? e.organizer?.email ?? "" }));
+          // updatedAt stays the event's real last change, since the Inbox shows it as "Updated".
+          const meetings = (cal.items ?? []).map((e) => ({ ...base, provider: "google", kind: "google", id: `e:${e.id}`, title: e.summary || "(no title)", url: e.htmlLink ?? "",
+            state: "open", updatedAt: e.updated ?? "", repo: "Calendar", author: e.organizer?.displayName ?? e.organizer?.email ?? "",
+            meeting: {
+              start: e.start?.dateTime ?? e.start?.date ?? "", end: e.end?.dateTime ?? e.end?.date ?? "", allDay: !e.start?.dateTime,
+              attendees: (e.attendees ?? []).filter((a) => !a.self && !a.resource).map((a) => a.displayName || a.email),
+              location: e.location ?? "", joinUrl: e.hangoutLink ?? e.conferenceData?.entryPoints?.find((x) => x.entryPointType === "video")?.uri ?? "",
+            } }));
           return { items: [...mail, ...meetings] };
         },
       },

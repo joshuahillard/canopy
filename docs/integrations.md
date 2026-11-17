@@ -45,6 +45,6 @@ The redirect uses `127.0.0.1`. Slack accepts an http loopback redirect only as `
 
 `integrations.google`: `{ "clientId", "clientSecret", "redirectPort", "gmailQuery"? }` from a Desktop OAuth client in an Internal Google Cloud app with the Gmail and Calendar APIs on. `gmailQuery` is a Gmail search (default `in:inbox is:unread newer_than:7d`).
 
-- Inbox: threads matching `gmailQuery` (ids `t:<thread>`) and today's primary-calendar meetings (ids `e:<event>`).
+- Inbox: threads matching `gmailQuery` (ids `t:<thread>`) and today's primary-calendar meetings (ids `e:<event>`). Threads carry `mail` (`from`, `snippet`, `messages`, `unread`) and meetings carry `meeting` (`start`, `end`, `allDay`, `attendees`, `location`, `joinUrl`); with either present, the Inbox shows the calendar and mail as two columns, and the calendar switches between Agenda and Timeline.
 - Events: `email_received` (a message matching `gmailQuery` in the last day) and `meeting_ended` (a timed meeting that ended in the last day).
 - `draft` (write): saves a Gmail draft. With `id: "t:<thread>"` it drafts a reply in that thread. Canopy never sends mail.
