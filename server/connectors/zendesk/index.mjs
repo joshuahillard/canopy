@@ -98,7 +98,7 @@ export function zendeskConnector({ fetch = globalThis.fetch, oauth = zendeskOaut
       newItems: {
         kind: "read", label: "New tickets",
         async run(ctx) {
-          const b = await api(ctx, `${SEARCH}${encodeURIComponent("type:ticket status:new")}&sort_by=created_at&include=users`);
+          const b = await api(ctx, `${SEARCH}${encodeURIComponent("type:ticket created>24hours")}&sort_by=created_at&include=tickets(users)`);
           const names = usersOf(b);
           return { items: (b.results ?? []).slice(0, 40).map((t) => ({
             key: String(t.id), title: t.subject || "(no subject)", url: `${base(ctx)}/agent/tickets/${t.id}`,

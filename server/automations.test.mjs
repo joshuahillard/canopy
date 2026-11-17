@@ -866,8 +866,8 @@ test("cancelling a cloud run while the previous session stops prevents a new sta
   } finally { release(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("generic connector event: valid only when the connector declares it; createdAt and actor gate items", async () => {
-  let items = [];
+test("generic connector event: valid only when the connector declares it; seeding and actor gate items", async () => {
+  let items = [{ key: "old", title: "old", url: "u0", actor: "Ann" }];
   const calls = [];
   const connectors = { events: () => ({ zen: { ticket_created: "newItems" } }), action: async (id, name, args) => { calls.push([id, name, args]); return { items }; } };
   const r = rig({ connectors });
@@ -879,7 +879,7 @@ test("generic connector event: valid only when the connector declares it; create
   r.clock.t += 60_000;
   const now = new Date(r.clock.t).toISOString();
   items = [
-    { key: "old", title: "old", url: "u0", actor: "Ann", createdAt: "2025-01-01T00:00:00Z" },
+    items[0],
     { key: "bob", title: "bob's", url: "u1", actor: "Bob", createdAt: now },
     { key: "ann", title: "ann's", url: "u2", actor: "Ann", createdAt: now },
   ];

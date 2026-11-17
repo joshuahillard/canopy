@@ -90,9 +90,11 @@ test("accessToken: fresh token as is, refresh before expiry, rotated refresh tok
   assert.equal(JSON.parse(store.get("oauth")).refresh_token, "r2");
 });
 
-test("a rejected refresh clears the tokens and fails with 401; a server error keeps them", async () => {
-  const { ctx, store } = rig({ tokenReply: (_f, n) => ({ status: n === 1 ? 503 : 400, body: { error: "invalid_grant" } }) });
+test("a rejected refresh clears the tokens and fails with 401; a server error or rate limit keeps them", async () => {
+  const { ctx, store } = rig({ tokenReply: (_f, n) => ({ status: n === 1 ? 503 : n === 2 ? 429 : 400, body: { error: "invalid_grant" } }) });
   save(store, { expires_at: 1 });
+  await assert.rejects(client.accessToken(ctx), (e) => e.status === 502);
+  assert.ok(store.has("oauth"));
   await assert.rejects(client.accessToken(ctx), (e) => e.status === 502);
   assert.ok(store.has("oauth"));
   await assert.rejects(client.accessToken(ctx), (e) => e.status === 401 && /Sign in to Zen again/.test(e.message));

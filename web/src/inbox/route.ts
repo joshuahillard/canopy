@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { closeBoard } from '../board/route.ts';
-import { connectorStore, inboxConnectors } from '../connectors/api.ts';
+import { connectorStore, inboxConnectors, loadConnectors } from '../connectors/api.ts';
 
 export type InboxTab = string;
 interface InboxRoute { open: boolean; tab: InboxTab }
@@ -36,6 +36,11 @@ if (typeof window !== 'undefined') {
 }
 route = readInboxRoute(location.search, route);
 if (typeof window !== 'undefined') window.addEventListener('popstate', () => { route = readInboxRoute(location.search, route); emit(); });
+// A connector tab from the URL resolves once the connector list arrives.
+if (typeof window !== 'undefined') {
+  const want = new URLSearchParams(location.search).get('tab');
+  if (want && !isTab(want)) void loadConnectors().then(() => { if (route.open && isTab(want)) { route = { ...route, tab: want }; keepInboxUrl(); emit(); } }, () => {});
+}
 
 export function openInbox(tab: InboxTab = route.tab) {
   closeBoard();

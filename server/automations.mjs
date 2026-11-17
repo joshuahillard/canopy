@@ -371,7 +371,7 @@ export function createAutomations({
         continue;
       }
       const fresh = items.filter((i) => !a.seen.includes(key(i)) && matches(trg, i)
-        && (!(trg.kind === "linear" || (trg.kind !== "github" && i.createdAt != null)) || (a.polledAt != null && i.createdAt != null && i.createdAt >= a.polledAt)));
+        && (trg.kind !== "linear" || (a.polledAt != null && i.createdAt != null && i.createdAt >= a.polledAt)));
       for (const i of fresh) {
         if (activeRun(a.id) || stopping) { waiting = true; break; }
         a.seen.push(key(i));

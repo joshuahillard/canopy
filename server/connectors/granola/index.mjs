@@ -15,7 +15,7 @@ export function granolaConnector({ fetch = globalThis.fetch, now = () => Date.no
     if (r.status === 429) throw bad(429, "Granola rate limited this request, try again in a minute.");
     if (r.status === 404) throw bad(404, "Granola did not return that note.");
     if (!r.ok) throw bad(502, `Granola answered ${r.status}`);
-    return r.json().catch(() => ({}));
+    return r.json().catch(() => Promise.reject(bad(502, "Granola sent a reply Canopy could not read.")));
   }
   const keyOf = async (ctx) => (await ctx.secrets.get("key")) || null;
   const needKey = async (ctx) => (await keyOf(ctx)) ?? Promise.reject(bad(401, "Connect Granola in Settings > Connections."));
@@ -69,7 +69,7 @@ export function granolaConnector({ fetch = globalThis.fetch, now = () => Date.no
           }
           const parts = [note.summary_markdown ?? ""];
           if (note.web_url) parts.push(`[Open in Granola](${note.web_url})`);
-          if (note.transcript?.length) parts.push("## Transcript", note.transcript.map((t) => `${t.speaker}: ${t.text}`).join("\n"));
+          if (note.transcript?.length) parts.push("## Transcript", note.transcript.map((t) => `${typeof t.speaker === "string" ? t.speaker : t.speaker?.diarization_label ?? t.speaker?.source ?? "Speaker"}: ${t.text}`).join("\n"));
           if (off) parts.push("Transcripts are turned off by the workspace admin.");
           return { body: parts.filter(Boolean).join("\n\n"), author: note.owner?.name ?? "", authorAvatarUrl: "", comments: [] };
         },

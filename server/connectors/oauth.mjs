@@ -38,7 +38,7 @@ export function oauthClient({ id, name = id, authorizeUrl, tokenUrl, scopes = []
     if (!t.refresh_token) { await ctx.secrets.remove("oauth"); throw again(); }
     const { ok, status, out } = await token(ctx, { grant_type: "refresh_token", refresh_token: t.refresh_token });
     if (!ok) {
-      if (status >= 400 && status < 500) { await ctx.secrets.remove("oauth"); throw again(); }
+      if (status === 400 || status === 401) { await ctx.secrets.remove("oauth"); throw again(); }
       throw fail(502, `${name} did not refresh the sign-in (HTTP ${status}).`);
     }
     await save(ctx, out, t);
@@ -91,7 +91,7 @@ export function oauthClient({ id, name = id, authorizeUrl, tokenUrl, scopes = []
 
   return {
     signIn, accessToken,
-    signOut: (ctx) => ctx.secrets.remove("oauth"),
+    signOut: async (ctx) => { await refreshing.get(ctx.slot ?? "")?.catch(() => {}); return ctx.secrets.remove("oauth"); },
     signedIn: async (ctx) => !!(await read(ctx))?.access_token,
   };
 }

@@ -88,7 +88,7 @@ test("comment is an internal note by default and public needs its own confirmati
 test("newItems returns new tickets with the requester as actor", async () => {
   const { fetch, calls } = fake(() => [200, { results: [ticket], users: [{ id: 5, name: "Cy" }] }]);
   const r = await zendeskConnector({ oauth: oauth(), fetch }).actions.newItems.run(ctx());
-  assert.match(decodeURIComponent(calls[0].url), /status:new.*sort_by=created_at&include=users/);
+  assert.match(decodeURIComponent(calls[0].url), /created>24hours.*sort_by=created_at&include=tickets\(users\)/);
   assert.deepEqual(r.items, [{ key: "7", title: "Printer", url: `${B}/agent/tickets/7`, actor: "Cy", createdAt: "2026-11-17T09:00:00Z" }]);
 });
 

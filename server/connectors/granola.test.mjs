@@ -60,11 +60,11 @@ test("newItems lists notes created in the last 24 hours as trigger items", async
 });
 
 test("details joins the summary, the Granola link and the transcript", async () => {
-  const full = { ...note, web_url: "https://notes.granola.ai/d/1", summary_markdown: "Summary", transcript: [{ speaker: "Ana", text: "Hi" }, { speaker: "Bo", text: "Yo" }] };
+  const full = { ...note, web_url: "https://notes.granola.ai/d/1", summary_markdown: "Summary", transcript: [{ speaker: "Ana", text: "Hi" }, { speaker: { source: "microphone" }, text: "Yo" }] };
   const { fetch, calls } = fake(() => [200, full]);
   const d = await granolaConnector({ fetch }).actions.details.run(open(), { id: "not_1" });
   assert.match(calls[0].url, /\/notes\/not_1\?include=transcript$/);
-  assert.equal(d.body, "Summary\n\n[Open in Granola](https://notes.granola.ai/d/1)\n\n## Transcript\n\nAna: Hi\nBo: Yo");
+  assert.equal(d.body, "Summary\n\n[Open in Granola](https://notes.granola.ai/d/1)\n\n## Transcript\n\nAna: Hi\nmicrophone: Yo");
   assert.deepEqual([d.author, d.comments], ["Ana", []]);
   await assert.rejects(granolaConnector({ fetch }).actions.details.run(open(), { id: "a b" }), /id is required/);
 });
