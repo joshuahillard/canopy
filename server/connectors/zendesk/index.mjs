@@ -61,10 +61,14 @@ export function zendeskConnector({ fetch = globalThis.fetch, oauth = zendeskOaut
       inbox: {
         kind: "read", label: "Find tickets",
         async run(ctx, { mine = true } = {}) {
-          const b = mine
-            ? await api(ctx, `/users/${(await api(ctx, "/users/me")).user.id}/tickets/assigned?sort_by=updated_at&sort_order=desc&include=users,groups`)
-            : await api(ctx, `${SEARCH}${OPEN}&sort_by=updated_at&include=tickets(users,groups)`);
-          const rows = mine ? (b.tickets ?? []).filter((t) => !["solved", "closed"].includes(t.status)) : (b.results ?? []);
+          const b = await api(ctx, `${SEARCH}${OPEN}&sort_by=updated_at&include=tickets(users,groups)`);
+          let rows = b.results ?? [];
+          if (mine) {
+            // ponytail: filters the first search page (100 newest open tickets); page through if a team has more.
+            const me = (await api(ctx, "/users/me")).user.id;
+            const groups = new Set(((await api(ctx, `/users/${me}/groups`)).groups ?? []).map((g) => g.id));
+            rows = rows.filter((t) => t.assignee_id === me || groups.has(t.group_id));
+          }
           return { items: rows.slice(0, 40).map((t) => toItem(ctx, t, b)) };
         },
       },

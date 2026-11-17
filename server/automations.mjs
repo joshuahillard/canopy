@@ -341,6 +341,7 @@ export function createAutomations({
       }));
     }
     if (trg.kind !== "linear") {
+      await connectors?.loaded?.(); // A poll at startup runs before the connector files finish importing.
       const action = connectors?.events?.()[trg.kind]?.[trg.event];
       if (!action) throw new Error(`${trg.kind} has no ${trg.event} event.`);
       const { items = [] } = (await ask(trg.kind, action, {})) ?? {};

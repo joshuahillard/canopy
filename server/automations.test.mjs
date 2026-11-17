@@ -866,6 +866,16 @@ test("cancelling a cloud run while the previous session stops prevents a new sta
   } finally { release(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("generic connector event: a poll waits for connectors to load before looking up the event", async () => {
+  let ev = { zen: { ticket_created: "newItems" } };
+  const connectors = { events: () => ev, loaded: async () => { ev = { zen: { ticket_created: "newItems" } }; }, action: async () => ({ items: [] }) };
+  const r = rig({ connectors });
+  r.a.create(body({ schedule: undefined, triggers: [{ kind: "zen", event: "ticket_created" }] }));
+  ev = {};
+  await r.a.poll();
+  assert.equal(r.a.list()[0].lastError, null);
+});
+
 test("generic connector event: valid only when the connector declares it; seeding and actor gate items", async () => {
   let items = [{ key: "old", title: "old", url: "u0", actor: "Ann" }];
   const calls = [];

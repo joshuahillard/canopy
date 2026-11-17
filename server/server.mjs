@@ -224,7 +224,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   setInterval(() => attachmentStore.sweepStaging(), 24 * 60 * 60 * 1000).unref();
   const remoteAgents = createRemoteAgents({ file: path.join(dataDir, "..", "cloud-agents.json"), overrides: (id) => canopies.runSettings(id) });
   const automations = createAutomations({ file: path.join(dataDir, "..", "automations.json"), sessions, remote: remoteAgents,
-    connectors: { action: (...a) => connectorsOf().action(...a), events: () => connectorsOf().events() } });
+    connectors: { action: (...a) => connectorsOf().action(...a), events: () => connectorsOf().events(), loaded: () => connectorsOf().loaded } });
   const canopies = createCanopies({ file: path.join(dataDir, "..", "cloud-agents.json"), remote: remoteAgents, automations, sessionsDir });
   const handoff = createHandoff({ sessions, machines: () => setup.get().machines, projects });
   const localEngines = () => engines?.get().hosts[setup.view().localMachine]?.engines ?? {};

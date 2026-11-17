@@ -42,12 +42,14 @@ test("sign-in and sign-out go through the oauth client", async () => {
   await assert.rejects(c.signIn(ctx({})), /Ask your admin/);
 });
 
-test("inbox mine lists assigned tickets that are not solved or closed", async () => {
-  const { fetch, calls } = fake((url) => (url.endsWith("/users/me") ? [200, { user: { id: 1, name: "Ana" } }] : [200, { tickets: [ticket, { ...ticket, id: 8, status: "solved" }, { ...ticket, id: 9, status: "closed" }] }]));
+test("inbox mine keeps open tickets assigned to me or in my groups", async () => {
+  const results = [{ ...ticket, assignee_id: 1 }, { ...ticket, id: 8, group_id: 3 }, { ...ticket, id: 9, group_id: 4 }];
+  const { fetch, calls } = fake((url) => (url.endsWith("/users/me") ? [200, { user: { id: 1, name: "Ana" } }]
+    : url.endsWith("/users/1/groups") ? [200, { groups: [{ id: 3 }] }] : [200, { results }]));
   const r = await zendeskConnector({ oauth: oauth(), fetch }).actions.inbox.run(ctx(), { mine: true });
-  assert.match(calls[1].url, /\/api\/v2\/users\/1\/tickets\/assigned/);
-  assert.equal(calls[1].auth, "Bearer tok");
-  assert.deepEqual(r.items, [{ provider: "zendesk", kind: "zendesk", id: "7", number: 7, title: "Printer", url: `${B}/agent/tickets/7`, state: "open", updatedAt: "2026-11-17T10:00:00Z", labels: [], assignees: [], draft: false, repo: "Zendesk", author: "" }]);
+  assert.equal(calls[0].auth, "Bearer tok");
+  assert.deepEqual(r.items.map((i) => i.id), ["7", "8"]);
+  assert.deepEqual(r.items[0], { provider: "zendesk", kind: "zendesk", id: "7", number: 7, title: "Printer", url: `${B}/agent/tickets/7`, state: "open", updatedAt: "2026-11-17T10:00:00Z", labels: [], assignees: [], draft: false, repo: "Zendesk", author: "" });
 });
 
 test("inbox with mine false runs the open-ticket search", async () => {
