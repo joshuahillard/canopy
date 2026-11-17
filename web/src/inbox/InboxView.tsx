@@ -245,7 +245,7 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
       <div className="ib-split flex min-h-0 flex-1 gap-4" data-reading={current && (!phone || selected) ? '' : undefined}>
         <Panel glass padded={false} className="ib-list flex w-96 shrink-0 flex-col">
           <div className="flex flex-col gap-2 p-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <Segmented label="Inbox source" value={id} onChange={onTab} options={[{ value: 'github', label: 'GitHub' }, { value: 'linear', label: 'Linear' }, ...inboxConnectors(list).map((c) => ({ value: c.id, label: c.name }))]} />
               <InboxConnectMenu />
             </div>
