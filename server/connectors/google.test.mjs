@@ -111,3 +111,20 @@ test("Google errors map to plain messages", async () => {
     await assert.rejects(c.actions.details.run(ctx(), { id: "e:ev1" }), re);
   }
 });
+
+test("details fall back to tag-stripped text for an HTML-only email", async () => {
+  const html = { mimeType: "text/html", body: { data: b64("<style>p{}</style><p>Hi&nbsp;Ann &amp; Bo</p><br>Bye &lt;3") } };
+  const { c } = make(() => [200, { messages: [{ ...msg("m1", "Ann <a@x.com>", "Hi", 1), payload: { ...h({ From: "Ann <a@x.com>" }), mimeType: "multipart/alternative", parts: [html] } }] }]);
+  assert.equal((await c.actions.details.run(ctx(), { id: "t:th1" })).body, "Hi Ann & Bo\nBye <3");
+});
+
+test("newEmail follows nextPageToken up to 100 messages", async () => {
+  const ids = (p) => Array.from({ length: 20 }, (_, i) => ({ id: `p${p}m${i}` }));
+  const { c, calls } = make((url) => {
+    if (url.includes("/messages?")) { const p = /pageToken=(\d+)/.exec(url)?.[1] ?? "0"; return [200, { messages: ids(p), nextPageToken: String(Number(p) + 1) }]; }
+    return [200, msg(url.split("/messages/")[1].split("?")[0], "Ann <a@x.com>", "S", NOW)];
+  });
+  const r = await c.actions.newEmail.run(ctx());
+  assert.equal(r.items.length, 100);
+  assert.equal(calls.filter((x) => x.url.includes("/messages?")).length, 5);
+});

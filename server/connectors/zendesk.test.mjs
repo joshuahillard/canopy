@@ -55,7 +55,7 @@ test("inbox mine keeps open tickets assigned to me or in my groups", async () =>
 test("inbox with mine false runs the open-ticket search", async () => {
   const { fetch, calls } = fake(() => [200, { results: [{ ...ticket, group_id: 3 }], users: [{ id: 5, name: "Cy" }], groups: [{ id: 3, name: "Support" }] }]);
   const r = await zendeskConnector({ oauth: oauth(), fetch }).actions.inbox.run(ctx(), { mine: false });
-  assert.match(decodeURIComponent(calls[0].url), /search\.json\?sort_order=desc&query=type:ticket status<solved&sort_by=updated_at&include=tickets\(users,groups\)/);
+  assert.match(decodeURIComponent(calls[0].url), /search\.json\?sort_order=desc&per_page=100&query=type:ticket status<solved&sort_by=updated_at&include=tickets\(users,groups\)/);
   assert.deepEqual(r.items.map((i) => [i.author, i.repo]), [["Cy", "Support"]]);
 });
 
@@ -99,4 +99,34 @@ test("401 asks to sign in again, 429 is a clear 429, and errors never quote the 
   await assert.rejects(run(fake(() => [401, {}]).fetch), (e) => e.status === 401 && e.message === "Sign in to Zendesk again in Settings > Connections.");
   await assert.rejects(run(fake(() => [429, {}]).fetch), (e) => e.status === 429 && /try again/.test(e.message));
   await assert.rejects(run(async () => { throw new TypeError("bad header Bearer tok"); }), (e) => !e.message.includes("tok") && /reach Zendesk/.test(e.message));
+});
+
+test("inbox with state all searches without the status filter", async () => {
+  const { fetch, calls } = fake(() => [200, { results: [ticket] }]);
+  await zendeskConnector({ oauth: oauth(), fetch }).actions.inbox.run(ctx(), { mine: false, state: "all" });
+  assert.doesNotMatch(decodeURIComponent(calls[0].url), /status</);
+  assert.match(decodeURIComponent(calls[0].url), /query=type:ticket&/);
+});
+
+test("inbox mine pages past tickets that belong to others", async () => {
+  const other = Array.from({ length: 100 }, (_, i) => ({ ...ticket, id: 100 + i, assignee_id: 2, group_id: 9 }));
+  const { fetch, calls } = fake((url) => (url.endsWith("/users/me") ? [200, { user: { id: 1 } }] : url.endsWith("/users/1/groups") ? [200, { groups: [] }]
+    : url.includes("page=2") ? [200, { results: [{ ...ticket, assignee_id: 1 }] }] : [200, { results: other, next_page: `${B}/api/v2/search.json?page=2` }]));
+  const r = await zendeskConnector({ oauth: oauth(), fetch }).actions.inbox.run(ctx(), { mine: true });
+  assert.deepEqual(r.items.map((i) => i.id), ["7"]);
+  assert.match(calls.find((c) => c.url.includes("search")).url, /per_page=100/);
+});
+
+test("newItems follows next_page, asks for 100 per page and keeps every ticket", async () => {
+  const mk = (a, n) => Array.from({ length: n }, (_, i) => ({ ...ticket, id: a + i }));
+  const { fetch, calls } = fake((url) => [200, url.includes("page=2") ? { results: mk(200, 10) } : { results: mk(1, 100), next_page: `${B}/api/v2/search.json?page=2` }]);
+  const r = await zendeskConnector({ oauth: oauth(), fetch }).actions.newItems.run(ctx());
+  assert.equal(r.items.length, 110);
+  assert.match(calls[0].url, /per_page=100/);
+});
+
+test("search paging stops after 10 pages", async () => {
+  const { fetch, calls } = fake(() => [200, { results: [ticket], next_page: `${B}/api/v2/search.json?page=2` }]);
+  await zendeskConnector({ oauth: oauth(), fetch }).actions.newItems.run(ctx());
+  assert.equal(calls.length, 10);
 });

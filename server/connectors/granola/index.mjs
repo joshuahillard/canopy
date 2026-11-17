@@ -12,6 +12,7 @@ export function granolaConnector({ fetch = globalThis.fetch, now = () => Date.no
       .catch(() => Promise.reject(bad(502, "Could not reach Granola.")));
     if (r.status === 401) throw bad(401, "Granola did not accept this API key.");
     if (r.status === 403) throw bad(403, "Granola does not allow this key to read that.");
+    if (r.status === 413) throw bad(413, "Granola says that transcript is too large.");
     if (r.status === 429) throw bad(429, "Granola rate limited this request, try again in a minute.");
     if (r.status === 404) throw bad(404, "Granola did not return that note.");
     if (!r.ok) throw bad(502, `Granola answered ${r.status}`);
@@ -21,6 +22,17 @@ export function granolaConnector({ fetch = globalThis.fetch, now = () => Date.no
   const needKey = async (ctx) => (await keyOf(ctx)) ?? Promise.reject(bad(401, "Connect Granola in Settings > Connections."));
   const since = (ms) => new Date(now() - ms).toISOString();
   const list = async (key, param, ms) => (await get(key, `/notes?${param}=${encodeURIComponent(since(ms))}&page_size=30`)).notes ?? [];
+
+  // Follows hasMore/cursor, at most 10 pages of 30.
+  const listAll = async (key, param, ms) => {
+    const notes = [];
+    for (let cursor, i = 0; i < 10; i++) {
+      const b = await get(key, `/notes?${param}=${encodeURIComponent(since(ms))}&page_size=30${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+      notes.push(...(b.notes ?? []));
+      if (!b.hasMore || !(cursor = b.cursor)) break;
+    }
+    return notes;
+  };
 
   return {
     id: "granola", name: "Granola", icon: "granola", group: "Tools", auth: "token", perDevice: true,
@@ -61,22 +73,22 @@ export function granolaConnector({ fetch = globalThis.fetch, now = () => Date.no
         async run(ctx, { id } = {}) {
           if (!validId(id)) throw bad(400, "id is required");
           const key = await needKey(ctx), n = encodeURIComponent(id.trim());
-          let note, off = false;
+          let note, off = "";
           try { note = await get(key, `/notes/${n}?include=transcript`); }
           catch (err) {
-            if (err.status !== 403) throw err;
-            off = true; note = await get(key, `/notes/${n}`);
+            if (err.status !== 403 && err.status !== 413) throw err;
+            off = err.status === 413 ? "The transcript is too large to show here." : "Transcripts are turned off by the workspace admin."; note = await get(key, `/notes/${n}`);
           }
           const parts = [note.summary_markdown ?? ""];
           if (note.transcript?.length) parts.push("## Transcript", note.transcript.map((t) => `${typeof t.speaker === "string" ? t.speaker : t.speaker?.diarization_label ?? t.speaker?.source ?? "Speaker"}: ${t.text}`).join("\n"));
-          if (off) parts.push("Transcripts are turned off by the workspace admin.");
+          if (off) parts.push(off);
           return { body: parts.filter(Boolean).join("\n\n"), author: note.owner?.name ?? "", authorAvatarUrl: "", comments: [], url: note.web_url ?? "" };
         },
       },
       newItems: {
         kind: "read", label: "New notes",
         async run(ctx) {
-          const notes = await list(await needKey(ctx), "created_after", DAY);
+          const notes = await listAll(await needKey(ctx), "created_after", DAY);
           return { items: notes.map((n) => ({ key: n.id, title: n.title || "Untitled note", url: n.web_url ?? "", ...(n.owner?.name && { actor: n.owner.name }), createdAt: n.created_at ?? "" })) };
         },
       },

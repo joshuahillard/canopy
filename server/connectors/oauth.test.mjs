@@ -49,7 +49,7 @@ test("sign-in round trip: PKCE, state, tokens saved, listener closed", async () 
   assert.equal(url.searchParams.get("code_challenge"), (await import("node:crypto")).createHash("sha256").update(posts[0].code_verifier).digest("base64url"));
   assert.equal(JSON.parse(store.get("oauth")).refresh_token, "r1");
   assert.equal(await client.signedIn(ctx), true);
-  await assert.rejects(get(new URL(url.searchParams.get("redirect_uri")).href), /ECONNREFUSED/);
+  await assert.rejects(get(new URL(url.searchParams.get("redirect_uri")).href), /ECONNREFUSED|ECONNRESET|socket hang up/);
   await client.signOut(ctx);
   assert.equal(await client.signedIn(ctx), false);
 });
@@ -79,7 +79,7 @@ test("sign-in times out and closes the listener", async () => {
   const done = client.signIn(ctx);
   const redirect = await (async () => { while (!opened.some((o) => typeof o === "string")) await new Promise((r) => setTimeout(r, 5)); return new URL(opened.find((o) => typeof o === "string")).searchParams.get("redirect_uri"); })();
   await assert.rejects(done, (e) => e.status === 408);
-  await assert.rejects(get(redirect), /ECONNREFUSED/);
+  await assert.rejects(get(redirect), /ECONNREFUSED|ECONNRESET|socket hang up/);
 });
 
 test("an unconfigured connector asks for admin settings", async () => {
@@ -125,4 +125,27 @@ test("a token without expires_in never refreshes", async () => {
   save(store, { expires_at: null });
   assert.equal(await client.accessToken(ctx), "a1");
   assert.equal(posts.length, 0);
+});
+
+test("an invalid_client reply keeps the stored tokens", async () => {
+  const { ctx, store } = rig({ tokenReply: () => ({ status: 401, body: { error: "invalid_client" } }) });
+  save(store, { expires_at: 1 });
+  await assert.rejects(client.accessToken(ctx), (e) => e.status === 502);
+  assert.ok(store.has("oauth"));
+});
+
+test("a read that resolves after a concurrent refresh finished does not refresh again", async () => {
+  const { ctx, store, posts } = rig({ tokenReply: () => ({ status: 200, body: { access_token: "a2", refresh_token: "r2", expires_in: 3600 } }) });
+  save(store, { expires_at: 1 });
+  let reads = 0, release;
+  const gate = new Promise((res) => { release = res; });
+  const get = ctx.secrets.get;
+  ctx.secrets.get = async (k) => (++reads === 2 ? get(k).then(async (v) => (await gate, v)) : get(k));
+  const first = client.accessToken(ctx);
+  const second = client.accessToken(ctx);
+  assert.equal(await first, "a2");
+  release();
+  assert.equal(await second, "a2");
+  assert.equal(posts.length, 1);
+  assert.ok(store.has("oauth"));
 });

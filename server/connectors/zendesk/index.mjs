@@ -40,8 +40,17 @@ export function zendeskConnector({ fetch = globalThis.fetch, oauth = zendeskOaut
     repo: (b.groups ?? []).find((g) => g.id === t.group_id)?.name ?? "Zendesk", author: usersOf(b).get(t.requester_id) ?? "",
   });
   const usersOf = (b) => new Map((b.users ?? []).map((u) => [u.id, u.name]));
-  const SEARCH = "/search.json?sort_order=desc&query=";
-  const OPEN = encodeURIComponent("type:ticket status<solved");
+  const SEARCH = "/search.json?sort_order=desc&per_page=100&query=";
+  // Follows next_page, at most 10 pages (Zendesk search stops at 1000 results). `enough` ends the walk early.
+  async function search(ctx, path, enough = () => false) {
+    const out = { results: [], users: [], groups: [] };
+    for (let i = 0; path && i < 10; i++) {
+      const b = await api(ctx, path);
+      for (const k of Object.keys(out)) out[k].push(...(b[k] ?? []));
+      path = b.next_page && !enough(out.results) ? b.next_page.replace(/^https?:\/\/[^/]+\/api\/v2/, "") : null;
+    }
+    return out;
+  }
 
   return {
     id: "zendesk", name: "Zendesk", icon: "zendesk", group: "Tools", auth: "oauth", fields: [],
@@ -60,15 +69,16 @@ export function zendeskConnector({ fetch = globalThis.fetch, oauth = zendeskOaut
     actions: {
       inbox: {
         kind: "read", label: "Find tickets",
-        async run(ctx, { mine = true } = {}) {
-          const b = await api(ctx, `${SEARCH}${OPEN}&sort_by=updated_at&include=tickets(users,groups)`);
-          let rows = b.results ?? [];
+        async run(ctx, { mine = true, state } = {}) {
+          const q = encodeURIComponent(state === "all" ? "type:ticket" : "type:ticket status<solved");
+          let me, groups;
           if (mine) {
-            // ponytail: filters the first search page (100 newest open tickets); page through if a team has more.
-            const me = (await api(ctx, "/users/me")).user.id;
-            const groups = new Set(((await api(ctx, `/users/${me}/groups`)).groups ?? []).map((g) => g.id));
-            rows = rows.filter((t) => t.assignee_id === me || groups.has(t.group_id));
+            me = (await api(ctx, "/users/me")).user.id;
+            groups = new Set(((await api(ctx, `/users/${me}/groups`)).groups ?? []).map((g) => g.id));
           }
+          const isMine = (t) => t.assignee_id === me || groups.has(t.group_id);
+          const b = await search(ctx, `${SEARCH}${q}&sort_by=updated_at&include=tickets(users,groups)`, mine ? (r) => r.filter(isMine).length >= 40 : (r) => r.length >= 40);
+          const rows = mine ? b.results.filter(isMine) : b.results;
           return { items: rows.slice(0, 40).map((t) => toItem(ctx, t, b)) };
         },
       },
@@ -103,9 +113,9 @@ export function zendeskConnector({ fetch = globalThis.fetch, oauth = zendeskOaut
       newItems: {
         kind: "read", label: "New tickets",
         async run(ctx) {
-          const b = await api(ctx, `${SEARCH}${encodeURIComponent("type:ticket created>24hours")}&sort_by=created_at&include=tickets(users)`);
+          const b = await search(ctx, `${SEARCH}${encodeURIComponent("type:ticket created>24hours")}&sort_by=created_at&include=tickets(users)`);
           const names = usersOf(b);
-          return { items: (b.results ?? []).slice(0, 40).map((t) => ({
+          return { items: b.results.map((t) => ({
             key: String(t.id), title: t.subject || "(no subject)", url: `${base(ctx)}/agent/tickets/${t.id}`,
             ...(names.get(t.requester_id) && { actor: names.get(t.requester_id) }), createdAt: t.created_at ?? "",
           })) };

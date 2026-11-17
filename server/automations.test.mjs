@@ -443,11 +443,12 @@ test("poll drops a result when the trigger changed or the automation was removed
 });
 
 test("shutdown: stop cancels pending runs, blocks new starts and waits for them", async () => {
-  let release;
-  const r = rig({ git: (args) => (args[1] === "add" ? new Promise((res) => { release = () => res(ok); }) : Promise.resolve(ok)) });
+  let release, reached;
+  const added = new Promise((res) => { reached = res; });
+  const r = rig({ git: (args) => (args[1] === "add" ? new Promise((res) => { release = () => res(ok); reached(); }) : Promise.resolve(ok)) });
   const v = r.a.create(body({ workspace: { mode: "worktree" } }));
   const p = r.a.runNow(v.id);
-  await waitFor(() => release);
+  await added;
   const stopped = r.a.stop();
   assert.equal(r.a.runs(v.id)[0].status, "cancelled");
   release();
@@ -897,4 +898,25 @@ test("generic connector event: valid only when the connector declares it; seedin
   assert.deepEqual(calls[0], ["zen", "newItems", {}]);
   assert.equal(r.made.length, 1);
   assert.match(r.made[0].prompt, /ann's/);
+});
+
+test("generic connector event: items created before the last poll do not fire", async () => {
+  let items = [];
+  const connectors = { events: () => ({ zen: { ticket_created: "newItems" } }), action: async () => ({ items }) };
+  const r = rig({ connectors });
+  r.a.create(body({ schedule: undefined, triggers: [{ kind: "zen", event: "ticket_created" }] }));
+  await r.a.poll();
+  r.clock.t += 60_000;
+  items = [{ key: "late", title: "late", url: "u", createdAt: new Date(r.clock.t - 120_000).toISOString() }];
+  await r.a.poll();
+  assert.equal(r.made.length, 0);
+});
+
+test("a connector event named pull_request_opened goes to that connector, not GitHub", async () => {
+  const calls = [];
+  const connectors = { events: () => ({ zen: { pull_request_opened: "newPrs" } }), action: async (id, name) => { calls.push([id, name]); return { items: [] }; } };
+  const r = rig({ connectors });
+  r.a.create(body({ schedule: undefined, triggers: [{ kind: "zen", event: "pull_request_opened" }] }));
+  await r.a.poll();
+  assert.deepEqual(calls, [["zen", "newPrs"]]);
 });

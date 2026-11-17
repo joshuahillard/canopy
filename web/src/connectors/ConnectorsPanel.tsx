@@ -142,7 +142,7 @@ export function Row({ c, onChange, lead }: { c: Connector; onChange: () => Promi
     try { await fn(); await onChange(); setOpen(false); setVals({}); } catch (e) { setErr(msg(e)); } finally { setBusy(false); }
   };
   const signIn = () => (needsForm && !open ? setOpen(true) : void act(() => signInConnector(c.id, vals)));
-  const shownErr = cli ? err : err || s.error;
+  const shownErr = cli ? err || (si.phase === 'error' ? '' : s.error) : err || s.error;
   return (
     <div className="pv-row pv-wrap" data-testid={`connector-${c.id}`}>
       <div className="flex min-w-0 items-center gap-3">

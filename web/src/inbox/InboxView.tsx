@@ -20,6 +20,9 @@ import { InboxProviderMark, PROVIDER_NAMES } from './InboxProviderMark';
 import { inboxAgentPrompt, inboxAskPrompt } from './model/inboxAsk';
 import type { InboxTab } from './route';
 import { BP_PHONE, useViewportWidth } from '../layout';
+
+// Below this viewport width the three day columns do not fit, so the single list shows.
+const BP_DAY = 1280;
 import { DayView, meetingSpan } from './DayView';
 
 const PROJECT_KEY = 'canopy.inbox.project';
@@ -158,7 +161,8 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
   const [f, setF] = useState<InboxFilters>(() => loadInboxFilters(id));
   const [items, setItems] = useState<InboxItem[] | null>(null);
   const [selected, setSelected] = useState('');
-  const phone = useViewportWidth() < BP_PHONE;
+  const vw = useViewportWidth();
+  const phone = vw < BP_PHONE;
   const [error, setError] = useState('');
   const [teams, setTeams] = useState<LinearTeam[] | null>(null);
   const [teamsError, setTeamsError] = useState('');
@@ -230,7 +234,7 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
 
   const shownError = error || (waitingTeams ? teamsError : '');
   // Mail and meetings get their own columns; the phone keeps the one list.
-  const day = !phone && !!items?.some((i) => i.mail || i.meeting);
+  const day = vw >= BP_DAY && !phone && !authNeeded && connected !== false && !shownError && !(!list && listError) && !!items?.some((i) => i.mail || i.meeting);
   const name = PROVIDER_NAMES[id] ?? connector?.name ?? id;
 
   const signInLabel = id === 'github' ? 'Sign in to GitHub' : `Sign in to ${name}`;

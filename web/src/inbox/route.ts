@@ -30,20 +30,23 @@ const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
 
 let route: InboxRoute = { open: false, tab: 'github' };
+let nav = 0; // bumps on every navigation so a late tab resolution can tell it is stale
 if (typeof window !== 'undefined') {
   const legacy = legacyInboxTab(location.search);
   if (legacy) history.replaceState(null, '', urlFor(legacy));
 }
 route = readInboxRoute(location.search, route);
-if (typeof window !== 'undefined') window.addEventListener('popstate', () => { route = readInboxRoute(location.search, route); emit(); });
+if (typeof window !== 'undefined') window.addEventListener('popstate', () => { nav++; route = readInboxRoute(location.search, route); emit(); });
 // A connector tab from the URL resolves once the connector list arrives.
 if (typeof window !== 'undefined') {
   const want = new URLSearchParams(location.search).get('tab');
-  if (want && !isTab(want)) void loadConnectors().then(() => { if (route.open && isTab(want)) { route = { ...route, tab: want }; keepInboxUrl(); emit(); } }, () => {});
+  const at = nav;
+  if (want && !isTab(want)) void loadConnectors().then(() => { if (at === nav && route.open && isTab(want)) { route = { ...route, tab: want }; keepInboxUrl(); emit(); } }, () => {});
 }
 
 export function openInbox(tab: InboxTab = route.tab) {
   closeBoard();
+  nav++;
   if (location.search !== urlFor(tab)) history.pushState(null, '', urlFor(tab));
   route = { open: true, tab };
   emit();

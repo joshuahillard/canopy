@@ -326,7 +326,7 @@ export function createAutomations({
       if (!connectors) throw new Error("No connectors are available.");
       return connectors.action(id, op, args, a.device);
     };
-    if (trg.event === "pull_request_opened") {
+    if (trg.kind === "github" && trg.event === "pull_request_opened") {
       const { prs = [] } = (await ask("github", "prs", { path: a.cwd })) ?? {};
       return prs.filter((p) => !p.state || p.state === "OPEN").map((p) => ({
         key: String(p.url ?? p.number), title: `#${p.number} ${p.title}`, url: p.url ?? "",
@@ -372,7 +372,7 @@ export function createAutomations({
         continue;
       }
       const fresh = items.filter((i) => !a.seen.includes(key(i)) && matches(trg, i)
-        && (trg.kind !== "linear" || (a.polledAt != null && i.createdAt != null && i.createdAt >= a.polledAt)));
+        && (i.createdAt == null ? trg.kind !== "linear" : a.polledAt != null && i.createdAt >= a.polledAt));
       for (const i of fresh) {
         if (activeRun(a.id) || stopping) { waiting = true; break; }
         a.seen.push(key(i));

@@ -10,7 +10,7 @@ const b64 = (buf) => buf.toString("base64url");
 const of = (v, config) => (typeof v === "function" ? v(config) : v);
 
 export function oauthClient({ id, name = id, authorizeUrl, tokenUrl, scopes = [], authParams }) {
-  const refreshing = new Map();
+  const queue = new Map(); // One chain per slot: read, expiry check and refresh run in order.
   const again = () => fail(401, `Sign in to ${name} again in Settings > Connections.`);
 
   const read = async (ctx) => { try { return JSON.parse(await ctx.secrets.get("oauth")); } catch { return null; } };
@@ -41,20 +41,23 @@ export function oauthClient({ id, name = id, authorizeUrl, tokenUrl, scopes = []
     if (!t.refresh_token) { await ctx.secrets.remove("oauth"); throw again(); }
     const { ok, status, out } = await token(ctx, { grant_type: "refresh_token", refresh_token: t.refresh_token });
     if (!ok) {
-      if (status === 400 || status === 401) { await ctx.secrets.remove("oauth"); throw again(); }
+      if ((status === 400 || status === 401) && out.error !== "invalid_client") { await ctx.secrets.remove("oauth"); throw again(); }
       throw fail(502, `${name} did not refresh the sign-in (HTTP ${status}).`);
     }
     await save(ctx, out, t);
     return out.access_token;
   }
 
-  async function accessToken(ctx) {
-    const t = await read(ctx);
-    if (!t?.access_token) throw fail(401, `Sign in to ${name} in Settings > Connections.`);
-    if (t.expires_at == null || t.expires_at - SKEW > Date.now()) return t.access_token;
+  function accessToken(ctx) {
     const slot = ctx.slot ?? "";
-    if (!refreshing.has(slot)) refreshing.set(slot, refresh(ctx, t).finally(() => refreshing.delete(slot)));
-    return refreshing.get(slot);
+    const run = (queue.get(slot) ?? Promise.resolve()).then(async () => {
+      const t = await read(ctx);
+      if (!t?.access_token) throw fail(401, `Sign in to ${name} in Settings > Connections.`);
+      if (t.expires_at == null || t.expires_at - SKEW > Date.now()) return t.access_token;
+      return refresh(ctx, t);
+    });
+    queue.set(slot, run.catch(() => {}));
+    return run;
   }
 
   async function signIn(ctx) {
@@ -94,7 +97,7 @@ export function oauthClient({ id, name = id, authorizeUrl, tokenUrl, scopes = []
 
   return {
     signIn, accessToken,
-    signOut: async (ctx) => { await refreshing.get(ctx.slot ?? "")?.catch(() => {}); return ctx.secrets.remove("oauth"); },
+    signOut: async (ctx) => { await queue.get(ctx.slot ?? ""); return ctx.secrets.remove("oauth"); },
     signedIn: async (ctx) => !!(await read(ctx))?.access_token,
   };
 }

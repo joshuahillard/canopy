@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { CalendarDays, Mail, MapPin, MessagesSquare, Users, Video } from 'lucide-react';
 import type { InboxItem } from '../connectors/inboxModel';
 import { inboxKey } from '../connectors/inboxSeen';
@@ -16,10 +16,13 @@ const HOUR_PX = 56;
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 export const meetingSpan = (m: NonNullable<InboxItem['meeting']>) => (m.allDay ? 'All day' : `${time(m.start)} to ${time(m.end)}`);
 // "12:30 to 1:30 PM": the start drops its AM or PM when the end shares it.
-const shortSpan = (m: NonNullable<InboxItem['meeting']>) => {
-  const [s, e] = [time(m.start), time(m.end)];
-  const half = (t: string) => t.slice(-2);
-  return half(s) === half(e) ? `${s.slice(0, -3)} to ${e}` : `${s} to ${e}`;
+const clock = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' });
+export const shortSpan = (m: NonNullable<InboxItem['meeting']>) => {
+  const [s, e] = [clock.formatToParts(new Date(m.start)), clock.formatToParts(new Date(m.end))];
+  const period = (p: Intl.DateTimeFormatPart[]) => p.find((x) => x.type === 'dayPeriod')?.value;
+  const text = (p: Intl.DateTimeFormatPart[]) => p.map((x) => x.value).join('');
+  const start = period(s) && period(s) === period(e) ? text(s.filter((x) => x.type !== 'dayPeriod')).trim() : text(s);
+  return `${start} to ${text(e)}`;
 };
 const minutes = (m: NonNullable<InboxItem['meeting']>) => Math.round((Date.parse(m.end) - Date.parse(m.start)) / 60_000);
 const length = (n: number) => (n < 60 ? `${n} min` : n % 60 ? `${Math.floor(n / 60)} h ${n % 60} min` : `${n / 60} h`);
@@ -132,7 +135,7 @@ function MeetingCard({ item, active, now, onSelect }: { item: InboxItem; active:
   const m = item.meeting!;
   const past = !m.allDay && Date.parse(m.end) <= now;
   return (
-    <div role="button" tabIndex={0} onClick={onSelect} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(); } }} aria-current={active ? 'true' : undefined}
+    <div role="button" tabIndex={0} onClick={onSelect} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onSelect(); } }} aria-current={active ? 'true' : undefined}
       className={`flex cursor-pointer gap-3 rounded-[var(--r-control)] px-3 py-2.5 hover:bg-[var(--hover)] ${active ? 'bg-[var(--hover)]' : ''}`}>
       <div className="w-20 shrink-0 text-[length:var(--fs-meta)] tabular-nums text-[var(--text-2)]">
         {m.allDay ? 'All day' : <><div className={past ? '' : 'text-[var(--text)]'}>{time(m.start)}</div><div>{length(minutes(m))}</div></>}
@@ -159,7 +162,10 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export function DayView({ items, selected, seen, onSelect, now = Date.now() }: Props) {
+export function DayView({ items, selected, seen, onSelect, now: fixedNow }: Props) {
+  const [tick, setTick] = useState(Date.now);
+  useEffect(() => { if (fixedNow !== undefined) return; const t = setInterval(() => setTick(Date.now()), 30_000); return () => clearInterval(t); }, [fixedNow]);
+  const now = fixedNow ?? tick;
   const [layout, setLayout] = useState(savedLayout);
   const pick = (l: DayLayout) => { setLayout(l); try { localStorage.setItem(LAYOUT_KEY, l); } catch { /* private mode: the choice lasts this session */ } };
   const meetings = items.filter((i) => i.meeting).sort((a, b) => a.meeting!.start.localeCompare(b.meeting!.start));

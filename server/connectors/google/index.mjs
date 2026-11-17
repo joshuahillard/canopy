@@ -20,10 +20,13 @@ const googleOauth = oauthClient({
 const header = (m, name) => m?.payload?.headers?.find((h) => h.name.toLowerCase() === name.toLowerCase())?.value ?? "";
 const who = (from) => from.replace(/\s*<[^>]*>\s*$/, "").replace(/^"|"$/g, "") || from;
 const iso = (ms) => (ms ? new Date(Number(ms)).toISOString() : "");
-// The first text/plain part, depth first.
-const text = (p) => (p?.mimeType === "text/plain" && p.body?.data ? Buffer.from(p.body.data, "base64url").toString("utf8") : (p?.parts ?? []).map(text).find(Boolean) ?? "");
 // Gmail snippets arrive HTML-escaped.
-const unescape = (s = "") => s.replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" })[e]);
+const unescape = (s = "") => s.replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, e) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " })[e]);
+// The first part of a mime type, depth first.
+const part = (p, type) => (p?.mimeType === type && p.body?.data ? Buffer.from(p.body.data, "base64url").toString("utf8") : (p?.parts ?? []).map((x) => part(x, type)).find(Boolean) ?? "");
+// Plain text wins; an HTML-only body loses its tags.
+const strip = (h) => unescape(h.replace(/<(style|script)[\s\S]*?<\/\1>/gi, "").replace(/<br\s*\/?>|<\/(p|div|tr|li)>/gi, "\n").replace(/<[^>]*>/g, "")).replace(/\n\s*\n+/g, "\n").trim();
+const text = (p) => part(p, "text/plain") || strip(part(p, "text/html"));
 const threadUrl = (id) => `https://mail.google.com/mail/u/0/#all/${id}`;
 const parse = (id) => {
   const [, kind, raw] = /^([te]):(.+)$/.exec(String(id ?? "")) ?? [];
@@ -140,8 +143,14 @@ export function googleConnector({ fetch = globalThis.fetch, oauth = googleOauth,
       newEmail: {
         kind: "read", label: "New email",
         async run(ctx) {
-          const list = await api(ctx, `${GMAIL}/messages?maxResults=20&q=${encodeURIComponent(`(${query(ctx)}) newer_than:1d`)}`);
-          const msgs = await Promise.all((list.messages ?? []).map((m) => api(ctx, `${GMAIL}/messages/${m.id}?${META}`)));
+          const q = encodeURIComponent(`(${query(ctx)}) newer_than:1d`), listed = [];
+          // Bounded at 5 pages of 20 messages.
+          for (let page = "", i = 0; i < 5; i++) {
+            const list = await api(ctx, `${GMAIL}/messages?maxResults=20&q=${q}${page && `&pageToken=${page}`}`);
+            listed.push(...(list.messages ?? []));
+            if (!(page = list.nextPageToken)) break;
+          }
+          const msgs = await Promise.all(listed.map((m) => api(ctx, `${GMAIL}/messages/${m.id}?${META}`)));
           return { items: msgs.map((m) => ({ key: m.id, title: header(m, "Subject") || "(no subject)", url: threadUrl(m.threadId),
             ...(header(m, "From") && { actor: who(header(m, "From")) }), createdAt: iso(m.internalDate) })) };
         },

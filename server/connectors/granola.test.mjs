@@ -82,3 +82,20 @@ test("429 is a clear 429, and a network error never quotes the key", async () =>
   await assert.rejects(granolaConnector({ fetch: boom }).signIn(ctx(), { key: "grn_SECRET" }), (e) => !e.message.includes("SECRET") && /reach Granola/.test(e.message));
   await assert.rejects(granolaConnector().actions.inbox.run(ctx()), /Connect Granola/);
 });
+
+test("details retries without the transcript when it is too large", async () => {
+  const { fetch, calls } = fake((url) => (url.includes("include=") ? [413, {}] : [200, { ...note, summary_markdown: "S" }]));
+  const d = await granolaConnector({ fetch }).actions.details.run(open(), { id: "not_1" });
+  assert.equal(calls.length, 2);
+  assert.match(d.body, /^S\n\nThe transcript is too large to show here\.$/);
+});
+
+test("newItems follows hasMore and cursor, bounded", async () => {
+  const { fetch, calls } = fake((url) => [200, url.includes("cursor=c1") ? { notes: [{ ...note, id: "not_2" }], hasMore: false } : { notes: [note], hasMore: true, cursor: "c1" }]);
+  const r = await granolaConnector({ fetch, now: () => NOW }).actions.newItems.run(open());
+  assert.deepEqual(r.items.map((i) => i.key), ["not_1", "not_2"]);
+  assert.match(calls[1].url, /created_after=2026-11-16T12%3A00%3A00.000Z&page_size=30&cursor=c1$/);
+  const loop = fake(() => [200, { notes: [note], hasMore: true, cursor: "c" }]);
+  await granolaConnector({ fetch: loop.fetch, now: () => NOW }).actions.newItems.run(open());
+  assert.equal(loop.calls.length, 10);
+});
