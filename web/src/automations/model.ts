@@ -1,5 +1,6 @@
 export type ScheduleKind = 'hourly' | 'daily' | 'weekdays' | 'weekly';
-export type TriggerKind = 'time' | 'github' | 'linear' | 'jira' | 'gitlab' | 'azuredevops';
+/** 'time', 'github', 'linear', a placeholder id, or the id of a connector that declares events. */
+export type TriggerKind = string;
 export type PermissionMode = 'acceptEdits' | 'default' | 'plan' | 'auto' | 'bypassPermissions';
 export type RunStatusView = 'pending' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'skipped' | 'cancelled';
 
@@ -95,7 +96,7 @@ export const TRIGGER_KINDS: { id: TriggerKind; label: string; supported: boolean
   { id: 'azuredevops', label: 'Azure DevOps', supported: false, note: NO_CONNECTOR },
 ];
 
-export const TRIGGER_EVENTS: Record<TriggerKind, { id: string; phrase: string }[]> = {
+export const TRIGGER_EVENTS: Record<string, { id: string; phrase: string }[]> = {
   time: [{ id: 'schedule', phrase: 'the clock reaches the set time' }],
   github: [
     { id: 'pull_request_opened', phrase: 'a pull request is opened' },
@@ -107,6 +108,22 @@ export const TRIGGER_EVENTS: Record<TriggerKind, { id: string; phrase: string }[
   gitlab: [{ id: 'merge_request_opened', phrase: 'a merge request is opened' }],
   azuredevops: [{ id: 'pull_request_created', phrase: 'a pull request is created' }],
 };
+
+const connectorTriggers = new Map<string, { name: string; events: { name: string; label: string }[] }>();
+/** Called when the connector list loads, so connectors with events show up as trigger kinds. */
+export function setConnectorTriggers(list: { id: string; name: string; events?: { name: string; label: string }[] }[]) {
+  connectorTriggers.clear();
+  for (const c of list) if (c.events?.length && c.id !== 'github' && c.id !== 'linear') connectorTriggers.set(c.id, { name: c.name, events: c.events });
+}
+/** The built-in kinds, with a connector replacing a placeholder of the same id, then the other connectors. */
+export const triggerKinds = (): typeof TRIGGER_KINDS => {
+  const out = TRIGGER_KINDS.map((k) => (connectorTriggers.has(k.id) ? { id: k.id, label: connectorTriggers.get(k.id)!.name, supported: true } : k));
+  for (const [id, c] of connectorTriggers) if (!out.some((k) => k.id === id)) out.push({ id, label: c.name, supported: true });
+  return out;
+};
+const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+export const triggerEvents = (kind: TriggerKind): { id: string; phrase: string }[] =>
+  connectorTriggers.get(kind)?.events.map((e) => ({ id: e.name, phrase: lower(e.label) })) ?? TRIGGER_EVENTS[kind] ?? [];
 
 export const PERMISSION_MODES: { id: PermissionMode; label: string; hint: string }[] = [
   { id: 'acceptEdits', label: 'Accept edits', hint: 'File edits go through without asking.' },
@@ -121,7 +138,7 @@ export function newTrigger(kind: TriggerKind = 'time'): AutomationTrigger {
   return {
     id: `t${Date.now().toString(36)}${(counter++).toString(36)}`,
     kind,
-    event: TRIGGER_EVENTS[kind][0].id,
+    event: triggerEvents(kind)[0]?.id ?? '',
     scheduleKind: 'daily',
     minute: 0,
     time: '09:00',
@@ -141,7 +158,7 @@ export function triggerLabel(t: AutomationTrigger): string {
     if (t.scheduleKind === 'weekly') return `Every ${DAYS[t.dayOfWeek] ?? 'week'} at ${t.time}`;
     return `Every day at ${t.time}`;
   }
-  const phrase = TRIGGER_EVENTS[t.kind]?.find((e) => e.id === t.event)?.phrase ?? t.event;
+  const phrase = triggerEvents(t.kind).find((e) => e.id === t.event)?.phrase ?? t.event;
   return `When ${phrase}${t.repo ? ` in ${t.repo}` : ''}${t.branch ? ` on ${t.branch}` : ''}${t.actor ? ` by ${t.actor}` : ''}`;
 }
 
@@ -203,7 +220,7 @@ export function validate(d: Draft): string | null {
   if (!d.triggers.length) return 'Add at least one trigger.';
   if (d.triggers.length > MAX_TRIGGERS) return `Use at most ${MAX_TRIGGERS} triggers.`;
   for (const t of d.triggers) {
-    const kind = TRIGGER_KINDS.find((k) => k.id === t.kind);
+    const kind = triggerKinds().find((k) => k.id === t.kind);
     if (!kind?.supported) return `${kind?.label ?? t.kind} is not available. No connector exists for it in Canopy.`;
     if (t.kind !== 'time') continue;
     if (t.scheduleKind === 'hourly') {

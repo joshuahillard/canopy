@@ -1,5 +1,6 @@
-export type InboxProvider = 'github' | 'linear';
-export type InboxKind = 'issue' | 'pr' | 'linear';
+/** 'github', 'linear', or the id of any connector that declares an inbox. */
+export type InboxProvider = string;
+export type InboxKind = string;
 export type GithubPrAction = 'merge' | 'squash' | 'rebase' | 'draft' | 'ready' | 'close' | 'reopen';
 
 export interface InboxLabel { name: string; color: string }

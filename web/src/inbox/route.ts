@@ -1,10 +1,12 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { closeBoard } from '../board/route.ts';
+import { connectorStore, inboxConnectors } from '../connectors/api.ts';
 
-export type InboxTab = 'github' | 'linear';
+export type InboxTab = string;
 interface InboxRoute { open: boolean; tab: InboxTab }
 
-const isTab = (v: string | null): v is InboxTab => v === 'github' || v === 'linear';
+// A connector tab in the URL counts once the connector list has loaded; until then it falls back to the previous tab.
+const isTab = (v: string | null): v is InboxTab => v === 'github' || v === 'linear' || !!inboxConnectors(connectorStore().list).find((c) => c.id === v);
 
 export function legacyInboxTab(search: string): InboxTab | null {
   const p = new URLSearchParams(search);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCheck, ChevronLeft, ExternalLink, RefreshCw, Search } from 'lucide-react';
-import { fetchInboxDetails, fetchInboxItems, githubPrAction, githubRepos, inboxAuthError, linearTeams, loadConnectors, useConnectors } from '../connectors/api';
+import { fetchInboxDetails, fetchInboxItems, githubPrAction, githubRepos, inboxAuthError, inboxConnectors, linearTeams, loadConnectors, useConnectors } from '../connectors/api';
 import { SignInPanel, useSignIn } from '../connectors/useSignIn';
 import { applyInboxFilters, hasActiveInboxFilters, inboxFetchState, inboxItemRef, inboxItemStatus, loadInboxFilters, saveInboxFilters } from '../connectors/inboxFilters';
 import type { InboxFilters } from '../connectors/inboxFilters';
@@ -60,6 +60,8 @@ function Detail({ item, onChanged }: { item: InboxItem; onChanged: () => void })
   const [busy, setBusy] = useState(false);
   const [project, setProject] = useState(readProject);
   const { projects } = useProjects();
+  const { list } = useConnectors();
+  const providerName = PROVIDER_NAMES[item.provider] ?? list?.find((c) => c.id === item.provider)?.name ?? item.provider;
   const key = inboxKey(item);
 
   useEffect(() => {
@@ -78,7 +80,7 @@ function Detail({ item, onChanged }: { item: InboxItem; onChanged: () => void })
   const cwd = projects.find((p) => p.isLocal && p.folder === project)?.folder ?? undefined;
   const body = details?.body ?? '';
   const Icon = statusIcon(item);
-  const status = item.provider === 'linear' ? item.state : inboxItemStatus(item);
+  const status = item.provider === 'github' ? inboxItemStatus(item) : item.state || inboxItemStatus(item);
   const where = item.provider === 'linear' ? item.teamName : item.repo;
   const people = [...new Set([item.author, ...item.assignees.map((a) => a.login)].filter(Boolean))].join(', ');
   const href = safeHref(item.url);
@@ -114,14 +116,14 @@ function Detail({ item, onChanged }: { item: InboxItem; onChanged: () => void })
         <Button variant="primary" onClick={() => newChat(cwd, inboxAgentPrompt(item, body))}>Send to agent</Button>
         <ProjectPicker value={project} onChange={pick} />
         <Button onClick={() => newChat(cwd, inboxAskPrompt(item, body))}>Ask</Button>
-        {href && <a className="nk-btn nk-btn-default" href={href} target="_blank" rel="noreferrer"><ExternalLink size={16} />Open in {PROVIDER_NAMES[item.provider]}</a>}
+        {href && <a className="nk-btn nk-btn-default" href={href} target="_blank" rel="noreferrer"><ExternalLink size={16} />Open in {providerName}</a>}
         {actions.length > 0 && (
           <Menu label="Pull request actions" trigger={<span>Actions</span>} entries={actions.map((a) => ({ value: a.value, label: a.label }))} onSelect={(v) => setConfirm(actions.find((a) => a.value === v) ?? null)} />
         )}
       </div>
       {confirm && (
         <div role="alertdialog" aria-label="Confirm action" className="cg-glass-sm mt-3 flex flex-wrap items-center gap-2 border border-[var(--border)] p-3">
-          <span className="min-w-0 flex-1">{confirm.label} {inboxItemRef(item)} on {PROVIDER_NAMES[item.provider]}?</span>
+          <span className="min-w-0 flex-1">{confirm.label} {inboxItemRef(item)} on {providerName}?</span>
           <Button variant="primary" disabled={busy} onClick={() => void run()}>{busy ? 'Working' : 'Confirm'}</Button>
           <Button variant="ghost" onClick={() => setConfirm(null)}>Cancel</Button>
         </div>
@@ -218,7 +220,7 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
   useEffect(() => { if (current && currentUnseen) void markInboxSeen([current]); }, [current, currentUnseen]);
 
   const shownError = error || (waitingTeams ? teamsError : '');
-  const name = PROVIDER_NAMES[id];
+  const name = PROVIDER_NAMES[id] ?? connector?.name ?? id;
 
   const signInLabel = id === 'github' ? 'Sign in to GitHub' : `Sign in to ${name}`;
   let body;
@@ -244,7 +246,7 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
         <Panel glass padded={false} className="ib-list flex w-96 shrink-0 flex-col">
           <div className="flex flex-col gap-2 p-3">
             <div className="flex items-center justify-between gap-2">
-              <Segmented label="Inbox source" value={id} onChange={onTab} options={[{ value: 'github', label: 'GitHub' }, { value: 'linear', label: 'Linear' }]} />
+              <Segmented label="Inbox source" value={id} onChange={onTab} options={[{ value: 'github', label: 'GitHub' }, { value: 'linear', label: 'Linear' }, ...inboxConnectors(list).map((c) => ({ value: c.id, label: c.name }))]} />
               <InboxConnectMenu />
             </div>
             <div role="search" className="flex items-center gap-1">

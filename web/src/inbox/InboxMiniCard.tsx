@@ -12,7 +12,7 @@ export function statusIcon(item: InboxItem): LucideIcon {
   return s === 'Closed' ? CircleCheck : CircleDot;
 }
 
-export const kindLabel = (item: InboxItem) => (item.kind === 'pr' ? 'PR' : 'Issue');
+export const kindLabel = (item: InboxItem) => (item.kind === 'pr' ? 'PR' : item.provider === 'github' || item.provider === 'linear' ? 'Issue' : 'Item');
 
 export function InboxLabelChip({ label }: { label: InboxLabel }) {
   const hex = /^#?[0-9a-f]{6}$/i.test(label.color) ? `#${label.color.replace('#', '')}` : '';
@@ -36,7 +36,7 @@ export function InboxMiniCard({ item, active, unseen, onSelect }: CardProps) {
       <span className="flex items-center gap-1.5 text-[length:var(--fs-meta)] text-[var(--text-2)]">
         <InboxProviderMark provider={item.provider} size={13} />
         <Icon size={13} aria-hidden />
-        <span className="min-w-0 flex-1 truncate">{kindLabel(item)} · {inboxItemRef(item)}</span>
+        <span className="min-w-0 flex-1 truncate">{[kindLabel(item), inboxItemRef(item)].filter(Boolean).join(' · ')}</span>
         <span className="shrink-0">{ago(time, Date.now())}</span>
         {unseen && <span className="aw-unread-dot" role="img" aria-label="Unread" />}
       </span>

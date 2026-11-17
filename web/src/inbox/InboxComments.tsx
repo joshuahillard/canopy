@@ -6,6 +6,9 @@ import { GithubCommentBody } from './githubCommentRender';
 import { ago } from '../sidebarRows';
 import { Button } from '../ui';
 
+// Posting is wired for GitHub and Linear only.
+const canReply = (item: InboxItem) => item.provider === 'github' || item.provider === 'linear';
+
 interface BoxProps { item: InboxItem; parent?: InboxComment; start?: string; onDone: () => void; onCancel?: () => void }
 
 function ReplyBox({ item, parent, start = '', onDone, onCancel }: BoxProps) {
@@ -49,7 +52,7 @@ function Entry({ item, c, depth, onPosted }: { item: InboxItem; c: InboxComment;
     <li className={depth ? 'ml-3 border-l border-[var(--border)] pl-3' : ''}>
       <div className="text-[length:var(--fs-meta)] text-[var(--text-2)]"><strong className="text-[var(--text)]">{c.author}</strong> · {ago(Date.parse(c.createdAt) || Date.now(), Date.now())}</div>
       {item.provider === 'github' ? <GithubCommentBody text={c.body} /> : <Markdown text={c.body} />}
-      {depth === 0 && !replying && <button type="button" className="text-[length:var(--fs-meta)] text-[var(--text)] underline" onClick={() => setReplying(true)}>Reply</button>}
+      {depth === 0 && !replying && canReply(item) && <button type="button" className="text-[length:var(--fs-meta)] text-[var(--text)] underline" onClick={() => setReplying(true)}>Reply</button>}
       {replying && <ReplyBox item={item} parent={c} start={quote} onDone={() => { setReplying(false); onPosted(); }} onCancel={() => setReplying(false)} />}
       {c.replies.length > 0 && <ul className="mt-2 flex flex-col gap-3">{c.replies.map((r) => <Entry key={r.id} item={item} c={r} depth={depth + 1} onPosted={onPosted} />)}</ul>}
     </li>
@@ -62,7 +65,7 @@ export function InboxComments({ item, comments, onPosted }: { item: InboxItem; c
     <section aria-label="Comments" className="mt-6 flex flex-col gap-3">
       <h3 className="text-[length:var(--fs-title)] font-semibold">{count} {count === 1 ? 'comment' : 'comments'}</h3>
       <ul className="flex flex-col gap-4">{comments.map((c) => <Entry key={c.id} item={item} c={c} depth={0} onPosted={onPosted} />)}</ul>
-      <ReplyBox item={item} onDone={onPosted} />
+      {canReply(item) && <ReplyBox item={item} onDone={onPosted} />}
     </section>
   );
 }

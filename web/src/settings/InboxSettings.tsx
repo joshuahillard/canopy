@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Check } from 'lucide-react';
-import { BrandLogo } from '../logos';
-import { fetchInboxItems, linearTeams, loadConnectors, useConnectors } from '../connectors/api';
+import { ConnectorIcon } from '../connectors/ConnectorIcon';
+import { fetchInboxItems, inboxConnectors, linearTeams, loadConnectors, useConnectors } from '../connectors/api';
 import type { LinearTeam } from '../connectors/inboxModel';
 import { setHiddenLinear, useInboxSeen } from '../connectors/inboxSeen';
 import { CliConnector, Row } from '../connectors/ConnectorsPanel';
 
-function Source({ kind, title, hint, children }: { kind: 'github' | 'linear'; title: string; hint: string; children: ReactNode }) {
+function Source({ kind, title, hint, children }: { kind: string; title: string; hint: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="flex flex-col gap-2">
       <div>
-        <h4 className="flex items-center gap-2 text-[length:var(--fs-body)] font-semibold text-text"><BrandLogo kind={kind} size={16} />{title}</h4>
+        <h4 className="flex items-center gap-2 text-[length:var(--fs-body)] font-semibold text-text"><ConnectorIcon id={kind} icon="" size={16} />{title}</h4>
         <p className="pv-sub">{hint}</p>
       </div>
       <div className="pv-card cg-glass">{children}</div>
@@ -81,6 +81,11 @@ export function InboxSettings() {
         {linear ? <Row c={linear} onChange={reload} /> : <Missing loading={!list} what="Linear" />}
         {linear?.status.signedIn && <LinearFilters />}
       </Source>
+      {inboxConnectors(list).map((c) => (
+        <Source key={c.id} kind={c.id} title={c.name} hint="Items come into the Inbox once you sign in.">
+          <Row c={c} onChange={reload} />
+        </Source>
+      ))}
     </div>
   );
 }

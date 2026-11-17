@@ -3,7 +3,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import type { GithubPrAction, InboxDetails, InboxItem, InboxProvider, InboxSeenState, LinearTeam } from './inboxModel';
 
 export interface ConnectorField { key: string; label: string; type: 'text' | 'secret' }
-export interface ConnectorStatus { installed: boolean; signedIn: boolean; detail: string; pending?: boolean; error?: string; prompt?: { code: string; url: string } | null }
+export interface ConnectorStatus { installed: boolean; signedIn: boolean; detail: string; pending?: boolean; error?: string; prompt?: { code?: string; url: string } | null }
 export interface ConnectorAccount { id: string; name: string; default: boolean; status: ConnectorStatus }
 export interface Connector {
   id: string;
@@ -19,9 +19,15 @@ export interface Connector {
   /** Each device signs in on its own; this status is for the device asking. */
   perDevice?: boolean;
   actions: { name: string; kind: 'read' | 'write'; label: string }[];
+  /** Set when the connector feeds the Inbox. `action` names the list action (default 'inbox'). */
+  inbox?: { action?: string; label?: string } | boolean;
+  /** Name of the item details action (default 'details'). */
+  details?: string | boolean | { action?: string };
+  events?: { name: string; label: string }[];
 }
 
 import { request } from '../request.ts';
+import { setConnectorTriggers } from '../automations/model.ts';
 
 export const getConnectors = async (refresh = false, signal?: AbortSignal) => {
   const list = await request<Connector[]>(`/api/connectors${refresh ? '?refresh=1' : ''}`, { signal });
@@ -54,7 +60,7 @@ export function useAccounts(engine: string) {
 let store: { list: Connector[] | null; error: string } = { list: null, error: '' };
 let inflight: Promise<void> | null = null;
 const storeSubs = new Set<() => void>();
-const setStore = (next: typeof store) => { store = next; storeSubs.forEach((f) => f()); };
+const setStore = (next: typeof store) => { store = next; if (next.list) setConnectorTriggers(next.list); storeSubs.forEach((f) => f()); };
 export const connectorStore = () => store;
 const subscribeStore = (f: () => void) => { storeSubs.add(f); return () => { storeSubs.delete(f); }; };
 
@@ -87,12 +93,22 @@ export function useConnectors() {
 // Inbox (work items): GitHub PRs and issues, Linear issues. Shapes in inboxModel.ts.
 export const inboxAuthError = (e: unknown) => typeof (e as { status?: number }).status === 'number' && (e as { status: number }).status === 401;
 
+const BUILT_IN = (id: string) => id === 'github' || id === 'linear';
+const connectorNamed = (id: string) => store.list?.find((c) => c.id === id);
+const actionOf = (v: Connector['inbox'] | Connector['details'], fallback: string) => (typeof v === 'string' ? v : typeof v === 'object' && v.action) || fallback;
+/** Connectors whose items show in the Inbox, besides GitHub and Linear, in list order. */
+export const inboxConnectors = (list: Connector[] | null | undefined) => (list ?? []).filter((c) => c.inbox && !BUILT_IN(c.id));
+
 export const fetchInboxItems = async (provider: InboxProvider, opts: { state: 'open' | 'all'; mine?: boolean; teamIds?: string[] }): Promise<InboxItem[]> => {
+  if (!BUILT_IN(provider)) {
+    const r = await runAction<{ items?: InboxItem[] }>(provider, actionOf(connectorNamed(provider)?.inbox, 'inbox'), { state: opts.state, mine: !!opts.mine });
+    return (r.items ?? []).map((i) => ({ ...i, provider }));
+  }
   const r = await runAction<{ items?: InboxItem[]; issues?: InboxItem[] }>(provider, provider === 'github' ? 'items' : 'issues', opts);
   return (provider === 'github' ? r.items : r.issues) ?? [];
 };
 export const fetchInboxDetails = (item: InboxItem) =>
-  runAction<InboxDetails>(item.provider, 'details', item.provider === 'github' ? { kind: item.kind, repo: item.repo, number: item.number } : { id: item.id });
+  runAction<InboxDetails>(item.provider, BUILT_IN(item.provider) ? 'details' : actionOf(connectorNamed(item.provider)?.details, 'details'), item.provider === 'github' ? { kind: item.kind, repo: item.repo, number: item.number } : { id: item.id });
 export const githubPrAction = (item: InboxItem, action: GithubPrAction) =>
   runAction<{ ok: boolean }>('github', 'prAction', { repo: item.repo, number: item.number, action, confirm: true });
 export const githubRepos = async () => (await runAction<{ repos?: string[] }>('github', 'repos')).repos ?? [];

@@ -134,7 +134,7 @@ export function Row({ c, onChange, lead }: { c: Connector; onChange: () => Promi
   const s = c.status;
   const { engines } = useEngines();
   const n = c.group === 'Models' && s.installed && !s.pending ? engines.find((x) => x.id === c.id)?.models.length ?? 0 : 0;
-  const cli = c.auth === 'cli-login';
+  const cli = c.auth === 'cli-login' || c.auth === 'oauth';
   const si = useSignIn(c.id, () => void onChange());
   const needsForm = c.auth === 'token' && c.fields.length > 0;
   const act = async (fn: () => Promise<unknown>) => {

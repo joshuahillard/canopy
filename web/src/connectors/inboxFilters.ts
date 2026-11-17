@@ -87,7 +87,7 @@ export function inboxItemRef(item: InboxItem): string {
     const id = item.identifier?.trim();
     return id || `#${item.number}`;
   }
-  return `#${item.number}`;
+  return item.provider === 'github' || item.number ? `#${item.number}` : '';
 }
 
 const at = (item: InboxItem) => Date.parse(item.updatedAt) || 0;
