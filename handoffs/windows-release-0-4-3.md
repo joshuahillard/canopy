@@ -1,0 +1,11 @@
+Canopy repo on the Windows PC. Test PR #99 (connectors) on Windows before it ships in 0.4.3, and check that Canopy Maven v0.4.2 installs and runs. Do not merge, tag or push to main.
+
+1. git fetch origin, then check out feat/integration-connectors in its own worktree. Run npm ci, npm --prefix web ci and the gate in loop.yaml.
+2. Run the board e2e test that failed on Windows CI three times: cd web && npm run build, then from the repo root web/node_modules/.bin/playwright test e2e/board.spec.mjs --reporter=line --repeat-each=3. Report whether "a focused card keeps focus when Obsidian inserts above it" fails every time or only sometimes, with the error.
+3. Build the desktop app: npm run tauri build. Install the build over the current Canopy.
+4. Inbox: open the Inbox. Confirm GitHub and Linear still load, and the Google, Zendesk and Granola tabs show their own logos. Each tab without settings must show how to connect, not an error. Reload on the Zendesk tab and confirm it stays on Zendesk.
+5. Granola: in Settings > Inbox, add a Granola personal API key. Confirm the Granola tab lists notes from the last 7 days and a note opens with its details. Restart Canopy and confirm the key is still saved. Open Windows Credential Manager > Windows Credentials and confirm a generic credential for Granola exists.
+6. Google and Zendesk: if integrations.google or integrations.zendesk is set in canopy.json, click Sign in. The browser must open, the 127.0.0.1 redirect must land back in Canopy, and the tab must load. Restart Canopy and confirm you are still signed in. If neither is set, report SKIPPED.
+7. Triggers: open an automation's trigger editor. Confirm the Granola and Zendesk new-item events are listed.
+8. Canopy Maven v0.4.2: download Canopy.Maven_0.4.2_x64-setup.exe from https://github.com/mavenagi-apps/canopy-maven/releases/tag/v0.4.2 and install it. Confirm it opens, a Claude chat runs, and Windows Settings > Apps > Installed apps lists Canopy Maven 0.4.2. With a mavenagi.com Claude account, Settings > Appearance must show no theme controls and the Maven theme must be on.
+9. Report PASS, FAIL or SKIPPED per step with the failing output and a screenshot for steps 4 and 8. Commit nothing unless a step fails and the fix is small; then commit it on feat/integration-connectors and push.
