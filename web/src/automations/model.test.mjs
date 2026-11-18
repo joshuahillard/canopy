@@ -135,3 +135,15 @@ test('a run waiting for approval keeps its elapsed duration', () => {
   const now = Date.parse(startedAt) + 12 * 60_000;
   assert.equal(formatRunDuration({ status: 'waiting', startedAt, endedAt: null }, now), '12m');
 });
+
+test('a connector with events becomes a trigger kind, and replaces a placeholder of the same id', async () => {
+  const { setConnectorTriggers, triggerKinds, triggerEvents, newTrigger, triggerLabel, validate: check } = await import('./model.ts');
+  setConnectorTriggers([{ id: 'zendesk', name: 'Zendesk', events: [{ name: 'ticket_created', label: 'New ticket' }] }, { id: 'jira', name: 'Jira', events: [{ name: 'issue', label: 'Issue created' }] }]);
+  assert.equal(triggerKinds().filter((k) => k.supported).length, 5);
+  assert.deepEqual(triggerEvents('zendesk'), [{ id: 'ticket_created', phrase: 'new ticket' }]);
+  const t = { ...newTrigger('zendesk'), actor: 'ann' };
+  assert.equal(t.event, 'ticket_created');
+  assert.equal(triggerLabel(t), 'When new ticket by ann');
+  assert.equal(check({ name: 'a', prompt: 'p', cwd: '/x', triggers: [t], missedRunGraceMinutes: 0, workspaceMode: 'current', workspacePath: '' }), null);
+  setConnectorTriggers([]);
+});

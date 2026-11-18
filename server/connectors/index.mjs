@@ -24,10 +24,14 @@ export function validate(c) {
   for (const [n, a] of Object.entries(c.actions)) {
     if (!a || !["read", "write"].includes(a.kind) || typeof a.label !== "string" || typeof a.run !== "function") return `action ${n} is malformed`;
   }
+  const has = (n) => typeof n === "string" && Object.hasOwn(c.actions, n);
+  if (c.inbox !== undefined && (!c.inbox || !has(c.inbox.action) || typeof c.inbox.label !== "string")) return "inbox must name an existing action and a label";
+  if (c.details !== undefined && !has(c.details)) return "details must name an existing action";
+  if (c.events !== undefined && (!c.events || typeof c.events !== "object" || Object.entries(c.events).some(([n, e]) => !n || !e || !has(e.action) || typeof e.label !== "string"))) return "events must map names to { label, action } of an existing action";
   return null;
 }
 
-export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatform, run = runCommand, auth = cliAuth, secrets = keychain, exists = fs.existsSync, openUrl, accounts = sharedAccounts() } = {}) {
+export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatform, run = runCommand, auth = cliAuth, secrets = keychain, exists = fs.existsSync, openUrl, integrations = () => ({}), accounts = sharedAccounts() } = {}) {
   const seen = createSeenStore({ file: path.join(platform.dataRoot, "inbox-seen.json") });
   const all = extraDir ? [...dirs, extraDir] : dirs;
   const connectors = new Map();
@@ -44,7 +48,7 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
 
   // Pending, failed and cached state are keyed by slot: the account id, plus @device for perDevice connectors.
   const ctxFor = (id, acct = id) => { const sec = connectors.get(id)?.perDevice ? acct : id; return defaultCtx({
-    platform, exists, ...(openUrl && { openUrl }),
+    platform, exists, ...(openUrl && { openUrl }), slot: sec, config: integrations()?.[id] ?? {},
     run: (f, a, o = {}) => run(f, a, { ...o, env: accounts.env(acct) }),
     auth: (f, a, ms, o = {}) => auth(f, a, ms, { ...o, env: accounts.env(acct) }),
     progress: (prompt) => { const e = pending.get(acct); if (e) e.prompt = prompt; },
@@ -120,6 +124,8 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
       id: c.id, name: c.name, icon: c.icon, group: c.group, auth: c.auth, fields: c.fields,
       status: accts[0].status, accounts: accts, multiAccount: accounts.multi(c.id), ...(c.perDevice && { perDevice: true }),
       actions: Object.entries(c.actions).map(([name, a]) => ({ name, kind: a.kind, label: a.label })),
+      ...(c.inbox && { inbox: c.inbox }), ...(c.details && { details: c.details }),
+      ...(c.events && { events: Object.entries(c.events).map(([name, e]) => ({ name, label: e.label })) }),
     };
   }
 
@@ -227,7 +233,10 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
     return true;
   }
 
-  return { list, signIn, signOut, action, handle, errors, loaded, connectors, env, ready, pending: (id) => pending.get(id)?.p };
+  // { connectorId: { eventName: actionName } } for connectors loaded so far; automations validates generic triggers against it.
+  const events = () => Object.fromEntries([...connectors.values()].filter((c) => c.events).map((c) => [c.id, Object.fromEntries(Object.entries(c.events).map(([n, e]) => [n, e.action]))]));
+
+  return { events, list, signIn, signOut, action, handle, errors, loaded, connectors, env, ready, pending: (id) => pending.get(id)?.p };
 }
 
 let shared;

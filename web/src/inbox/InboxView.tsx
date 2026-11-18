@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCheck, ChevronLeft, ExternalLink, RefreshCw, Search } from 'lucide-react';
-import { fetchInboxDetails, fetchInboxItems, githubPrAction, githubRepos, inboxAuthError, linearTeams, loadConnectors, useConnectors } from '../connectors/api';
+import { CalendarDays, CheckCheck, ChevronLeft, ExternalLink, Mail, RefreshCw, Search } from 'lucide-react';
+import { fetchInboxDetails, fetchInboxItems, githubPrAction, githubRepos, inboxAuthError, inboxConnectors, linearTeams, loadConnectors, useConnectors } from '../connectors/api';
+import { ConnectorIcon } from '../connectors/ConnectorIcon';
 import { SignInPanel, useSignIn } from '../connectors/useSignIn';
 import { applyInboxFilters, hasActiveInboxFilters, inboxFetchState, inboxItemRef, inboxItemStatus, loadInboxFilters, saveInboxFilters } from '../connectors/inboxFilters';
 import type { InboxFilters } from '../connectors/inboxFilters';
@@ -13,13 +14,17 @@ import { ago } from '../sidebarRows';
 import { Button, IconButton, Menu, PageHeader, Panel, Segmented } from '../ui';
 import { InboxComments } from './InboxComments';
 import { GithubCommentBody } from './githubCommentRender';
-import { InboxConnectMenu } from './InboxConnectMenu';
+import { InboxConnectMenu, openInboxSettings } from './InboxConnectMenu';
 import { InboxFiltersMenu } from './InboxFiltersMenu';
 import { InboxLabelChip, InboxMiniCard, kindLabel, statusIcon } from './InboxMiniCard';
 import { InboxProviderMark, PROVIDER_NAMES } from './InboxProviderMark';
 import { inboxAgentPrompt, inboxAskPrompt } from './model/inboxAsk';
 import type { InboxTab } from './route';
 import { BP_PHONE, useViewportWidth } from '../layout';
+
+// Below this viewport width the three day columns do not fit, so the single list shows.
+const BP_DAY = 1280;
+import { DayView, meetingSpan } from './DayView';
 
 const PROJECT_KEY = 'canopy.inbox.project';
 const readProject = () => { try { return localStorage.getItem(PROJECT_KEY) ?? ''; } catch { return ''; } };
@@ -60,6 +65,8 @@ function Detail({ item, onChanged }: { item: InboxItem; onChanged: () => void })
   const [busy, setBusy] = useState(false);
   const [project, setProject] = useState(readProject);
   const { projects } = useProjects();
+  const { list } = useConnectors();
+  const providerName = PROVIDER_NAMES[item.provider] ?? list?.find((c) => c.id === item.provider)?.name ?? item.provider;
   const key = inboxKey(item);
 
   useEffect(() => {
@@ -78,10 +85,10 @@ function Detail({ item, onChanged }: { item: InboxItem; onChanged: () => void })
   const cwd = projects.find((p) => p.isLocal && p.folder === project)?.folder ?? undefined;
   const body = details?.body ?? '';
   const Icon = statusIcon(item);
-  const status = item.provider === 'linear' ? item.state : inboxItemStatus(item);
+  const status = item.provider === 'github' ? inboxItemStatus(item) : item.state || inboxItemStatus(item);
   const where = item.provider === 'linear' ? item.teamName : item.repo;
   const people = [...new Set([item.author, ...item.assignees.map((a) => a.login)].filter(Boolean))].join(', ');
-  const href = safeHref(item.url);
+  const href = safeHref(item.url || details?.url || '');
   const actions = item.kind === 'pr' ? PR_ACTIONS[inboxItemStatus(item)] : [];
 
   const inFlight = useRef(false);
@@ -102,26 +109,34 @@ function Detail({ item, onChanged }: { item: InboxItem; onChanged: () => void })
     <article aria-label={`${inboxItemRef(item)} ${item.title}`} className="h-full overflow-y-auto p-6">
       <style>{markdownStyles}</style>
       <div className="flex items-center gap-1.5 text-[length:var(--fs-meta)] text-[var(--text-2)]">
-        <InboxProviderMark provider={item.provider} size={14} />
-        <Icon size={14} aria-hidden />
-        <span>{kindLabel(item)} {inboxItemRef(item)}</span>
-        <span>· {status}</span>
+        {item.mail || item.meeting ? <>
+          {item.meeting ? <CalendarDays size={14} aria-hidden /> : <Mail size={14} aria-hidden />}
+          <span>{kindLabel(item)}</span>
+          {item.mail && item.mail.messages > 1 && <span>· {item.mail.messages} messages</span>}
+        </> : <>
+          <InboxProviderMark provider={item.provider} size={14} />
+          <Icon size={14} aria-hidden />
+          <span>{kindLabel(item)} {inboxItemRef(item)}</span>
+          <span>· {status}</span>
+        </>}
         {where && <span>· {where}</span>}
       </div>
       <h2 className="mt-2 text-[length:var(--fs-page)] font-semibold">{item.title}</h2>
-      <p className="mt-1 text-[length:var(--fs-meta)] text-[var(--text-2)]">{people ? `${people} · ` : ''}Updated {ago(Date.parse(item.updatedAt) || Date.now(), Date.now())}</p>
+      <p className="mt-1 text-[length:var(--fs-meta)] text-[var(--text-2)]">{item.meeting
+        ? [meetingSpan(item.meeting), item.meeting.location, item.meeting.attendees.length ? `${item.meeting.attendees.length} people` : ''].filter(Boolean).join(' · ')
+        : `${people ? `${people} · ` : ''}Updated ${ago(Date.parse(item.updatedAt) || Date.now(), Date.now())}`}</p>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <Button variant="primary" onClick={() => newChat(cwd, inboxAgentPrompt(item, body))}>Send to agent</Button>
         <ProjectPicker value={project} onChange={pick} />
         <Button onClick={() => newChat(cwd, inboxAskPrompt(item, body))}>Ask</Button>
-        {href && <a className="nk-btn nk-btn-default" href={href} target="_blank" rel="noreferrer"><ExternalLink size={16} />Open in {PROVIDER_NAMES[item.provider]}</a>}
+        {href && <a className="nk-btn nk-btn-default" href={href} target="_blank" rel="noreferrer"><ExternalLink size={16} />Open in {providerName}</a>}
         {actions.length > 0 && (
           <Menu label="Pull request actions" trigger={<span>Actions</span>} entries={actions.map((a) => ({ value: a.value, label: a.label }))} onSelect={(v) => setConfirm(actions.find((a) => a.value === v) ?? null)} />
         )}
       </div>
       {confirm && (
         <div role="alertdialog" aria-label="Confirm action" className="cg-glass-sm mt-3 flex flex-wrap items-center gap-2 border border-[var(--border)] p-3">
-          <span className="min-w-0 flex-1">{confirm.label} {inboxItemRef(item)} on {PROVIDER_NAMES[item.provider]}?</span>
+          <span className="min-w-0 flex-1">{confirm.label} {inboxItemRef(item)} on {providerName}?</span>
           <Button variant="primary" disabled={busy} onClick={() => void run()}>{busy ? 'Working' : 'Confirm'}</Button>
           <Button variant="ghost" onClick={() => setConfirm(null)}>Cancel</Button>
         </div>
@@ -147,7 +162,8 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
   const [f, setF] = useState<InboxFilters>(() => loadInboxFilters(id));
   const [items, setItems] = useState<InboxItem[] | null>(null);
   const [selected, setSelected] = useState('');
-  const phone = useViewportWidth() < BP_PHONE;
+  const vw = useViewportWidth();
+  const phone = vw < BP_PHONE;
   const [error, setError] = useState('');
   const [teams, setTeams] = useState<LinearTeam[] | null>(null);
   const [teamsError, setTeamsError] = useState('');
@@ -218,11 +234,21 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
   useEffect(() => { if (current && currentUnseen) void markInboxSeen([current]); }, [current, currentUnseen]);
 
   const shownError = error || (waitingTeams ? teamsError : '');
-  const name = PROVIDER_NAMES[id];
+  // Mail and meetings get their own columns; the phone keeps the one list.
+  const day = vw >= BP_DAY && !phone && !authNeeded && connected !== false && !shownError && !(!list && listError) && !!items?.some((i) => i.mail || i.meeting);
+  const name = PROVIDER_NAMES[id] ?? connector?.name ?? id;
 
   const signInLabel = id === 'github' ? 'Sign in to GitHub' : `Sign in to ${name}`;
   let body;
-  if (authNeeded || (connected === false && installed)) {
+  // A connector that needs a key or admin settings first says how to connect; its Sign in would only fail.
+  if (!authNeeded && connected === false && connector?.status.configured === false) {
+    body = (
+      <div className="flex flex-col items-start gap-2 p-3">
+        <p className="text-[var(--text-2)]">{connector.status.detail}</p>
+        <Button onClick={openInboxSettings}>Open Settings</Button>
+      </div>
+    );
+  } else if (authNeeded || (connected === false && installed)) {
     body = (
       <div className="flex flex-col gap-2 p-3">
         <p className="text-[var(--text-2)]">{signInLabel} to load items.</p>
@@ -236,6 +262,45 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
   else if (!shown.length) body = <p className="p-3 text-[var(--text-2)]">No matching items.</p>;
   else body = shown.map((i) => <InboxMiniCard key={inboxKey(i)} item={i} active={current ? inboxKey(i) === inboxKey(current) : false} unseen={isInboxItemUnseen(seen, i)} onSelect={() => setSelected(inboxKey(i))} />);
 
+  // Five labelled tabs overflow the list panel, so only the open tab keeps its name; the others show their logo and name it on hover.
+  const tabs = useMemo(() => [{ id: 'github', name: 'GitHub' }, { id: 'linear', name: 'Linear' }, ...inboxConnectors(list)]
+    .map((c) => ({ value: c.id, label: c.name, iconOnly: c.id !== id, icon: ({ size }: { size?: number }) => <ConnectorIcon id={c.id} icon="" size={size} /> })), [list, id]);
+  const source = <>
+    <Segmented label="Inbox source" value={id} onChange={onTab} options={tabs} />
+    <InboxConnectMenu />
+  </>;
+  const search = (
+    <div role="search" className="flex min-w-0 flex-1 items-center gap-1">
+      <div className="relative min-w-0 flex-1">
+        <Search size={14} aria-hidden className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-3)]" />
+        <input type="search" aria-label="Filter inbox" placeholder="Filter inbox" className="st-input w-full !pl-8" value={f.search} onChange={(e) => set({ search: e.target.value })} />
+      </div>
+      <InboxFiltersMenu provider={id} f={filters} set={set} items={items ?? []} teams={teams ?? []} hiddenTeams={hiddenTeams} active={hasActiveInboxFilters(filters, id, hiddenTeams)} cloned={cloned} />
+      <IconButton icon={CheckCheck} label="Mark all read" onClick={() => void markInboxSeen(shown)} />
+      <IconButton icon={RefreshCw} label="Refresh" onClick={() => { if (!list) void reloadList(); setReload((n) => n + 1); }} />
+    </div>
+  );
+  const reading = (
+    <Panel glass padded={false} className="ib-read min-w-0 flex-1">
+      <button type="button" className="ib-back pv-ghost" onClick={() => setSelected('')}><ChevronLeft size={16} aria-hidden />Inbox</button>
+      {current
+        ? <Detail key={inboxKey(current)} item={current} onChanged={() => setReload((n) => n + 1)} />
+        : <div className="grid h-full place-items-center text-[var(--text-2)]">Pick an item to read it.</div>}
+    </Panel>
+  );
+
+  if (day) return (
+    <main id="main" tabIndex={-1} aria-label="Inbox" className="relative isolate flex h-full flex-col p-[var(--space-6)]">
+      <div className="dg-field-pin !absolute !-z-10 inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
+      <PageHeader title="Inbox" />
+      <div className="flex flex-wrap items-center gap-2 pb-4">{source}<div className="ml-auto flex w-96 max-w-full">{search}</div></div>
+      <div className="grid min-h-0 flex-1 gap-4 [grid-template-columns:minmax(18rem,24rem)_minmax(20rem,26rem)_minmax(0,1fr)]">
+        <DayView items={shown} selected={current ? inboxKey(current) : ''} seen={(i) => isInboxItemUnseen(seen, i)} onSelect={setSelected} onNewDay={() => setReload((n) => n + 1)} />
+        {reading}
+      </div>
+    </main>
+  );
+
   return (
     <main id="main" tabIndex={-1} aria-label="Inbox" className="relative isolate flex h-full flex-col p-[var(--space-6)]">
       <div className="dg-field-pin !absolute !-z-10 inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
@@ -243,28 +308,12 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
       <div className="ib-split flex min-h-0 flex-1 gap-4" data-reading={current && (!phone || selected) ? '' : undefined}>
         <Panel glass padded={false} className="ib-list flex w-96 shrink-0 flex-col">
           <div className="flex flex-col gap-2 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <Segmented label="Inbox source" value={id} onChange={onTab} options={[{ value: 'github', label: 'GitHub' }, { value: 'linear', label: 'Linear' }]} />
-              <InboxConnectMenu />
-            </div>
-            <div role="search" className="flex items-center gap-1">
-              <div className="relative min-w-0 flex-1">
-                <Search size={14} aria-hidden className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-3)]" />
-                <input type="search" aria-label="Filter inbox" placeholder="Filter inbox" className="st-input w-full !pl-8" value={f.search} onChange={(e) => set({ search: e.target.value })} />
-              </div>
-              <InboxFiltersMenu provider={id} f={filters} set={set} items={items ?? []} teams={teams ?? []} hiddenTeams={hiddenTeams} active={hasActiveInboxFilters(filters, id, hiddenTeams)} cloned={cloned} />
-              <IconButton icon={CheckCheck} label="Mark all read" onClick={() => void markInboxSeen(shown)} />
-              <IconButton icon={RefreshCw} label="Refresh" onClick={() => { if (!list) void reloadList(); setReload((n) => n + 1); }} />
-            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">{source}</div>
+            {search}
           </div>
           <div aria-label={`${name} items`} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">{body}</div>
         </Panel>
-        <Panel glass padded={false} className="ib-read min-w-0 flex-1">
-          <button type="button" className="ib-back pv-ghost" onClick={() => setSelected('')}><ChevronLeft size={16} aria-hidden />Inbox</button>
-          {current
-            ? <Detail item={current} onChanged={() => setReload((n) => n + 1)} />
-            : <div className="grid h-full place-items-center text-[var(--text-2)]">Pick an item to read it.</div>}
-        </Panel>
+        {reading}
       </div>
     </main>
   );

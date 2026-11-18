@@ -52,3 +52,18 @@ test('a failed GitHub items fetch stops loading and offers sign-in or retry', ()
   assert.match(v, /SignInPanel/);
   assert.match(v, /Retry<\/Button>/);
 });
+
+test('the day view keeps day periods only when the span does not share one, ticks its clock, and ignores keys from the Join link', () => {
+  const d = src('./DayView.tsx');
+  assert.match(d, /formatToParts/);
+  assert.doesNotMatch(d, /slice\(0, -3\)/);
+  assert.match(d, /setInterval\(/);
+  assert.match(d, /e\.target === e\.currentTarget/);
+});
+
+test('sign-in recovery and narrow widths skip the day layout, and a stale tab resolution is dropped', () => {
+  const v = src('./InboxView.tsx');
+  assert.match(v, /const day = vw >= BP_DAY && .*!authNeeded/);
+  const r = src('./route.ts');
+  assert.match(r, /at === nav && route\.open/);
+});

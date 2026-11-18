@@ -1,5 +1,6 @@
-export type InboxProvider = 'github' | 'linear';
-export type InboxKind = 'issue' | 'pr' | 'linear';
+/** 'github', 'linear', or the id of any connector that declares an inbox. */
+export type InboxProvider = string;
+export type InboxKind = string;
 export type GithubPrAction = 'merge' | 'squash' | 'rebase' | 'draft' | 'ready' | 'close' | 'reopen';
 
 export interface InboxLabel { name: string; color: string }
@@ -25,6 +26,10 @@ export interface InboxItem {
   teamName?: string;
   projectId?: string;
   projectName?: string;
+  /** An email thread: who wrote last, a preview and how many messages it holds. */
+  mail?: { from: string; snippet: string; messages: number; unread: boolean };
+  /** A calendar meeting. Times are ISO; all-day meetings carry dates. */
+  meeting?: { start: string; end: string; allDay: boolean; attendees: string[]; location: string; joinUrl: string };
 }
 
 export interface LinearTeam { id: string; key: string; name: string }
@@ -44,6 +49,8 @@ export interface InboxDetails {
   author: string;
   authorAvatarUrl?: string;
   comments: InboxComment[];
+  /** Web link from the details call, for sources whose list has none (Granola). */
+  url?: string;
 }
 
 export interface InboxSeenState {

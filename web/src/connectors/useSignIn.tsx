@@ -77,12 +77,13 @@ export function SignInPanel({ label, phase, error, prompt, onClick, className = 
       {phase === 'waiting' && (
         <div className="si-wait" role="status">
           <span className="si-line"><Loader size={12} className="up-spin" aria-hidden />Waiting for browser…</span>
-          {prompt && (
+          {prompt?.code && (
             <span className="si-line">
               Enter code <span className="si-code">{prompt.code}</span> in the browser
               <a href={prompt.url} target="_blank" rel="noreferrer">Open GitHub</a>
             </span>
           )}
+          {prompt && !prompt.code && <span className="si-line"><a href={prompt.url} target="_blank" rel="noreferrer">Open the sign-in page</a></span>}
         </div>
       )}
       {phase === 'done' && <span className="si-line" role="status">Signed in</span>}

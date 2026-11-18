@@ -55,11 +55,11 @@ export function mirror(a) {
 
 const baseTrigger = (id, over) => ({ id, kind: "time", event: "schedule", scheduleKind: "daily", minute: 0, time: "09:00", dayOfWeek: 1, repo: "", branch: "", actor: "", ...over });
 
-function cleanTrigger(raw, uid) {
+function cleanTrigger(raw, uid, events = {}) {
   if (!raw || typeof raw !== "object") throw fail(400, "Each trigger must be an object.");
   const kind = raw.kind;
   if (UNSUPPORTED.has(kind)) throw fail(400, `${kind} triggers are not supported: ${MISSING_CONNECTOR}.`);
-  if (kind !== "time" && !Object.hasOwn(EVENTS, kind)) throw fail(400, "unknown trigger");
+  if (kind !== "time" && !Object.hasOwn(EVENTS, kind) && !Object.hasOwn(events, kind)) throw fail(400, "unknown trigger");
   const id = typeof raw.id === "string" && raw.id && raw.id.length <= 100 ? raw.id : uid();
   if (kind === "time") {
     const sk = raw.scheduleKind;
@@ -83,7 +83,7 @@ function cleanTrigger(raw, uid) {
   let event = raw.event;
   if (kind === "github" && event === "pr") event = "pull_request_opened";
   if (kind === "linear" && event == null) event = "issue_created";
-  if (!EVENTS[kind].includes(event)) throw fail(400, `Unknown ${kind} event.`);
+  if (!(EVENTS[kind] ?? Object.keys(events[kind])).includes(event)) throw fail(400, `Unknown ${kind} event.`);
   const text = (v, max, name) => {
     if (v == null) return "";
     if (typeof v !== "string" || v.length > max) throw fail(400, `${name} must be text up to ${max} characters.`);
@@ -103,7 +103,8 @@ function legacyToTriggers(body, existing, uid) {
   return [{ id: keep, kind, event: body.trigger.event ?? (kind === "github" ? "pr" : undefined) }];
 }
 
-export function clean(input, existingTriggers, uid) {
+// events: { connectorId: { eventName: action } } from the connector registry, for triggers beyond github and linear.
+export function clean(input, existingTriggers, uid, events) {
   const str = (v, name, max, required) => {
     if (v == null || v === "") { if (required) throw fail(400, `${name} is required.`); return ""; }
     if (typeof v !== "string" || v.length > max || (required && !v.trim())) throw fail(400, `${name} must be text up to ${max} characters.`);
@@ -123,7 +124,7 @@ export function clean(input, existingTriggers, uid) {
   if (!isInt(grace, 0, MAX_GRACE)) throw fail(400, `Missed-run grace must be a whole number from 0 to ${MAX_GRACE}.`);
   const raw = Array.isArray(input.triggers) ? input.triggers : (input.trigger || input.schedule ? legacyToTriggers(input, existingTriggers, uid) : null);
   if (!raw || raw.length < 1 || raw.length > MAX_TRIGGERS) throw fail(400, `An automation needs 1 to ${MAX_TRIGGERS} triggers.`);
-  const triggers = raw.map((t) => cleanTrigger(t, uid));
+  const triggers = raw.map((t) => cleanTrigger(t, uid, events));
   if (new Set(triggers.map((t) => t.id)).size !== triggers.length) throw fail(400, "Trigger ids must be unique.");
   return {
     name, description, prompt, cwd, model: opt(input.model, "Model"), agent: opt(input.agent, "Agent"), canopy: opt(input.canopy, "Canopy"),

@@ -298,3 +298,17 @@ test("put preserves unknown keys in canopy.json", () => {
     assert.deepEqual(saved.futureKey, { x: 1 });
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("integrations: plain objects of plain values, size capped, kept across a reload", () => {
+  const c = defaultConfig();
+  const ok = { zen: { subdomain: "acme", redirectPort: 53682, extra: true } };
+  assert.deepEqual(applySetup(c, { integrations: ok }).integrations, ok);
+  for (const bad of [null, [], "x", { zen: "x" }, { zen: [] }, { zen: { a: {} } }, { zen: { a: null } }, { zen: { a: "x".repeat(20_001) } }]) {
+    assert.throws(() => applySetup(c, { integrations: bad }), (e) => e.status === 400, JSON.stringify(bad).slice(0, 40));
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "setup-int-scratch-"));
+  const file = path.join(dir, "canopy.json");
+  createSetup({ file }).put({ integrations: ok });
+  assert.deepEqual(createSetup({ file }).get().integrations, ok);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

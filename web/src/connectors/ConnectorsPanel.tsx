@@ -134,7 +134,7 @@ export function Row({ c, onChange, lead }: { c: Connector; onChange: () => Promi
   const s = c.status;
   const { engines } = useEngines();
   const n = c.group === 'Models' && s.installed && !s.pending ? engines.find((x) => x.id === c.id)?.models.length ?? 0 : 0;
-  const cli = c.auth === 'cli-login';
+  const cli = c.auth === 'cli-login' || c.auth === 'oauth';
   const si = useSignIn(c.id, () => void onChange());
   const needsForm = c.auth === 'token' && c.fields.length > 0;
   const act = async (fn: () => Promise<unknown>) => {
@@ -142,7 +142,7 @@ export function Row({ c, onChange, lead }: { c: Connector; onChange: () => Promi
     try { await fn(); await onChange(); setOpen(false); setVals({}); } catch (e) { setErr(msg(e)); } finally { setBusy(false); }
   };
   const signIn = () => (needsForm && !open ? setOpen(true) : void act(() => signInConnector(c.id, vals)));
-  const shownErr = cli ? err : err || s.error;
+  const shownErr = cli ? err || (si.phase === 'error' ? '' : s.error) : err || s.error;
   return (
     <div className="pv-row pv-wrap" data-testid={`connector-${c.id}`}>
       <div className="flex min-w-0 items-center gap-3">

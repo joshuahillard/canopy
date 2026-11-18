@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, CircleDot, Clock, GitBranch, Github, Plus, Search, X } from 'lucide-react';
 import { Button, IconButton, Menu } from '../ui';
+import { useConnectors } from '../connectors/api';
 import {
-  DAYS, MAX_TRIGGERS, TRIGGER_EVENTS, TRIGGER_KINDS, newTrigger,
+  DAYS, MAX_TRIGGERS, newTrigger, triggerEvents, triggerKinds,
   type AutomationTrigger, type ScheduleKind, type TriggerKind,
 } from './model';
 
@@ -52,7 +53,7 @@ function TimeSentence({ t, zone, set }: { t: AutomationTrigger; zone?: string; s
 }
 
 function EventSentence({ t, set }: { t: AutomationTrigger; set: (p: Partial<AutomationTrigger>) => void }) {
-  const phrase = TRIGGER_EVENTS[t.kind].find((e) => e.id === t.event)?.phrase ?? t.event;
+  const phrase = triggerEvents(t.kind).find((e) => e.id === t.event)?.phrase ?? t.event;
   const field = (name: 'repo' | 'branch' | 'actor', label: string, hold: string) => (
     <input className="st-input w-36" aria-label={label} placeholder={hold} value={t[name]} onChange={(e) => set({ [name]: e.target.value })} />
   );
@@ -69,6 +70,7 @@ function EventSentence({ t, set }: { t: AutomationTrigger; set: (p: Partial<Auto
 }
 
 function AddTrigger({ disabled, onAdd }: { disabled: boolean; onAdd: (t: AutomationTrigger) => void }) {
+  useConnectors(); // re-render when connector events load
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<TriggerKind | null>(null);
@@ -84,14 +86,14 @@ function AddTrigger({ disabled, onAdd }: { disabled: boolean; onAdd: (t: Automat
     return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key, true); };
   }, [open]);
 
-  const kinds = TRIGGER_KINDS.filter((k) => k.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const kinds = triggerKinds().filter((k) => k.label.toLowerCase().includes(query.trim().toLowerCase()));
   const pick = (kind: TriggerKind, value: string) => {
     onAdd(kind === 'time' ? { ...newTrigger('time'), scheduleKind: value as ScheduleKind } : { ...newTrigger(kind), event: value });
     reset();
   };
   const subItems = (kind: TriggerKind) => (kind === 'time'
     ? SCHEDULE_PICKS.map((s) => ({ value: s.id as string, label: s.label }))
-    : TRIGGER_EVENTS[kind].map((e) => ({ value: e.id, label: cap(e.phrase) })));
+    : triggerEvents(kind).map((e) => ({ value: e.id, label: cap(e.phrase) })));
 
   return (
     <div ref={box} className="relative p-2">
@@ -132,8 +134,9 @@ function AddTrigger({ disabled, onAdd }: { disabled: boolean; onAdd: (t: Automat
 
 export function TriggerEditor({ triggers, timeZone, onChange }: { triggers: AutomationTrigger[]; timeZone?: string; onChange: (t: AutomationTrigger[]) => void }) {
   const patch = (i: number, p: Partial<AutomationTrigger>) => onChange(triggers.map((t, j) => (j === i ? { ...t, ...p } : t)));
+  // z-10 keeps the Add trigger menu above the cards below; each glass card is its own stacking context.
   return (
-    <div className="glass rounded-[var(--r-card)] border border-border">
+    <div className="glass relative z-10 rounded-[var(--r-card)] border border-border">
       {triggers.map((t, i) => (
         <div key={t.id} className="flex min-h-10 items-center gap-3 border-b border-border px-3 py-2">
           <TriggerMark kind={t.kind} />

@@ -1,10 +1,12 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { closeBoard } from '../board/route.ts';
+import { connectorStore, inboxConnectors, loadConnectors } from '../connectors/api.ts';
 
-export type InboxTab = 'github' | 'linear';
+export type InboxTab = string;
 interface InboxRoute { open: boolean; tab: InboxTab }
 
-const isTab = (v: string | null): v is InboxTab => v === 'github' || v === 'linear';
+// A connector tab in the URL counts once the connector list has loaded; until then it falls back to the previous tab.
+const isTab = (v: string | null): v is InboxTab => v === 'github' || v === 'linear' || !!inboxConnectors(connectorStore().list).find((c) => c.id === v);
 
 export function legacyInboxTab(search: string): InboxTab | null {
   const p = new URLSearchParams(search);
@@ -28,15 +30,26 @@ const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
 
 let route: InboxRoute = { open: false, tab: 'github' };
+let nav = 0; // bumps on every navigation so a late tab resolution can tell it is stale
 if (typeof window !== 'undefined') {
   const legacy = legacyInboxTab(location.search);
   if (legacy) history.replaceState(null, '', urlFor(legacy));
 }
 route = readInboxRoute(location.search, route);
-if (typeof window !== 'undefined') window.addEventListener('popstate', () => { route = readInboxRoute(location.search, route); emit(); });
+// A connector tab from the URL resolves once the connector list arrives.
+function resolveTab() {
+  const want = new URLSearchParams(location.search).get('tab');
+  const at = nav;
+  if (want && !isTab(want)) void loadConnectors().then(() => { if (at === nav && route.open && isTab(want)) { route = { ...route, tab: want }; keepInboxUrl(); emit(); } }, () => {});
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', () => { nav++; route = readInboxRoute(location.search, route); resolveTab(); emit(); });
+  resolveTab();
+}
 
 export function openInbox(tab: InboxTab = route.tab) {
   closeBoard();
+  nav++;
   if (location.search !== urlFor(tab)) history.pushState(null, '', urlFor(tab));
   route = { open: true, tab };
   emit();

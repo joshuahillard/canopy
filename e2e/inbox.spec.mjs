@@ -100,3 +100,54 @@ test('tabs switch and Add connector opens Settings > Inbox', async ({ page }) =>
   await page.getByRole('button', { name: 'Add connector' }).click();
   expect(await opened).toBe('inbox');
 });
+
+test('a Granola note with no list link gets Open in Granola from its details', async ({ page }) => {
+  const granola = { ...connector('granola', 'Granola'), inbox: { action: 'inbox', label: 'Notes' }, details: 'details' };
+  const note = { provider: 'granola', kind: 'granola', id: 'not_1', number: 0, title: 'Weekly sync', url: '', state: 'open', updatedAt: at(30), labels: [], assignees: [], draft: false, repo: 'Granola', author: 'Ana B' };
+  await page.route('**/api/connectors', (r) => r.fulfill({ json: [connector('github', 'GitHub'), connector('linear', 'Linear'), granola] }));
+  await page.route('**/api/connectors/inbox-seen', (r) => r.fulfill({ json: { seeded: true, items: {}, hiddenLinearTeams: [], hiddenLinearProjects: [] } }));
+  await page.route('**/api/connectors/granola/actions/*', (r) => r.fulfill({ json: r.request().url().endsWith('/inbox')
+    ? { items: [note] } : { body: '## Summary\n\nWe agreed the plan.', author: 'Ana B', comments: [], url: 'https://notes.granola.ai/d/abc' } }));
+  await page.goto(`${base}/?view=inbox&tab=granola`);
+  const detail = page.getByRole('article');
+  await expect(detail.getByRole('heading', { name: 'Weekly sync' })).toBeVisible();
+  await expect(detail.getByRole('link', { name: /Open in Granola/ })).toHaveAttribute('href', 'https://notes.granola.ai/d/abc');
+  for (const name of ['GitHub', 'Linear', 'Granola']) await expect(page.getByRole('radio', { name }).locator('svg')).toHaveCount(1);
+});
+
+test('a connector with no settings says how to connect and offers Settings, never a Sign in that fails', async ({ page }) => {
+  const off = { installed: true, signedIn: false, configured: false, detail: "Ask your admin for Canopy's Zendesk settings.", pending: false, error: null, prompt: null };
+  const zendesk = { ...connector('zendesk', 'Zendesk'), status: off, accounts: [{ id: 'zendesk', name: 'Zendesk', default: true, status: off }], inbox: { action: 'inbox', label: 'Tickets' } };
+  await page.route('**/api/connectors', (r) => r.fulfill({ json: [connector('github', 'GitHub'), connector('linear', 'Linear'), zendesk] }));
+  await page.route('**/api/connectors/inbox-seen', (r) => r.fulfill({ json: { seeded: true, items: {}, hiddenLinearTeams: [], hiddenLinearProjects: [] } }));
+  await page.goto(`${base}/?view=inbox&tab=zendesk`);
+  await expect(page.getByText("Ask your admin for Canopy's Zendesk settings.")).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in to Zendesk' })).toHaveCount(0);
+  const opened = page.evaluate(() => new Promise((res) => window.addEventListener('canopy:open-settings', (e) => res(e.detail), { once: true })));
+  await page.getByRole('button', { name: 'Open Settings' }).click();
+  expect(await opened).toBe('inbox');
+});
+
+test('Google shows today\'s meetings beside the mail, and the calendar switches layout', async ({ page }) => {
+  const google = { ...connector('google', 'Google'), inbox: { action: 'inbox', label: 'Mail and meetings' }, details: 'details' };
+  const item = (id, title, extra) => ({ provider: 'google', kind: 'google', id, number: 0, title, url: '', state: 'open', updatedAt: at(5), labels: [], assignees: [], draft: false, author: 'Ana B', ...extra });
+  const later = (m) => new Date(Date.now() + m * 60_000).toISOString();
+  const items = [
+    item('t:1', 'Renewal paperwork', { repo: 'Gmail', mail: { from: 'Ana B', snippet: 'Can you confirm the start date?', messages: 3, unread: true } }),
+    item('e:1', 'Customer call', { repo: 'Calendar', meeting: { start: later(60), end: later(90), allDay: false, attendees: ['Ana B', 'Bo C'], location: 'Room 4', joinUrl: 'https://meet.example/x' } }),
+  ];
+  await page.route('**/api/connectors', (r) => r.fulfill({ json: [connector('github', 'GitHub'), connector('linear', 'Linear'), google] }));
+  await page.route('**/api/connectors/inbox-seen', (r) => r.fulfill({ json: { seeded: true, items: {}, hiddenLinearTeams: [], hiddenLinearProjects: [] } }));
+  await page.route('**/api/connectors/google/actions/*', (r) => r.fulfill({ json: r.request().url().endsWith('/inbox') ? { items } : { body: 'Hi', author: 'Ana B', comments: [] } }));
+  await page.goto(`${base}/?view=inbox&tab=google`);
+  await expect(page.getByRole('heading', { name: 'Mail' })).toBeVisible();
+  await expect(page.getByText('Can you confirm the start date?')).toBeVisible();
+  await expect(page.getByLabel('3 messages')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Join' })).toHaveAttribute('href', 'https://meet.example/x');
+  await page.getByRole('radio', { name: 'Timeline' }).click();
+  await expect(page.getByRole('link', { name: 'Join' })).toHaveCount(0);
+  await page.getByRole('button', { name: /Customer call/ }).click();
+  await expect(page.getByRole('article').getByRole('heading', { name: 'Customer call' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('radio', { name: 'Timeline' })).toBeChecked();
+});

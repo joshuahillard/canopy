@@ -59,7 +59,7 @@ test("validate rejects bad shapes", () => {
 test("the shipped connectors all load", async () => {
   const c = createConnectors({ secrets });
   await c.loaded;
-  assert.deepEqual([...c.connectors.keys()].sort(), ["claude", "codex", "cursor", "github", "grok", "linear"]);
+  assert.deepEqual([...c.connectors.keys()].sort(), ["claude", "codex", "cursor", "github", "google", "granola", "grok", "linear", "zendesk"]);
   assert.deepEqual(c.errors, []);
 });
 
@@ -292,5 +292,26 @@ test("a failed keychain read keeps the previous env value", async () => {
   await call(c, "GET", "/api/connectors?refresh=1");
   await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(c.env(), { FLAKY_KEY: "keep" });
+  t.cleanup();
+});
+
+test("validate checks inbox, details and events against actions; view and ctx expose them", async () => {
+  const base = { id: "a", name: "n", icon: "i", group: "g", auth: "oauth", fields: [], status() {}, signIn() {}, signOut() {}, actions: { list: { kind: "read", label: "L", run: async (ctx) => ctx.config } } };
+  assert.equal(validate({ ...base, inbox: { action: "list", label: "T" }, details: "list", events: { made: { label: "M", action: "list" } } }), null);
+  assert.match(validate({ ...base, inbox: { action: "nope", label: "T" } }), /inbox/);
+  assert.match(validate({ ...base, inbox: { action: "list" } }), /inbox/);
+  assert.match(validate({ ...base, details: "nope" }), /details/);
+  assert.match(validate({ ...base, events: { made: { label: "M", action: "nope" } } }), /events/);
+  const t = setup();
+  t.mk("a", "zen", `export default { id: "zen", name: "Z", icon: "x", group: "Tools", auth: "oauth", fields: [],
+    status: async () => ({ installed: true, signedIn: true, detail: "" }), signIn() {}, signOut() {},
+    inbox: { action: "list", label: "Tickets" }, details: "list", events: { made: { label: "New", action: "list" } },
+    actions: { list: { kind: "read", label: "L", run: async (ctx) => ctx.config } } };`);
+  const c = createConnectors({ dirs: [path.join(t.tmp, "a")], secrets, platform: linux, integrations: () => ({ zen: { subdomain: "acme" } }) });
+  await c.loaded;
+  const [v] = await c.list();
+  assert.deepEqual([v.inbox, v.details, v.events], [{ action: "list", label: "Tickets" }, "list", [{ name: "made", label: "New" }]]);
+  assert.deepEqual(c.events(), { zen: { made: "list" } });
+  assert.deepEqual(await c.action("zen", "list"), { subdomain: "acme" });
   t.cleanup();
 });

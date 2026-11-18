@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { fetchInboxItems, useConnectors } from '../connectors/api';
+import { fetchInboxItems, inboxConnectors, useConnectors } from '../connectors/api';
 import { LINEAR_NO_PROJECT } from '../connectors/inboxFilters';
 import { seedInboxSeen, unseenInboxItems, useInboxSeen } from '../connectors/inboxSeen';
 import type { InboxItem, InboxProvider } from '../connectors/inboxModel';
@@ -10,7 +10,7 @@ export function useInboxUnread(): number {
   const { list } = useConnectors();
   const seen = useInboxSeen();
   const [items, setItems] = useState<InboxItem[]>([]);
-  const key = (['github', 'linear'] as InboxProvider[]).filter((p) => list?.find((c) => c.id === p)?.status.signedIn).join(',');
+  const key = [...['github', 'linear'], ...inboxConnectors(list).map((c) => c.id)].filter((p) => list?.find((c) => c.id === p)?.status.signedIn).join(',');
 
   useEffect(() => {
     if (!key) { setItems([]); return; }

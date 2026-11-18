@@ -216,14 +216,15 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const attachmentRoot = path.join(path.dirname(dataDir), "attachments");
   const sessionIds = { has: () => false };
   const attachmentStore = createAttachmentStore({ root: attachmentRoot, sessions: sessionIds });
+  const connectorsOf = (o) => connectors({ extraDir: setup.get().connectorsDir, integrations: () => setup.get().integrations ?? {}, ...o });
   const sessions = createSessionManager({ dir: sessionsDir, command: claudeCommand, env: claudeEnv, machines: () => setup.get().machines,
-    connectorEnv: (device) => connectors({ extraDir: setup.get().connectorsDir }).env(device),
+    connectorEnv: (device) => connectorsOf().env(device),
     attachments: attachmentStore });
   sessionIds.has = (id) => sessions.has(id);
   setInterval(() => attachmentStore.sweepStaging(), 24 * 60 * 60 * 1000).unref();
   const remoteAgents = createRemoteAgents({ file: path.join(dataDir, "..", "cloud-agents.json"), overrides: (id) => canopies.runSettings(id) });
   const automations = createAutomations({ file: path.join(dataDir, "..", "automations.json"), sessions, remote: remoteAgents,
-    connectors: { action: (...a) => connectors({ extraDir: setup.get().connectorsDir }).action(...a) } });
+    connectors: { action: (...a) => connectorsOf().action(...a), events: () => connectorsOf().events(), loaded: () => connectorsOf().loaded } });
   const canopies = createCanopies({ file: path.join(dataDir, "..", "cloud-agents.json"), remote: remoteAgents, automations, sessionsDir });
   const handoff = createHandoff({ sessions, machines: () => setup.get().machines, projects });
   const localEngines = () => engines?.get().hosts[setup.view().localMachine]?.engines ?? {};
@@ -459,7 +460,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       unknownHosts: [...lastByHost].filter(([h, l]) => l.ts >= cut && !machines.some((m) => m.name === h)).map(([name, l]) => ({ name, lastEvent: l.ts })),
     };
     let connectorList = null;
-    try { connectorList = await Promise.race([connectors({ extraDir: setup.get().connectorsDir }).list(false), new Promise((r) => setTimeout(r, 4000))]); } catch {}
+    try { connectorList = await Promise.race([connectorsOf().list(false), new Promise((r) => setTimeout(r, 4000))]); } catch {}
     const vaultCfg = readJson(path.join(dataDir, "..", "vault.json"), null);
     const hosts = engines?.get().hosts ?? {};
     const { problems, ok } = findProblems({
@@ -474,7 +475,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const serveStatic = createStatic(distDir);
   const { phoneRoute, phoneAdmin } = createPhoneRoutes({ phone, isLocal, tsHost: () => tsHost, refreshTailscale, tsLogin, phoneToken, serveStatic, localName });
   const dashboardRoutes = createDashboardRoutes({ loadModule, setup, titler, localFolder, settle, shownSessions, nextVersion: () => ++queryVersion, localName });
-  const { configRoute, sessionRoute, chatsRoute } = createSessionRoutes({ sessions, handoff, setup, deviceOf, shownSessions, claudeConfig, history, settle, forgetChat, setOverride, localName, connectors });
+  const { configRoute, sessionRoute, chatsRoute } = createSessionRoutes({ sessions, handoff, setup, deviceOf, shownSessions, claudeConfig, history, settle, forgetChat, setOverride, localName, connectors: connectorsOf });
   const attachmentRoute = createAttachmentRoutes({ attachments: attachmentStore, sessions: { has: (id) => sessions.has(id) }, deviceOf });
 
   const server = http.createServer(async (req, res) => {
@@ -487,7 +488,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const fsBrowse = createFsBrowse();
   // Feature modules that answer a whole /api/<prefix>; each refuses a cross-site write first.
   const prefixRoutes = [
-    ["/api/connectors", (req, res, url) => connectors({ extraDir: setup.get().connectorsDir }).handle(req, res, url, { json, readBody, device: deviceOf(req, res) })],
+    ["/api/connectors", (req, res, url) => connectorsOf().handle(req, res, url, { json, readBody, device: deviceOf(req, res) })],
     ["/api/remote-agents", (req, res, url) => remoteAgents.handle(req, res, url, { json, readBody })],
     ["/api/canopies", (req, res, url) => canopies.handle(req, res, url, { json, readBody })],
     ["/api/forest", (req, res, url) => forestLink.handle(req, res, url, { json, readBody })],

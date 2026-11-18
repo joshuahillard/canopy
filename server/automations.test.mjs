@@ -443,11 +443,12 @@ test("poll drops a result when the trigger changed or the automation was removed
 });
 
 test("shutdown: stop cancels pending runs, blocks new starts and waits for them", async () => {
-  let release;
-  const r = rig({ git: (args) => (args[1] === "add" ? new Promise((res) => { release = () => res(ok); }) : Promise.resolve(ok)) });
+  let release, reached;
+  const added = new Promise((res) => { reached = res; });
+  const r = rig({ git: (args) => (args[1] === "add" ? new Promise((res) => { release = () => res(ok); reached(); }) : Promise.resolve(ok)) });
   const v = r.a.create(body({ workspace: { mode: "worktree" } }));
   const p = r.a.runNow(v.id);
-  await waitFor(() => release);
+  await added;
   const stopped = r.a.stop();
   assert.equal(r.a.runs(v.id)[0].status, "cancelled");
   release();
@@ -864,4 +865,58 @@ test("cancelling a cloud run while the previous session stops prevents a new sta
     assert.deepEqual(starts, ["cloud-1"]);
     assert.equal(run.status, "cancelled");
   } finally { release(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("generic connector event: a poll waits for connectors to load before looking up the event", async () => {
+  let ev = { zen: { ticket_created: "newItems" } };
+  const connectors = { events: () => ev, loaded: async () => { ev = { zen: { ticket_created: "newItems" } }; }, action: async () => ({ items: [] }) };
+  const r = rig({ connectors });
+  r.a.create(body({ schedule: undefined, triggers: [{ kind: "zen", event: "ticket_created" }] }));
+  ev = {};
+  await r.a.poll();
+  assert.equal(r.a.list()[0].lastError, null);
+});
+
+test("generic connector event: valid only when the connector declares it; seeding and actor gate items", async () => {
+  let items = [{ key: "old", title: "old", url: "u0", actor: "Ann" }];
+  const calls = [];
+  const connectors = { events: () => ({ zen: { ticket_created: "newItems" } }), action: async (id, name, args) => { calls.push([id, name, args]); return { items }; } };
+  const r = rig({ connectors });
+  for (const t of [{ kind: "zen", event: "nope" }, { kind: "other", event: "ticket_created" }]) {
+    assert.throws(() => r.a.create(body({ schedule: undefined, triggers: [t] })), (e) => e.status === 400);
+  }
+  r.a.create(body({ schedule: undefined, triggers: [{ kind: "zen", event: "ticket_created", actor: "Ann" }] }));
+  await r.a.poll();
+  r.clock.t += 60_000;
+  const now = new Date(r.clock.t).toISOString();
+  items = [
+    items[0],
+    { key: "bob", title: "bob's", url: "u1", actor: "Bob", createdAt: now },
+    { key: "ann", title: "ann's", url: "u2", actor: "Ann", createdAt: now },
+  ];
+  await r.a.poll();
+  assert.deepEqual(calls[0], ["zen", "newItems", {}]);
+  assert.equal(r.made.length, 1);
+  assert.match(r.made[0].prompt, /ann's/);
+});
+
+test("generic connector event: items created before the last poll do not fire", async () => {
+  let items = [];
+  const connectors = { events: () => ({ zen: { ticket_created: "newItems" } }), action: async () => ({ items }) };
+  const r = rig({ connectors });
+  r.a.create(body({ schedule: undefined, triggers: [{ kind: "zen", event: "ticket_created" }] }));
+  await r.a.poll();
+  r.clock.t += 60_000;
+  items = [{ key: "late", title: "late", url: "u", createdAt: new Date(r.clock.t - 120_000).toISOString() }];
+  await r.a.poll();
+  assert.equal(r.made.length, 0);
+});
+
+test("a connector event named pull_request_opened goes to that connector, not GitHub", async () => {
+  const calls = [];
+  const connectors = { events: () => ({ zen: { pull_request_opened: "newPrs" } }), action: async (id, name) => { calls.push([id, name]); return { items: [] }; } };
+  const r = rig({ connectors });
+  r.a.create(body({ schedule: undefined, triggers: [{ kind: "zen", event: "pull_request_opened" }] }));
+  await r.a.poll();
+  assert.deepEqual(calls, [["zen", "newPrs"]]);
 });

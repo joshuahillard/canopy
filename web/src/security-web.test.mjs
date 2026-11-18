@@ -22,6 +22,10 @@ test('safeHref blocks script-capable schemes', () => {
     assert.equal(safeHref(h), undefined, h);
   }
 });
+test('safeHref gives nothing for an empty link instead of the page itself', () => {
+  for (const h of ['', '  ']) assert.equal(safeHref(h), undefined);
+});
+
 test('safeHref allows web, mail and obsidian open', () => {
   for (const h of ['https://a.b', 'http://a.b/x', 'mailto:a@b', 'obsidian://open?x=1']) {
     assert.ok(safeHref(h), h);
