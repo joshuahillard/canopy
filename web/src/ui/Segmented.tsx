@@ -1,9 +1,8 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { LucideIcon } from 'lucide-react';
+import { useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent } from 'react';
 
 export interface SegmentedProps<T extends string> {
   value: T | null;
-  options: { value: T; label: string; icon?: LucideIcon }[];
+  options: { value: T; label: string; icon?: ComponentType<{ size?: number }>; iconOnly?: boolean }[];
   onChange: (v: T) => void;
   className?: string;
   label?: string;
@@ -35,9 +34,9 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
   return (
     <div role="radiogroup" aria-label={label} onKeyDown={onKey} className={`nk-seg${idx < 0 ? ' nk-seg-mixed' : ''} ${ready.current ? '' : 'is-static'} ${className}`}>
       <span className="nk-seg-pill" style={{ transform: `translateX(${pill.x}px)`, width: pill.w }} />
-      {options.map(({ value: v, label, icon: Icon }, i) => (
-        <button key={v} ref={(el) => { refs.current[i] = el; }} type="button" role="radio" aria-checked={v === value} tabIndex={value === null ? (i === 0 ? 0 : -1) : (v === value ? 0 : -1)} className={`nk-seg-item ${v === value ? 'is-active' : ''}`} onClick={() => onChange(v)}>
-          {Icon && <Icon size={14} />}{label}
+      {options.map(({ value: v, label, icon: Icon, iconOnly }, i) => (
+        <button key={v} ref={(el) => { refs.current[i] = el; }} type="button" role="radio" aria-checked={v === value} aria-label={iconOnly ? label : undefined} title={iconOnly ? label : undefined} tabIndex={value === null ? (i === 0 ? 0 : -1) : (v === value ? 0 : -1)} className={`nk-seg-item ${v === value ? 'is-active' : ''}`} onClick={() => onChange(v)}>
+          {Icon && <Icon size={14} />}{!iconOnly && label}
         </button>
       ))}
     </div>

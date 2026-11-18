@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, CheckCheck, ChevronLeft, ExternalLink, Mail, RefreshCw, Search } from 'lucide-react';
 import { fetchInboxDetails, fetchInboxItems, githubPrAction, githubRepos, inboxAuthError, inboxConnectors, linearTeams, loadConnectors, useConnectors } from '../connectors/api';
+import { ConnectorIcon } from '../connectors/ConnectorIcon';
 import { SignInPanel, useSignIn } from '../connectors/useSignIn';
 import { applyInboxFilters, hasActiveInboxFilters, inboxFetchState, inboxItemRef, inboxItemStatus, loadInboxFilters, saveInboxFilters } from '../connectors/inboxFilters';
 import type { InboxFilters } from '../connectors/inboxFilters';
@@ -13,7 +14,7 @@ import { ago } from '../sidebarRows';
 import { Button, IconButton, Menu, PageHeader, Panel, Segmented } from '../ui';
 import { InboxComments } from './InboxComments';
 import { GithubCommentBody } from './githubCommentRender';
-import { InboxConnectMenu } from './InboxConnectMenu';
+import { InboxConnectMenu, openInboxSettings } from './InboxConnectMenu';
 import { InboxFiltersMenu } from './InboxFiltersMenu';
 import { InboxLabelChip, InboxMiniCard, kindLabel, statusIcon } from './InboxMiniCard';
 import { InboxProviderMark, PROVIDER_NAMES } from './InboxProviderMark';
@@ -239,7 +240,15 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
 
   const signInLabel = id === 'github' ? 'Sign in to GitHub' : `Sign in to ${name}`;
   let body;
-  if (authNeeded || (connected === false && installed)) {
+  // A connector that needs a key or admin settings first says how to connect; its Sign in would only fail.
+  if (!authNeeded && connected === false && connector?.status.configured === false) {
+    body = (
+      <div className="flex flex-col items-start gap-2 p-3">
+        <p className="text-[var(--text-2)]">{connector.status.detail}</p>
+        <Button onClick={openInboxSettings}>Open Settings</Button>
+      </div>
+    );
+  } else if (authNeeded || (connected === false && installed)) {
     body = (
       <div className="flex flex-col gap-2 p-3">
         <p className="text-[var(--text-2)]">{signInLabel} to load items.</p>
@@ -253,8 +262,11 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
   else if (!shown.length) body = <p className="p-3 text-[var(--text-2)]">No matching items.</p>;
   else body = shown.map((i) => <InboxMiniCard key={inboxKey(i)} item={i} active={current ? inboxKey(i) === inboxKey(current) : false} unseen={isInboxItemUnseen(seen, i)} onSelect={() => setSelected(inboxKey(i))} />);
 
+  // Five labelled tabs overflow the list panel, so only the open tab keeps its name; the others show their logo and name it on hover.
+  const tabs = useMemo(() => [{ id: 'github', name: 'GitHub' }, { id: 'linear', name: 'Linear' }, ...inboxConnectors(list)]
+    .map((c) => ({ value: c.id, label: c.name, iconOnly: c.id !== id, icon: ({ size }: { size?: number }) => <ConnectorIcon id={c.id} icon="" size={size} /> })), [list, id]);
   const source = <>
-    <Segmented label="Inbox source" value={id} onChange={onTab} options={[{ value: 'github', label: 'GitHub' }, { value: 'linear', label: 'Linear' }, ...inboxConnectors(list).map((c) => ({ value: c.id, label: c.name }))]} />
+    <Segmented label="Inbox source" value={id} onChange={onTab} options={tabs} />
     <InboxConnectMenu />
   </>;
   const search = (

@@ -3,7 +3,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import type { GithubPrAction, InboxDetails, InboxItem, InboxProvider, InboxSeenState, LinearTeam } from './inboxModel';
 
 export interface ConnectorField { key: string; label: string; type: 'text' | 'secret' }
-export interface ConnectorStatus { installed: boolean; signedIn: boolean; detail: string; pending?: boolean; error?: string; prompt?: { code?: string; url: string } | null }
+export interface ConnectorStatus { installed: boolean; signedIn: boolean; detail: string; configured?: boolean; pending?: boolean; error?: string; prompt?: { code?: string; url: string } | null }
 export interface ConnectorAccount { id: string; name: string; default: boolean; status: ConnectorStatus }
 export interface Connector {
   id: string;

@@ -112,6 +112,20 @@ test('a Granola note with no list link gets Open in Granola from its details', a
   const detail = page.getByRole('article');
   await expect(detail.getByRole('heading', { name: 'Weekly sync' })).toBeVisible();
   await expect(detail.getByRole('link', { name: /Open in Granola/ })).toHaveAttribute('href', 'https://notes.granola.ai/d/abc');
+  for (const name of ['GitHub', 'Linear', 'Granola']) await expect(page.getByRole('radio', { name }).locator('svg')).toHaveCount(1);
+});
+
+test('a connector with no settings says how to connect and offers Settings, never a Sign in that fails', async ({ page }) => {
+  const off = { installed: true, signedIn: false, configured: false, detail: "Ask your admin for Canopy's Zendesk settings.", pending: false, error: null, prompt: null };
+  const zendesk = { ...connector('zendesk', 'Zendesk'), status: off, accounts: [{ id: 'zendesk', name: 'Zendesk', default: true, status: off }], inbox: { action: 'inbox', label: 'Tickets' } };
+  await page.route('**/api/connectors', (r) => r.fulfill({ json: [connector('github', 'GitHub'), connector('linear', 'Linear'), zendesk] }));
+  await page.route('**/api/connectors/inbox-seen', (r) => r.fulfill({ json: { seeded: true, items: {}, hiddenLinearTeams: [], hiddenLinearProjects: [] } }));
+  await page.goto(`${base}/?view=inbox&tab=zendesk`);
+  await expect(page.getByText("Ask your admin for Canopy's Zendesk settings.")).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in to Zendesk' })).toHaveCount(0);
+  const opened = page.evaluate(() => new Promise((res) => window.addEventListener('canopy:open-settings', (e) => res(e.detail), { once: true })));
+  await page.getByRole('button', { name: 'Open Settings' }).click();
+  expect(await opened).toBe('inbox');
 });
 
 test('Google shows today\'s meetings beside the mail, and the calendar switches layout', async ({ page }) => {
