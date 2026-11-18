@@ -284,7 +284,7 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
     <Panel glass padded={false} className="ib-read min-w-0 flex-1">
       <button type="button" className="ib-back pv-ghost" onClick={() => setSelected('')}><ChevronLeft size={16} aria-hidden />Inbox</button>
       {current
-        ? <Detail item={current} onChanged={() => setReload((n) => n + 1)} />
+        ? <Detail key={inboxKey(current)} item={current} onChanged={() => setReload((n) => n + 1)} />
         : <div className="grid h-full place-items-center text-[var(--text-2)]">Pick an item to read it.</div>}
     </Panel>
   );
