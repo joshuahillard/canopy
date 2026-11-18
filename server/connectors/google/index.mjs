@@ -21,7 +21,8 @@ const header = (m, name) => m?.payload?.headers?.find((h) => h.name.toLowerCase(
 const who = (from) => from.replace(/\s*<[^>]*>\s*$/, "").replace(/^"|"$/g, "") || from;
 const iso = (ms) => (ms ? new Date(Number(ms)).toISOString() : "");
 // Gmail snippets arrive HTML-escaped.
-const unescape = (s = "") => s.replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, e) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " })[e]);
+const unescape = (s = "") => s.replace(/&(amp|lt|gt|quot|nbsp|#x[0-9a-f]+|#\d+);/gi, (m, e) => ({ amp: "&", lt: "<", gt: ">", quot: '"', nbsp: " " })[e.toLowerCase()]
+  ?? (() => { try { return String.fromCodePoint(e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : Number(e.slice(1))); } catch { return m; } })());
 // The first part of a mime type, depth first.
 const part = (p, type) => (p?.mimeType === type && p.body?.data ? Buffer.from(p.body.data, "base64url").toString("utf8") : (p?.parts ?? []).map((x) => part(x, type)).find(Boolean) ?? "");
 // Plain text wins; an HTML-only body loses its tags.

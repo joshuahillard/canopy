@@ -295,7 +295,7 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
       <PageHeader title="Inbox" />
       <div className="flex flex-wrap items-center gap-2 pb-4">{source}<div className="ml-auto flex w-96 max-w-full">{search}</div></div>
       <div className="grid min-h-0 flex-1 gap-4 [grid-template-columns:minmax(18rem,24rem)_minmax(20rem,26rem)_minmax(0,1fr)]">
-        <DayView items={shown} selected={current ? inboxKey(current) : ''} seen={(i) => isInboxItemUnseen(seen, i)} onSelect={setSelected} />
+        <DayView items={shown} selected={current ? inboxKey(current) : ''} seen={(i) => isInboxItemUnseen(seen, i)} onSelect={setSelected} onNewDay={() => setReload((n) => n + 1)} />
         {reading}
       </div>
     </main>

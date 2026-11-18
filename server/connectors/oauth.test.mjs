@@ -120,6 +120,23 @@ test("concurrent accessToken calls share one refresh", async () => {
   assert.equal(JSON.parse(store.get("oauth")).refresh_token, "r1");
 });
 
+test("concurrent calls share one failed refresh", async () => {
+  const { ctx, store, posts } = rig({ tokenReply: () => ({ status: 503, body: {} }) });
+  save(store, { expires_at: 1 });
+  const all = await Promise.allSettled([client.accessToken(ctx), client.accessToken(ctx), client.accessToken(ctx)]);
+  assert.deepEqual(all.map((r) => r.reason?.status), [502, 502, 502]);
+  assert.equal(posts.length, 1);
+});
+
+test("a call after sign-out reads after the removal", async () => {
+  const { ctx, store } = rig({ tokenReply: () => ({ status: 200, body: { access_token: "a2", expires_in: 3600 } }) });
+  save(store, { expires_at: 1 });
+  const out = client.signOut(ctx);
+  await assert.rejects(client.accessToken(ctx), (e) => e.status === 401);
+  await out;
+  assert.equal(store.has("oauth"), false);
+});
+
 test("a token without expires_in never refreshes", async () => {
   const { ctx, store, posts } = rig({ tokenReply: () => ({ status: 200, body: { access_token: "a2" } }) });
   save(store, { expires_at: null });

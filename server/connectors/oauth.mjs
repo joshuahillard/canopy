@@ -11,6 +11,7 @@ const of = (v, config) => (typeof v === "function" ? v(config) : v);
 
 export function oauthClient({ id, name = id, authorizeUrl, tokenUrl, scopes = [], authParams }) {
   const queue = new Map(); // One chain per slot: read, expiry check and refresh run in order.
+  const pending = new Map(); // The read or refresh in flight per slot.
   const again = () => fail(401, `Sign in to ${name} again in Settings > Connections.`);
 
   const read = async (ctx) => { try { return JSON.parse(await ctx.secrets.get("oauth")); } catch { return null; } };
@@ -48,14 +49,19 @@ export function oauthClient({ id, name = id, authorizeUrl, tokenUrl, scopes = []
     return out.access_token;
   }
 
+  // Calls during a read or refresh share it, so one failed refresh fails them all once.
   function accessToken(ctx) {
     const slot = ctx.slot ?? "";
+    if (pending.has(slot)) return pending.get(slot);
     const run = (queue.get(slot) ?? Promise.resolve()).then(async () => {
-      const t = await read(ctx);
-      if (!t?.access_token) throw fail(401, `Sign in to ${name} in Settings > Connections.`);
-      if (t.expires_at == null || t.expires_at - SKEW > Date.now()) return t.access_token;
-      return refresh(ctx, t);
+      try {
+        const t = await read(ctx);
+        if (!t?.access_token) throw fail(401, `Sign in to ${name} in Settings > Connections.`);
+        if (t.expires_at == null || t.expires_at - SKEW > Date.now()) return t.access_token;
+        return await refresh(ctx, t);
+      } finally { pending.delete(slot); }
     });
+    pending.set(slot, run);
     queue.set(slot, run.catch(() => {}));
     return run;
   }
@@ -97,7 +103,12 @@ export function oauthClient({ id, name = id, authorizeUrl, tokenUrl, scopes = []
 
   return {
     signIn, accessToken,
-    signOut: async (ctx) => { await queue.get(ctx.slot ?? ""); return ctx.secrets.remove("oauth"); },
+    signOut: (ctx) => {
+      const slot = ctx.slot ?? "";
+      const run = (queue.get(slot) ?? Promise.resolve()).then(() => ctx.secrets.remove("oauth"));
+      queue.set(slot, run.catch(() => {}));
+      return run;
+    },
     signedIn: async (ctx) => !!(await read(ctx))?.access_token,
   };
 }

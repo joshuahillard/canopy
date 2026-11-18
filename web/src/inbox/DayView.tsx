@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CalendarDays, Mail, MapPin, MessagesSquare, Users, Video } from 'lucide-react';
 import type { InboxItem } from '../connectors/inboxModel';
 import { inboxKey } from '../connectors/inboxSeen';
@@ -27,7 +27,7 @@ export const shortSpan = (m: NonNullable<InboxItem['meeting']>) => {
 const minutes = (m: NonNullable<InboxItem['meeting']>) => Math.round((Date.parse(m.end) - Date.parse(m.start)) / 60_000);
 const length = (n: number) => (n < 60 ? `${n} min` : n % 60 ? `${Math.floor(n / 60)} h ${n % 60} min` : `${n / 60} h`);
 
-interface Props { items: InboxItem[]; selected: string; seen: (i: InboxItem) => boolean; onSelect: (key: string) => void; now?: number }
+interface Props { items: InboxItem[]; selected: string; seen: (i: InboxItem) => boolean; onSelect: (key: string) => void; onNewDay?: () => void; now?: number }
 
 function Column({ icon, title, meta, action, children }: { icon: ReactNode; title: string; meta: string; action?: ReactNode; children: ReactNode }) {
   return (
@@ -162,7 +162,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export function DayView({ items, selected, seen, onSelect, now: fixedNow }: Props) {
+export function DayView({ items, selected, seen, onSelect, onNewDay, now: fixedNow }: Props) {
   const [tick, setTick] = useState(Date.now);
   useEffect(() => { if (fixedNow !== undefined) return; const t = setInterval(() => setTick(Date.now()), 30_000); return () => clearInterval(t); }, [fixedNow]);
   const now = fixedNow ?? tick;
@@ -172,6 +172,8 @@ export function DayView({ items, selected, seen, onSelect, now: fixedNow }: Prop
   const mail = items.filter((i) => !i.meeting).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const unread = mail.filter((i) => i.mail?.unread).length;
   const today = new Date(now).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+  const firstDay = useRef(today);
+  useEffect(() => { if (today !== firstDay.current) { firstDay.current = today; onNewDay?.(); } }, [today, onNewDay]);
   const left = meetings.filter((i) => !i.meeting!.allDay && Date.parse(i.meeting!.end) > now).length;
   const rows = (list: InboxItem[]) => list.map((i) => <MailRow key={inboxKey(i)} item={i} active={selected === inboxKey(i)} unseen={seen(i)} onSelect={() => onSelect(inboxKey(i))} />);
   const card = (i: InboxItem) => <MeetingCard key={inboxKey(i)} item={i} now={now} active={selected === inboxKey(i)} onSelect={() => onSelect(inboxKey(i))} />;

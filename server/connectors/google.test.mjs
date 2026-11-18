@@ -113,9 +113,9 @@ test("Google errors map to plain messages", async () => {
 });
 
 test("details fall back to tag-stripped text for an HTML-only email", async () => {
-  const html = { mimeType: "text/html", body: { data: b64("<style>p{}</style><p>Hi&nbsp;Ann &amp; Bo</p><br>Bye &lt;3") } };
+  const html = { mimeType: "text/html", body: { data: b64("<style>p{}</style><p>Hi&nbsp;Ann &amp; Bo</p><br>Bye &lt;3 &#20320;&#x597D; &#x1F44B;") } };
   const { c } = make(() => [200, { messages: [{ ...msg("m1", "Ann <a@x.com>", "Hi", 1), payload: { ...h({ From: "Ann <a@x.com>" }), mimeType: "multipart/alternative", parts: [html] } }] }]);
-  assert.equal((await c.actions.details.run(ctx(), { id: "t:th1" })).body, "Hi Ann & Bo\nBye <3");
+  assert.equal((await c.actions.details.run(ctx(), { id: "t:th1" })).body, "Hi Ann & Bo\nBye <3 你好 👋");
 });
 
 test("newEmail follows nextPageToken up to 100 messages", async () => {
