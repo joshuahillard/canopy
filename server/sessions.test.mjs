@@ -1126,7 +1126,7 @@ test("connector env stays out of unattended, bypassPermissions and auto chats", 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-noenv-"));
   const calls = [];
   const spawnFn = (file, args, opts) => { calls.push(opts.env.LINEAR_API_KEY); return spawn(file, args, opts); };
-  const mgr = createSessionManager({ dir: path.join(root, "s"), spawnFn, command: [process.execPath, FAKE], connectorEnv: () => ({ LINEAR_API_KEY: "lin_api_x" }) });
+  const mgr = createSessionManager({ dir: path.join(root, "s"), spawnFn, env: { LINEAR_API_KEY: "from_server_env" }, command: [process.execPath, FAKE], connectorEnv: () => ({ LINEAR_API_KEY: "lin_api_x" }) });
   try {
     mgr.create({ cwd: root, prompt: "hi" });
     mgr.create({ cwd: root, prompt: "hi", mode: "acceptEdits" });

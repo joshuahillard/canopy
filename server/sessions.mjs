@@ -171,8 +171,12 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     catch (err) { s.queue = []; emit(s, { type: "error", message: err.message }); setStatus(s, "error", false); return null; }
   }
 
-  // Connector secrets never reach chats nobody watches or that skip approvals.
-  const connectorEnvFor = (s) => (s.meta.unattended || s.meta.mode === "bypassPermissions" || s.meta.mode === "auto" ? {} : connectorEnv(s.meta.device));
+  // Connector secrets never reach chats nobody watches or that skip approvals, even when the server's own env holds them.
+  const connectorEnvFor = (s) => {
+    const vars = connectorEnv(s.meta.device);
+    if (!(s.meta.unattended || s.meta.mode === "bypassPermissions" || s.meta.mode === "auto")) return vars;
+    return Object.fromEntries(Object.keys(vars).map((k) => [k, undefined]));
+  };
 
   function spawnChild(s, resume) {
     const acctEnv = accountEnv(s);
