@@ -23,3 +23,22 @@ test('measured heights move the window', () => {
   const { indices } = windowRows({ keys, heights, top: 5000, height: 100, estimate: 100, overscan: 0 });
   assert.equal(indices[0], 100);
 });
+
+test('total height stays within one row as measurements arrive', () => {
+  const ks = Array.from({ length: 69 }, (_, i) => `c${i}`);
+  const real = 36;
+  const total = (heights) => windowRows({ keys: ks, heights, top: 0, height: 600 }).offsets[ks.length];
+  const heights = new Map();
+  const first = total(heights);
+  assert.ok(Math.abs(first - ks.length * real) <= real);
+  for (let i = 0; i < 20; i++) heights.set(ks[i], real);
+  assert.ok(Math.abs(total(heights) - ks.length * real) <= real);
+  for (const k of ks) heights.set(k, real);
+  assert.equal(total(heights), ks.length * real);
+});
+
+test('unmeasured rows take the measured average', () => {
+  const heights = new Map([['k0', 40], ['k1', 60]]);
+  const { offsets } = windowRows({ keys: keys.slice(0, 4), heights, top: 0, height: 10 });
+  assert.equal(offsets[4], 40 + 60 + 50 + 50);
+});

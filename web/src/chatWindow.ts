@@ -1,10 +1,11 @@
 /** Windowing for a long chat list: which rows to mount for a scroll position. */
 export const WINDOW_MIN = 60;
-export const ROW_ESTIMATE = 96;
+/** First-render guess for a chat row (one line plus gap); once rows are measured their average replaces it. */
+export const ROW_ESTIMATE = 36;
 
 export interface WindowInput {
   keys: string[];
-  /** Measured row heights (with spacing) by key; unmeasured rows use `estimate`. */
+  /** Measured row heights (with spacing) by key; unmeasured rows use `estimate`, else the measured average. */
   heights: ReadonlyMap<string, number>;
   /** Scroll offset and viewport height, in the list's own coordinates. */
   top: number;
@@ -16,7 +17,12 @@ export interface WindowInput {
 }
 
 export function windowRows(i: WindowInput): { indices: number[]; offsets: number[] } {
-  const est = i.estimate ?? ROW_ESTIMATE;
+  let est = i.estimate;
+  if (est === undefined) {
+    let sum = 0;
+    for (const h of i.heights.values()) sum += h;
+    est = i.heights.size ? sum / i.heights.size : ROW_ESTIMATE;
+  }
   const over = i.overscan ?? 8;
   const n = i.keys.length;
   const offsets = new Array<number>(n + 1);
