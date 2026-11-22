@@ -13,7 +13,7 @@ export function NewProject({ onClose, onCreated, anchor }: { onClose: () => void
   const nameRef = useRef<HTMLInputElement>(null);
   const hostRef = useRef<HTMLSelectElement>(null);
   const folderRef = useRef<HTMLInputElement>(null);
-  usePlaced(ref, 12, anchor, anchor ? 288 : undefined, !!anchor);
+  usePlaced(ref, 12, anchor, undefined, !!anchor);
   const hosts = hostNames();
   const [name, setName] = useState('');
   const [host, setHost] = useState(localHost() || hosts[0] || '');

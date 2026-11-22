@@ -726,9 +726,9 @@ ${projectTip(r)}` : r.title}
               )}
               {newProject && !navCompact && <NewProject onClose={() => setNewProject(false)} onCreated={(sp) => setFilter(sp.id)} />}
             </div>
-            {navCompact && (
+            {navCompact && serverProjects.available && (
               <div ref={railNewRef} className="flex justify-center py-1">
-                <IconButton icon={Plus} label="New project" aria-expanded={newProject} aria-haspopup="dialog" onClick={() => (serverProjects.available ? setNewProject((o) => !o) : (setDraft(''), setAdding(true)))} />
+                <IconButton icon={Plus} label="New project" aria-expanded={newProject} aria-haspopup="dialog" onClick={() => setNewProject((o) => !o)} />
                 {newProject && <BodyPortal><NewProject anchor={() => railNewRef.current} onClose={() => setNewProject(false)} onCreated={(sp) => setFilter(sp.id)} /></BodyPortal>}
               </div>
             )}

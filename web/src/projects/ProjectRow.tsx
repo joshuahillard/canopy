@@ -33,7 +33,7 @@ export function usePlaced(ref: React.RefObject<HTMLElement | null>, inset = 0, a
     const below = floor - a.bottom - 12, above = a.top - 12;
     const up = below < 280 && above > below;
     const limit = up ? above : below;
-    const w = Math.min(width ?? a.width - inset * 2, innerWidth - 16);
+    const w = Math.min(beside ? parseFloat(getComputedStyle(el).getPropertyValue('--rail-pop-w')) : width ?? a.width - inset * 2, innerWidth - 16);
     const left = beside ? a.right + 4 : width ? a.right - w - 4 : a.left + inset;
     el.style.left = `${Math.max(8, Math.min(left, innerWidth - w - 8))}px`;
     el.style.width = `${w}px`;
@@ -46,7 +46,7 @@ export function usePlaced(ref: React.RefObject<HTMLElement | null>, inset = 0, a
 function ProjectMenu({ project, editor, anchor, onClose, beside = false }: { project: ServerProject; editor: string | null; anchor: () => Element | null; onClose: () => void; beside?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  usePlaced(ref, 0, anchor, beside ? 288 : undefined, beside);
+  usePlaced(ref, 0, anchor, undefined, beside);
   const [name, setName] = useState(project.name);
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -212,7 +212,7 @@ export function ProjectRow(p: {
       )}
       {p.compact && p.selected && (
         <div className="flex justify-center">
-          <IconButton icon={MoreHorizontal} label={`Project settings for ${x.name}`} className="aw-proj-more" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)} />
+          <IconButton icon={MoreHorizontal} label={`Project settings for ${x.name}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)} />
         </div>
       )}
       {open && <ProjectMenu project={x} editor={p.editor} anchor={() => rowRef.current} onClose={close} beside={p.compact} />}

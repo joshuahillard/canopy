@@ -42,7 +42,7 @@
   --tab-min: 140px; --tab-max: 200px;
   --r-control: var(--radius-s); --r-card: var(--radius-m); --r-chip: 4px;
   --fs-chip: var(--fs-floor); --control-h-lg: 32px; --space-half: 6px;
-  --board-col-min: 232px; --board-col-max: 300px; --board-col-floor: 176px; --board-cols: 5; --board-add-w: 104px;
+  --board-col-min: 232px; --board-col-max: 300px; --board-col-floor: 176px; --board-cols: 5; --board-add-w: 104px; --rail-pop-w: 288px;
   --dg-name-col: 148px;
   --row-pad-y: 1rem; --row-h-chat: 4.25rem; --row-h-proj: 2.625rem; --row-h-bubble: 3.5rem; --row-h-sidebar: 32px;
   --att-chip-h: var(--control-h-lg); --att-card-w: 150px; --att-card-preview-h: 108px;
