@@ -171,11 +171,14 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     catch (err) { s.queue = []; emit(s, { type: "error", message: err.message }); setStatus(s, "error", false); return null; }
   }
 
+  // Connector secrets never reach chats nobody watches or that skip approvals.
+  const connectorEnvFor = (s) => (s.meta.unattended || s.meta.mode === "bypassPermissions" || s.meta.mode === "auto" ? {} : connectorEnv(s.meta.device));
+
   function spawnChild(s, resume) {
     const acctEnv = accountEnv(s);
     if (!acctEnv) return;
     // Connector secrets stay on this PC, never in an ssh process to another one.
-    const childEnv = { ...process.env, ...env, ...(hostOf(s) === localHost() && connectorEnv(s.meta.device)), ...acctEnv };
+    const childEnv = { ...process.env, ...env, ...(hostOf(s) === localHost() && connectorEnvFor(s)), ...acctEnv };
     delete childEnv.CLAUDECODE;
     s.stopping = false;
     s.restarting = false;
@@ -308,7 +311,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     const parse = engine === "codex" ? createCodexParser({ model }) : createCursorParser({ model });
     const acctEnv = accountEnv(s);
     if (!acctEnv) return;
-    const childEnv = { ...process.env, ...env, ...connectorEnv(s.meta.device), ...acctEnv };
+    const childEnv = { ...process.env, ...env, ...connectorEnvFor(s), ...acctEnv };
     delete childEnv.CLAUDECODE;
     if (engine === "cursor") { delete childEnv.MSYSTEM; delete childEnv.SHELL; }
     s.stopping = false;
@@ -523,7 +526,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
   });
 
   const api = {
-    create({ cwd, model, mode = "default", effort, fast, prompt, attachments: attachmentIds, title, host, account, device = "local" } = {}) {
+    create({ cwd, model, mode = "default", effort, fast, prompt, attachments: attachmentIds, title, host, account, device = "local", unattended = false } = {}) {
       const remote = host !== undefined && host !== localHost();
       if (account != null && (typeof account !== "string" || accounts.connectorOf(account) !== engineOf(model))) throw fail(400, "account belongs to another engine");
       if (remote && account != null && account !== engineOf(model)) throw fail(409, "Other accounts only run on this machine yet.");
@@ -540,7 +543,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       const id = randomUUID();
       if (attIds.length && attachments) attachments.moveStagingToChat(attIds, id);
       const s = newState({
-        id, host: host ?? localHost(), cwd, model: model || null, mode, effort: effort || null, fast: !!fast, account: account ?? null, device,
+        id, host: host ?? localHost(), cwd, model: model || null, mode, effort: effort || null, fast: !!fast, account: account ?? null, device, ...(unattended && { unattended: true }),
         title: (typeof title === "string" && title.trim()) || defaultTitle(prompt.trim() || "Attached files"),
         claudeSessionId: null, status: "starting", created: now, last: now, archived: false, note: null,
       });
