@@ -176,16 +176,15 @@ export function createTitler({ file, run = runClaude, retryMs = RETRY_MS } = {})
       save();
       let title = "";
       try { title = cleanTitle(await run(job.prompt)); } catch {}
-      if (!title) {
+      if (title && isGenericTitle(title)) title = old || fallbackTitle(job.first);
+      // No title, or only a generic one: the entry keeps its retryAt and the retry timer scans again.
+      if (!title || isGenericTitle(title)) {
         if (!retry) {
           retry = setTimeout(() => { retry = null; if (last) api.scan(last); }, retryMs + 50);
           retry.unref();
         }
         continue;
       }
-      if (isGenericTitle(title)) title = old || fallbackTitle(job.first);
-      // A generic first ask leaves no usable title; the entry keeps its retryAt and a later scan tries again.
-      if (isGenericTitle(title)) continue;
       title = distinctTitle(title, new Set(Object.entries(cache).filter(([k]) => k !== key).map(([, v]) => v.title?.toLowerCase().trim())), job.start);
       cache[key] = { title, n: job.n, v: TITLE_VERSION };
       save();
