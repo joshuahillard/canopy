@@ -22,7 +22,7 @@ export function ProjectIcon({ project, busy = false }: { project: ServerProject;
 }
 
 /** Pins a popover to the viewport under its anchor (default: its parent), or above it when there is more room. Clamped 8px inside the viewport; it scrolls inside when short. */
-export function usePlaced(ref: React.RefObject<HTMLElement | null>, inset = 0, anchor?: () => Element | null | undefined, width?: number) {
+export function usePlaced(ref: React.RefObject<HTMLElement | null>, inset = 0, anchor?: () => Element | null | undefined, width?: number, beside = false) {
   useLayoutEffect(() => {
     const el = ref.current;
     const a = (anchor ? anchor() : el?.parentElement)?.getBoundingClientRect();
@@ -34,18 +34,19 @@ export function usePlaced(ref: React.RefObject<HTMLElement | null>, inset = 0, a
     const up = below < 280 && above > below;
     const limit = up ? above : below;
     const w = Math.min(width ?? a.width - inset * 2, innerWidth - 16);
-    const left = width ? a.right - w - 4 : a.left + inset;
+    const left = beside ? a.right + 4 : width ? a.right - w - 4 : a.left + inset;
     el.style.left = `${Math.max(8, Math.min(left, innerWidth - w - 8))}px`;
     el.style.width = `${w}px`;
     el.style.maxHeight = `${Math.max(96, limit)}px`;
-    if (up) { el.style.top = ''; el.style.bottom = `${innerHeight - a.top + 4}px`; } else { el.style.bottom = ''; el.style.top = `${a.bottom + 4}px`; }
+    // Beside the rail the popover lines up with its anchor instead of clearing it.
+    if (up) { el.style.top = ''; el.style.bottom = `${innerHeight - (beside ? a.bottom : a.top - 4)}px`; } else { el.style.bottom = ''; el.style.top = `${beside ? a.top : a.bottom + 4}px`; }
   }, []);
 }
 
-function ProjectMenu({ project, editor, anchor, onClose }: { project: ServerProject; editor: string | null; anchor: () => Element | null; onClose: () => void }) {
+function ProjectMenu({ project, editor, anchor, onClose, beside = false }: { project: ServerProject; editor: string | null; anchor: () => Element | null; onClose: () => void; beside?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  usePlaced(ref, 0, anchor);
+  usePlaced(ref, 0, anchor, beside ? 288 : undefined, beside);
   const [name, setName] = useState(project.name);
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -195,7 +196,7 @@ export function ProjectRow(p: {
                 </span>
               )}
               {x.pinned && <Pin size={12} aria-label="Pinned" className="text-text-3" />}
-              {!p.busy && p.count > 0 && <span className="text-[12px] tabular-nums text-text-3">{p.count}</span>}
+              {p.count > 0 && <span className="text-[length:var(--fs-meta)] tabular-nums text-text-2">{p.count}</span>}
             </span>
           </>
         )}
@@ -209,7 +210,12 @@ export function ProjectRow(p: {
       {!p.compact && (
         <IconButton icon={MoreHorizontal} label={`Project settings for ${x.name}`} className="aw-proj-more" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)} />
       )}
-      {open && <ProjectMenu project={x} editor={p.editor} anchor={() => rowRef.current} onClose={close} />}
+      {p.compact && p.selected && (
+        <div className="flex justify-center">
+          <IconButton icon={MoreHorizontal} label={`Project settings for ${x.name}`} className="aw-proj-more" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)} />
+        </div>
+      )}
+      {open && <ProjectMenu project={x} editor={p.editor} anchor={() => rowRef.current} onClose={close} beside={p.compact} />}
     </div>
   );
 }

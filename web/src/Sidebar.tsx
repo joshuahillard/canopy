@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, Inbox, KanbanSquare, LogOut, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings, ShieldCheck, Trees, Wind, Workflow } from 'lucide-react';
 import { TEAM, openAudit, signOut, useAuditRoute, useTeamMe } from './team';
-import { IconButton, Segmented } from './ui';
+import { BodyPortal, IconButton, Segmented } from './ui';
 import { useAutomationList } from './automations/api';
 import { ProjectAutomations } from './projects/ProjectAutomations';
 import { inFolder } from './projects/folder';
@@ -106,6 +106,7 @@ export function Sidebar(p: {
   const [projects, setProjects] = useState<Project[]>(loadProjects);
   const [adding, setAdding] = useState(false);
   const [newProject, setNewProject] = useState(false);
+  const railNewRef = useRef<HTMLDivElement>(null);
   const [projectMenu, setProjectMenu] = useState<string | null>(null);
   const [renamingProject, setRenamingProject] = useState<string | null>(null);
   const [menuKey, setMenuKey] = useState<string | null>(null);
@@ -711,7 +712,7 @@ ${projectTip(r)}` : r.title}
 
         {ready && (
           <>
-            {!TEAM && (
+            {!TEAM && (<>
             <div className={`aw-nav-section relative mt-4 flex items-center justify-between pb-1 ${navCompact ? 'px-2' : 'px-5'}`}>
               {navCompact ? <span className="text-[length:var(--fs-floor)] uppercase tracking-wider text-text-2" title={machinesLegend}>{heading || 'Projects'}</span> : <FoldTitle open={projectsOpen} onToggle={toggleProjects} label={heading || 'Projects'} title={machinesLegend} />}
               {!navCompact && (
@@ -723,9 +724,15 @@ ${projectTip(r)}` : r.title}
                   <IconButton icon={Plus} label="New project" aria-expanded={newProject} aria-haspopup="dialog" onClick={() => (serverProjects.available ? setNewProject((o) => !o) : (setDraft(''), setAdding(true)))} />
                 </span>
               )}
-              {newProject && <NewProject onClose={() => setNewProject(false)} onCreated={(sp) => setFilter(sp.id)} />}
+              {newProject && !navCompact && <NewProject onClose={() => setNewProject(false)} onCreated={(sp) => setFilter(sp.id)} />}
             </div>
+            {navCompact && (
+              <div ref={railNewRef} className="flex justify-center py-1">
+                <IconButton icon={Plus} label="New project" aria-expanded={newProject} aria-haspopup="dialog" onClick={() => (serverProjects.available ? setNewProject((o) => !o) : (setDraft(''), setAdding(true)))} />
+                {newProject && <BodyPortal><NewProject anchor={() => railNewRef.current} onClose={() => setNewProject(false)} onCreated={(sp) => setFilter(sp.id)} /></BodyPortal>}
+              </div>
             )}
+            </>)}
             {(navCompact || projectsOpen || TEAM || !!query) && <div className={navCompact ? 'px-1' : 'px-3'}>
               {!navCompact && (searchOpen || !!query) && (
                 <div className="mb-1 flex min-w-0 items-center gap-1">
@@ -849,7 +856,7 @@ ${projectTip(r)}` : r.title}
                               <button type="button" data-nav aria-pressed={sel} aria-expanded={open} title={x.name} onClick={() => { setFilter(x.id); if (collapsed[x.id]) toggleProject(x.id); }} className={`${navCls} aw-proj-btn has-chev text-text${sel ? ' bg-[var(--raised)]' : ''}`}>
                                 <DuckArt className="duck-icon" color={DUCK_YELLOW} waddle={busy > 0} />
                                 <span className="min-w-0 flex-1 truncate">{busy > 0 ? <Shimmer text={x.name}>{x.name}</Shimmer> : x.name}</span>
-                                {!busy && <Count n={mine.length} />}
+                                <Count n={mine.length} />
                               </button>
                             )}
                             {renamingProject !== x.id && newestCwd(mine) && <IconButton icon={Plus} label={`New chat in ${x.name}`} className="aw-proj-new" onClick={() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd: newestCwd(mine) } }))} />}

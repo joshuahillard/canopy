@@ -8,12 +8,12 @@ import { isMac } from '../TitleBar';
 import { hostLabel, hostNames, localHost } from '../machines';
 
 /** The form behind the + on the Projects heading: name, machine, folder and color. */
-export function NewProject({ onClose, onCreated }: { onClose: () => void; onCreated: (p: ServerProject) => void }) {
+export function NewProject({ onClose, onCreated, anchor }: { onClose: () => void; onCreated: (p: ServerProject) => void; anchor?: () => Element | null }) {
   const ref = useRef<HTMLFormElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const hostRef = useRef<HTMLSelectElement>(null);
   const folderRef = useRef<HTMLInputElement>(null);
-  usePlaced(ref, 12);
+  usePlaced(ref, 12, anchor, anchor ? 288 : undefined, !!anchor);
   const hosts = hostNames();
   const [name, setName] = useState('');
   const [host, setHost] = useState(localHost() || hosts[0] || '');
