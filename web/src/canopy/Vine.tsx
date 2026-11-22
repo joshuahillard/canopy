@@ -127,11 +127,11 @@ const BLADE = 'M0 12C3.5 4.5 11 0.8 23.2 9.4C24.2 10.1 24.2 10.9 23.2 11.4C13 19
 const MIDRIB = 'M1 12Q12 10.2 22.4 10.3';
 const VEINS = 'M6.5 10.6Q9.5 6.6 13 4.4M11.5 9.9Q15 6.4 18.5 5.6M8 12.8Q11 15.6 14.5 16.2';
 
-export function VineLeaf({ index, running = false, failed = false }: { index: number; running?: boolean; failed?: boolean }) {
+export function VineLeaf({ index, running = false, failed = false, facing }: { index: number; running?: boolean; failed?: boolean; facing?: 'right' }) {
   const reduced = useReducedMotionLive();
   const visible = usePageVisible();
   const id = useId();
-  const left = index % 2 === 0;
+  const left = facing ? false : index % 2 === 0;
   const size = 8 + (index * 7) % 5;
   // Mirroring flips the sense of rotation, so one angle works for both sides.
   const rest = -38;
