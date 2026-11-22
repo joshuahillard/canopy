@@ -212,17 +212,30 @@ for (const [w, h] of SIZES) {
       expect(geo.namePx, 'node name rendered px when panning').toBeGreaterThanOrEqual(11.5);
       expect(geo.namePx, 'node name rendered px when panning').toBeLessThanOrEqual(14);
 
+      // The auto-pan spring may still be moving after the fixed wait; take `before` only once the camera is still.
+      let prev = '';
+      await expect.poll(async () => {
+        const cur = await transformOf(page);
+        const still = cur === prev;
+        prev = cur;
+        await page.waitForTimeout(350);
+        return still;
+      }, { timeout: 15_000, message: 'camera settles before the wheel' }).toBe(true);
       const before = await transformOf(page);
       const box = await viewport(page).boundingBox();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       // Scroll toward the side with room: at the top edge an upward wheel cannot move the camera.
       const atTop = Number(before.slice(7, -1).split(',')[5]) >= 0;
       await page.mouse.wheel(0, atTop ? 300 : -300);
-      await page.waitForTimeout(300);
+      await expect.poll(() => transformOf(page), { timeout: 5000, message: 'wheel changes the camera' }).not.toBe(before);
+      const wheelAt = Date.now();
+      // The wheel sets the camera directly, so the first changed transform is the resting one. It must hold through the pause window.
       const after = await transformOf(page);
-      expect(after, 'wheel changes the camera').not.toBe(before);
-      await page.waitForTimeout(3000);
-      expect(await transformOf(page), 'camera stays put while paused').toBe(after);
+      expect(after, 'wheel moved the camera away from auto-pan').not.toBe(before);
+      while (Date.now() - wheelAt < 3500) {
+        expect(await transformOf(page), 'camera stays put while paused').toBe(after);
+        await page.waitForTimeout(250);
+      }
       // After the 5 s pause, auto-pan eases back to the working agents.
       await expect.poll(() => transformOf(page), { timeout: 8000, message: 'auto-pan resumes' }).toBe(before);
 

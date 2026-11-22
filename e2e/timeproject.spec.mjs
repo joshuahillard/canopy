@@ -12,6 +12,7 @@ import AxeBuilder from '../web/node_modules/@axe-core/playwright/dist/index.mjs'
 
 const expect = baseExpect.configure({ timeout: 10_000 });
 let dir, server, base, alpha, beta, loose;
+const saved = {};
 test.describe.configure({ mode: 'serial' });
 test.use({ viewport: { width: 1712, height: 1000 }, colorScheme: 'dark' });
 
@@ -46,9 +47,11 @@ test.beforeAll(async () => {
   fs.writeFileSync(path.join(claude, 'tp-b1.jsonl'), transcript(cwd(beta), [0], Array.from({ length: 10 }, (_, i) => i + 30)));
   fs.writeFileSync(path.join(claude, 'tp-l1.jsonl'), transcript(cwd(loose), [0], Array.from({ length: 5 }, (_, i) => i + 40)));
   fs.writeFileSync(path.join(claude, 'tp-a0.jsonl'), transcript(cwd(alpha), [1], Array.from({ length: 20 }, (_, i) => i)));
-  process.env.CLAUDE_PROJECTS = path.join(dir, 'claude');
-  process.env.CODEX_SESSIONS = path.join(dir, 'codex');
-  process.env.CANOPY_USAGE_CACHE = path.join(dir, 'usage-cache.json');
+  for (const [k, v] of Object.entries({
+    CLAUDE_PROJECTS: path.join(dir, 'claude'),
+    CODEX_SESSIONS: path.join(dir, 'codex'),
+    CANOPY_USAGE_CACHE: path.join(dir, 'usage-cache.json'),
+  })) { saved[k] = process.env[k]; process.env[k] = v; }
   server = createServer({ dataDir: path.join(dir, 'events'), sessionsDir: path.join(dir, 'sessions') });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -70,6 +73,7 @@ test.afterAll(async () => {
   server.closeAllConnections?.();
   await new Promise((r) => server.close(r));
   fs.rmSync(dir, { recursive: true, force: true });
+  for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
 });
 
 const range = (page, name) => page.getByRole('radiogroup', { name: 'Range for all widgets' }).getByRole('radio', { name }).click();
@@ -159,7 +163,7 @@ test('reduced motion shows the final numbers at once', async ({ browser }) => {
 });
 
 test('Home has no serious axe violations in dark and light, and light is captured', async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(150_000);
   await page.goto(`${base}/?view=home`);
   await range(page, 'Today');
   await expect(page.locator('[data-widget="productivity"] [data-stat="time"] .pr-num')).toHaveText('45 min');
@@ -167,7 +171,11 @@ test('Home has no serious axe violations in dark and light, and light is capture
   const bad = async () => (await new AxeBuilder({ page }).analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
   expect(await bad()).toEqual([]);
   await page.emulateMedia({ colorScheme: 'light' });
-  // Colors transition to the light theme; a slow runner can scan mid-transition. A real contrast bug still fails.
-  await expect(async () => expect(await bad()).toEqual([])).toPass({ timeout: 15_000 });
+  // The theme flips in a matchMedia listener after emulateMedia returns, and text colors then transition. Scan only once
+  // the theme is light and no transition is running, so the scan never reads the dark text color on the light background.
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState === 'finished'), null, { timeout: 10_000 });
+  // Axe itself takes about 10 s on a loaded runner, so the retry window must fit at least two scans.
+  await expect(async () => expect(await bad()).toEqual([])).toPass({ timeout: 60_000 });
   await shot(page, 'home-light');
 });
