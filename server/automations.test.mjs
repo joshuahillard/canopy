@@ -991,12 +991,11 @@ test("remote create and update refuse modes that skip approvals", () => {
   assert.equal(r.a.list().length, 0);
   assert.equal(r.a.create(body({ mode: "plan" }), "local", { local: false }).mode, "plan");
   const v = r.a.create(body({ mode: "bypassPermissions" }), "local", { local: true });
-  const id = v.id;
-  assert.throws(() => r.a.update(id, { name: "renamed" }, { local: false }), (e) => e.status === 403);
+  assert.throws(() => r.a.update(v.id, { name: "renamed" }, { local: false }), (e) => e.status === 403);
   assert.throws(() => r.a.update(v.id, { mode: "auto" }, { local: false }), (e) => e.status === 403);
-  assert.equal(r.a.list().find((x) => x.id === id).name, "Daily");
-  assert.equal(r.a.update(id, { mode: "plan" }, { local: false }).mode, "plan");
-  assert.equal(r.a.update(id, { mode: "auto" }).mode, "auto");
+  assert.equal(r.a.list().find((x) => x.id === v.id).name, "Daily");
+  assert.equal(r.a.update(v.id, { mode: "plan" }, { local: false }).mode, "plan");
+  assert.equal(r.a.update(v.id, { mode: "auto" }).mode, "auto");
 });
 
 test("handle POST: local false returns 403, local true returns 201", async () => {
