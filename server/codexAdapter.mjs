@@ -7,15 +7,20 @@ import path from "node:path";
 const SANDBOX = { bypassPermissions: ["--dangerously-bypass-approvals-and-sandbox"], plan: ["-s", "read-only"] };
 
 // The prompt goes on stdin. A resumed turn takes the thread id as a positional argument.
+// `codex exec resume` rejects -C, -s and --add-dir, so a resumed turn sets the sandbox through -c config overrides.
 export function buildCodexArgs({ model, mode = "default", cwd, resume, images = [], addDirs = [] }) {
   if (resume && !/^\w[\w.-]*$/.test(String(resume))) throw new Error("bad resume id");
   const imgFlags = images.flatMap((file) => ["-i", file]);
   const extra = addDirs.filter((d) => typeof d === "string" && d.trim());
+  const sandbox = SANDBOX[mode] || ["-s", "workspace-write"];
+  if (!resume) {
+    return ["exec", "--json", "-m", model, "--skip-git-repo-check", "-C", cwd, ...sandbox,
+      ...(extra.length ? ["--add-dir", ...extra] : []), ...imgFlags];
+  }
   return [
-    "exec", ...(resume ? ["resume", resume] : []), "--json", "-m", model, "--skip-git-repo-check",
-    ...(resume ? [] : ["-C", cwd]),
-    ...(SANDBOX[mode] || ["-s", "workspace-write"]),
-    ...(extra.length ? ["--add-dir", ...extra] : []),
+    "exec", "resume", resume, "--json", "-m", model, "--skip-git-repo-check",
+    ...(sandbox[0] === "-s" ? ["-c", `sandbox_mode="${sandbox[1]}"`] : sandbox),
+    ...(extra.length ? ["-c", `sandbox_workspace_write.writable_roots=${JSON.stringify(extra)}`] : []),
     ...imgFlags,
   ];
 }

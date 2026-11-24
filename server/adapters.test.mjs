@@ -45,8 +45,9 @@ test("codex args per mode and resume", () => {
   assert.deepEqual(buildCodexArgs({ ...a, mode: "acceptEdits" }).slice(-2), ["-s", "workspace-write"]);
   assert.equal(buildCodexArgs({ ...a, mode: "bypassPermissions" }).at(-1), "--dangerously-bypass-approvals-and-sandbox");
   const r = buildCodexArgs({ ...a, mode: "plan", resume: "T1" });
-  assert.deepEqual(r.slice(0, 3), ["exec", "resume", "T1"]);
-  assert.ok(!r.includes("-C"));
+  assert.deepEqual(r, ["exec", "resume", "T1", "--json", "-m", "gpt-6-luna", "--skip-git-repo-check", "-c", 'sandbox_mode="read-only"']);
+  assert.deepEqual(buildCodexArgs({ ...a, resume: "T1" }).slice(-2), ["-c", 'sandbox_mode="workspace-write"']);
+  assert.equal(buildCodexArgs({ ...a, mode: "bypassPermissions", resume: "T1" }).at(-1), "--dangerously-bypass-approvals-and-sandbox");
 });
 
 test("codex events map to normalized events", () => {
@@ -167,8 +168,12 @@ test("buildSpawnArgs and buildCodexArgs pass attachment dirs", () => {
   assert.ok(i >= 0);
   assert.equal(claude[i + 1], dir);
   assert.ok(claude.includes("--resume"));
-  const codex = buildCodexArgs({ model: "gpt-6-luna", cwd: "/w", resume: "T1", addDirs: [dir] });
+  const codex = buildCodexArgs({ model: "gpt-6-luna", cwd: "/w", addDirs: [dir] });
   const j = codex.indexOf("--add-dir");
   assert.ok(j >= 0);
   assert.equal(codex[j + 1], dir);
+  // codex exec resume has no --add-dir; the dir goes in as a writable_roots override.
+  const resumed = buildCodexArgs({ model: "gpt-6-luna", cwd: "/w", resume: "T1", addDirs: [dir] });
+  assert.ok(!resumed.includes("--add-dir"));
+  assert.ok(resumed.includes(`sandbox_workspace_write.writable_roots=${JSON.stringify([dir])}`));
 });
