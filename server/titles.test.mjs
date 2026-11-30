@@ -290,3 +290,14 @@ test("the date suffix shortens a long title to stay within the cap", () => {
   assert.ok(out.length <= 40 && out.endsWith(", Nov 22"), out);
   assert.equal(distinctTitle("Fresh title", new Set(), "2026-11-22T12:00:00Z"), "Fresh title");
 });
+
+test("the date suffix uses UTC, and a chat with only generic titles stops retrying", async () => {
+  assert.equal(distinctTitle("Inbox summary", new Set(["inbox summary"]), "2026-11-21T23:30:00Z"), "Inbox summary, Nov 21");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "titles-"));
+  const file = path.join(dir, "titles.json");
+  const t = createTitler({ file, retryMs: 1, run: async () => "Scheduled daily run" });
+  const s = { sessions: { b: session("Scheduled daily run on Main-PC: check the inbox") } };
+  for (let i = 0; i < 6; i++) { t.scan(s); while (!t.idle()) await new Promise((r) => setTimeout(r, 5)); await new Promise((r) => setTimeout(r, 5)); }
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).b.generic, 3);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

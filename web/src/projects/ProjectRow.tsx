@@ -59,7 +59,7 @@ function ProjectMenu({ project, editor, anchor, onClose, beside = false }: { pro
     const down = (e: MouseEvent) => {
       const t = e.target as Node;
       const ownMore = anchor()?.querySelector('.aw-proj-more');
-      if (!ref.current?.contains(t) && !ownMore?.contains(t) && !(e.target as Element).closest?.('.nk-scrim')) onClose();
+      if (!ref.current?.contains(t) && !ownMore?.contains(t) && !(e.target as Element).closest?.(OPEN_TRIGGER) && !(e.target as Element).closest?.('.nk-scrim')) onClose();
     };
     document.addEventListener('mousedown', down);
     return () => document.removeEventListener('mousedown', down);
@@ -165,6 +165,9 @@ function ProjectMenu({ project, editor, anchor, onClose, beside = false }: { pro
   );
 }
 
+/** The trigger of an open dialog: a press on it is the toggle's own click, not an outside click. */
+export const OPEN_TRIGGER = '[aria-haspopup="dialog"][aria-expanded="true"]';
+
 /** One machine project row: icon, name, folder, globe for a remote PC, chat count, and the settings menu. */
 export function ProjectRow(p: {
   project: ServerProject; selected: boolean; compact: boolean; online: boolean; editor: string | null; fallbackColor: string;
@@ -175,7 +178,7 @@ export function ProjectRow(p: {
   const [open, setOpen] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
   const x = p.project;
-  const close = () => { setOpen(false); rowRef.current?.querySelector<HTMLElement>('.aw-proj-more')?.focus(); };
+  const close = () => { setOpen(false); rowRef.current?.querySelector<HTMLElement>('[aria-haspopup="dialog"]')?.focus(); };
   return (
     <div ref={rowRef} className="aw-proj group relative" onContextMenu={(e) => { e.preventDefault(); setOpen(true); }}>
       <button type="button" data-nav aria-pressed={p.selected} title={x.folder ? `${x.name}: ${x.folder}` : x.name} onClick={p.onSelect}

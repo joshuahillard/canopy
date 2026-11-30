@@ -42,3 +42,9 @@ test('unmeasured rows take the measured average', () => {
   const { offsets } = windowRows({ keys: keys.slice(0, 4), heights, top: 0, height: 10 });
   assert.equal(offsets[4], 40 + 60 + 50 + 50);
 });
+
+test('the fallback average ignores rows measured for other lists', () => {
+  const heights = new Map([['k0', 40], ['x0', 60], ['x1', 60]]);
+  const { offsets } = windowRows({ keys: ['k0', 'k1'], heights, top: 0, height: 10 });
+  assert.equal(offsets[2], 80);
+});

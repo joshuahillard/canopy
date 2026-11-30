@@ -19,9 +19,10 @@ export interface WindowInput {
 export function windowRows(i: WindowInput): { indices: number[]; offsets: number[] } {
   let est = i.estimate;
   if (est === undefined) {
-    let sum = 0;
-    for (const h of i.heights.values()) sum += h;
-    est = i.heights.size ? sum / i.heights.size : ROW_ESTIMATE;
+    // Average this list's own measured rows: the map is shared across nav lists.
+    let sum = 0, seen = 0;
+    for (const k of i.keys) { const h = i.heights.get(k); if (h !== undefined) { sum += h; seen++; } }
+    est = seen ? sum / seen : ROW_ESTIMATE;
   }
   const over = i.overscan ?? 8;
   const n = i.keys.length;
