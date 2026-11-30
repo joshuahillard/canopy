@@ -228,14 +228,17 @@ for (const [w, h] of SIZES) {
       const atTop = Number(before.slice(7, -1).split(',')[5]) >= 0;
       const wheelAt = Date.now();
       await page.mouse.wheel(0, atTop ? 300 : -300);
-      await expect.poll(() => transformOf(page), { timeout: 5000, message: 'wheel changes the camera' }).not.toBe(before);
+      await expect.poll(() => transformOf(page), { timeout: 2500, message: 'wheel changes the camera' }).not.toBe(before);
       // The wheel sets the camera directly, so the first changed transform is the resting one. It must hold through the pause window.
       const after = await transformOf(page);
       expect(after, 'wheel moved the camera away from auto-pan').not.toBe(before);
+      let samples = 0;
       while (Date.now() - wheelAt < 3500) {
         expect(await transformOf(page), 'camera stays put while paused').toBe(after);
+        samples++;
         await page.waitForTimeout(250);
       }
+      expect(samples, 'observed the pause window').toBeGreaterThan(0);
       // After the 5 s pause, auto-pan eases back to the working agents.
       await expect.poll(() => transformOf(page), { timeout: 8000, message: 'auto-pan resumes' }).toBe(before);
 

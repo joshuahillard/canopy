@@ -234,6 +234,7 @@ export function createAutomations({
         if (gone()) { cleanupWorktree(r); return; }
         cwd = wt;
       }
+      await connectors?.loaded?.(); // The unattended chat unsets connector names, which are known only once the connectors import.
       if (gone()) return;
       r.cwd = cwd;
       const made = sessions.create({ cwd, ...(a.model ? { model: a.model } : {}), prompt, title: a.name, mode: r.source && UNSAFE_MODES.has(a.mode) ? "default" : a.mode, device: a.device, unattended: true });

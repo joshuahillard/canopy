@@ -98,8 +98,8 @@ pub(crate) fn server_token(app: &AppHandle, url: &str) -> Option<String> {
     token_of(&std::fs::read_to_string(p).ok()?, url)
 }
 
-pub(crate) fn is_remote(url: &str, token: Option<&str>) -> bool {
-    !is_loopback(url) || token.is_some()
+pub(crate) fn is_remote(url: &str, key: Option<&str>) -> bool {
+    !is_loopback(url) || key.is_some()
 }
 
 /// The /healthz reply: Some(body) when the server answers 200.
@@ -157,13 +157,15 @@ pub(crate) fn needs_restart(server: Option<&str>, app: &str) -> bool {
 #[cfg(windows)]
 const TASKS: [&str; 2] = ["Canopy Server", "Agent Watch Server"];
 
-/// Windows: ends the server task and the process listening on the port, by PID, so its files under the install
-/// folder are free for the installer. Never stops node by image name.
+/// Windows: ends the server task and, given a local URL, the process listening on its port, by PID, so files under
+/// the install folder are free for the installer. None skips the port, which a tunnel to another PC listens on.
+/// Never stops node by image name.
 #[cfg(windows)]
-pub(crate) fn stop_task_server(url: &str) {
+pub(crate) fn stop_task_server(local_url: Option<&str>) {
     for t in TASKS {
         let _ = quiet(Command::new("schtasks").args(["/End", "/TN", t])).output();
     }
+    let Some(url) = local_url else { return };
     let ps = format!(
         "Get-NetTCPConnection -LocalPort {} -State Listen -ErrorAction SilentlyContinue | ForEach-Object {{ Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }}",
         port_of(url)
@@ -264,7 +266,7 @@ pub(crate) fn restart_local_server(app: &AppHandle, url: &str) {
     let version = app.package_info().version.to_string();
     #[cfg(windows)]
     {
-        stop_task_server(url);
+        stop_task_server(Some(url));
         if TASKS.iter().any(|t| quiet(Command::new("schtasks").args(["/Run", "/TN", t])).status().map(|s| s.success()).unwrap_or(false))
             && wait_version(url, &version, 20)
         {

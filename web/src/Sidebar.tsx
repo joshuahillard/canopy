@@ -262,6 +262,11 @@ export function Sidebar(p: {
   const navFilter = boardOpen || inboxOn || autoOn || breezeOn || forestOn || auditOn || p.settingsOpen ? '' : filter;
   const homeOn = p.home && navFilter !== '' && !['archived', STARRED_FILTER].includes(navFilter);
 
+  // Escape and Cancel return focus to the rail button; an outside click leaves it where the user clicked.
+  const closeRailNew = (byKey?: boolean) => {
+    setNewProject(false);
+    if (byKey) requestAnimationFrame(() => railNewRef.current?.querySelector<HTMLElement>('button')?.focus());
+  };
   const closeMenu = (refocus = true) => {
     const key = menuKey;
     setMenuKey(null);
@@ -729,7 +734,7 @@ ${projectTip(r)}` : r.title}
             {navCompact && serverProjects.available && (
               <div ref={railNewRef} className="flex justify-center py-1">
                 <IconButton icon={Plus} label="New project" aria-expanded={newProject} aria-haspopup="dialog" onClick={() => setNewProject((o) => !o)} />
-                {newProject && <BodyPortal><NewProject anchor={() => railNewRef.current} onClose={() => setNewProject(false)} onCreated={(sp) => setFilter(sp.id)} /></BodyPortal>}
+                {newProject && <BodyPortal><NewProject anchor={() => railNewRef.current} onClose={closeRailNew} onCreated={(sp) => setFilter(sp.id)} /></BodyPortal>}
               </div>
             )}
             </>)}

@@ -73,7 +73,11 @@ export function distinctTitle(title, taken, startTs) {
   if (!used(title)) return title;
   const d = new Date(startTs);
   const date = Number.isNaN(d.getTime()) ? "" : `, ${d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}`;
-  const fit = (suffix) => fitTitle(title.slice(0, Math.max(1, MAX_TITLE - suffix.length)).trim()) + suffix;
+  const fit = (suffix) => {
+    const room = Math.max(1, MAX_TITLE - suffix.length);
+    const at = title.slice(0, room + 1).lastIndexOf(" ");
+    return (title.length <= room ? title : at > 0 ? title.slice(0, at) : title.slice(0, room)).replace(/[\s,;:.-]+$/, "") + suffix;
+  };
   let out = date ? fit(date) : title;
   for (let i = 2; used(out); i++) out = fit(`${date} ${i}`);
   return out;
@@ -85,7 +89,7 @@ export function distinctTitle(title, taken, startTs) {
 export function needsTitle(cached, n, now = Date.now()) {
   if (!n) return false;
   if (!cached) return true;
-  if (!cached.title || cached.v !== TITLE_VERSION) return !(now < cached.retryAt) && !((cached.generic ?? 0) >= MAX_GENERIC);
+  if (!cached.title || cached.v !== TITLE_VERSION) return !(now < cached.retryAt) && !((cached.generic ?? 0) >= MAX_GENERIC && n <= cached.n);
   return false;
 }
 
@@ -168,13 +172,23 @@ export function createTitler({ file, run = runClaude, retryMs = RETRY_MS } = {})
 
   const save = () => { try { writeAtomic(file, JSON.stringify(cache)); } catch {} };
 
+  // One timer, aimed at the earliest retryAt among chats still waiting on a title.
+  function rearm() {
+    const due = Object.values(cache).filter((v) => (!v.title || v.v !== TITLE_VERSION) && (v.generic ?? 0) < MAX_GENERIC && v.retryAt).map((v) => v.retryAt);
+    clearTimeout(retry);
+    retry = null;
+    if (!due.length) return;
+    retry = setTimeout(() => { retry = null; if (last) api.scan(last); }, Math.max(0, Math.min(...due) - Date.now()) + 50);
+    retry.unref();
+  }
+
   async function work() {
     while (queue.size) {
       const [key, job] = queue.entries().next().value;
       queue.delete(key);
       const old = cache[key]?.title ?? "";
       // Record the ask count and the retry time before the call so a scan during it, or soon after a failure, does not queue the chat again.
-      cache[key] = { title: old, n: job.n, v: cache[key]?.v, retryAt: Date.now() + retryMs, generic: cache[key]?.generic };
+      cache[key] = { title: old, n: job.n, v: cache[key]?.v, retryAt: Date.now() + retryMs, generic: job.n > (cache[key]?.n ?? 0) ? 0 : cache[key]?.generic };
       save();
       let title = "";
       try { title = cleanTitle(await run(job.prompt)); } catch {}
@@ -182,10 +196,7 @@ export function createTitler({ file, run = runClaude, retryMs = RETRY_MS } = {})
       // No title, or only a generic one: the entry keeps its retryAt and the retry timer scans again.
       if (!title || isGenericTitle(title)) {
         if (title) { cache[key].generic = (cache[key].generic ?? 0) + 1; save(); }
-        if (!retry && (cache[key].generic ?? 0) < MAX_GENERIC) {
-          retry = setTimeout(() => { retry = null; if (last) api.scan(last); }, retryMs + 50);
-          retry.unref();
-        }
+        rearm();
         continue;
       }
       title = distinctTitle(title, new Set(Object.entries(cache).filter(([k]) => k !== key).map(([, v]) => v.title?.toLowerCase().trim())), job.start);

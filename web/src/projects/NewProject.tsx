@@ -8,7 +8,7 @@ import { isMac } from '../TitleBar';
 import { hostLabel, hostNames, localHost } from '../machines';
 
 /** The form behind the + on the Projects heading: name, machine, folder and color. */
-export function NewProject({ onClose, onCreated, anchor }: { onClose: () => void; onCreated: (p: ServerProject) => void; anchor?: () => Element | null }) {
+export function NewProject({ onClose, onCreated, anchor }: { onClose: (byKey?: boolean) => void; onCreated: (p: ServerProject) => void; anchor?: () => Element | null }) {
   const ref = useRef<HTMLFormElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const hostRef = useRef<HTMLSelectElement>(null);
@@ -38,7 +38,7 @@ export function NewProject({ onClose, onCreated, anchor }: { onClose: () => void
 
   useEffect(() => {
     const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.('.nk-scrim') && !(e.target as Element).closest?.(OPEN_TRIGGER)) onCloseRef.current(); };
-    const esc = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onCloseRef.current(); } };
+    const esc = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onCloseRef.current(true); } };
     document.addEventListener('mousedown', down);
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', esc); };
@@ -87,7 +87,7 @@ export function NewProject({ onClose, onCreated, anchor }: { onClose: () => void
       </div>
       {error && <p role="alert" className="aw-proj-error">{error}</p>}
       <div className="aw-proj-actions justify-end">
-        <button type="button" className="aw-proj-small" onClick={onClose}>Cancel</button>
+        <button type="button" className="aw-proj-small" onClick={() => onClose(true)}>Cancel</button>
         <button type="submit" className="aw-proj-small aw-proj-primary" disabled={busy || !name.trim() || !folder.trim()}>Create project</button>
       </div>
     </form>

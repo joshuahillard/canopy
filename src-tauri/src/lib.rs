@@ -61,9 +61,7 @@ fn update(app: &AppHandle) -> bool {
         let mut builder = app.updater_builder().endpoints(vec![endpoint])?.timeout(Duration::from_secs(15)).on_before_exit(move || {
             stop_server(&before_exit);
             #[cfg(windows)]
-            if !is_remote(&server, server_token_for_exit.as_deref()) {
-                server::stop_task_server(&server);
-            }
+            server::stop_task_server((!is_remote(&server, server_token_for_exit.as_deref())).then_some(server.as_str()));
             before_exit.cleanup_before_exit();
         });
         if let Some(t) = &token {

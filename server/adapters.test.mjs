@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildCodexArgs, createCodexParser, cliCommand } from "./codexAdapter.mjs";
+import { buildCodexArgs, codexConfig, createCodexParser, cliCommand } from "./codexAdapter.mjs";
 import { userMessage } from "./claudeAdapter.mjs";
 import { buildCursorArgs, createCursorParser } from "./cursorAdapter.mjs";
 import { engineOf, validModel, buildSpawnArgs, SESSION_MODES } from "./claudeAdapter.mjs";
@@ -39,7 +39,7 @@ test("userMessage appends image content blocks after text", () => {
 });
 
 test("codex args per mode and resume", () => {
-  const a = { model: "gpt-6-luna", cwd: "C:/w" };
+  const a = { model: "gpt-6-luna", cwd: "C:/w", config: {} };
   assert.deepEqual(buildCodexArgs({ ...a, mode: "plan" }), ["exec", "--json", "-m", "gpt-6-luna", "--skip-git-repo-check", "-C", "C:/w", "-s", "read-only"]);
   assert.deepEqual(buildCodexArgs({ ...a, mode: "default" }).slice(-2), ["-s", "workspace-write"]);
   assert.deepEqual(buildCodexArgs({ ...a, mode: "acceptEdits" }).slice(-2), ["-s", "workspace-write"]);
@@ -70,6 +70,17 @@ test("codex failed command and turn failure", () => {
   assert.equal(res.isError, true);
   assert.equal(parse('{"type":"turn.failed","error":{"message":"nope"}}')[0].isError, true);
   assert.deepEqual(parse("not json"), []);
+});
+
+test("a resumed codex turn sets the active profile's sandbox and keeps config.toml's writable roots", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "codex-home-"));
+  fs.writeFileSync(path.join(home, "config.toml"), 'profile = "work"\n\n[sandbox_workspace_write]\nwritable_roots = ["/shared", \'/data\',]\n\n[profiles.work]\nsandbox_mode = "workspace-write"\n');
+  const config = codexConfig({ CODEX_HOME: home });
+  assert.deepEqual(config, { profile: "work", roots: ["/shared", "/data"] });
+  const r = buildCodexArgs({ model: "m", cwd: "/w", mode: "plan", resume: "T1", addDirs: ["/att"], config });
+  assert.ok(r.includes('sandbox_mode="read-only"') && r.includes('profiles.work.sandbox_mode="read-only"'));
+  assert.ok(r.includes('sandbox_workspace_write.writable_roots=["/shared","/data","/att"]'));
+  assert.deepEqual(codexConfig({ CODEX_HOME: path.join(home, "none") }), {});
 });
 
 test("cursor args per mode and resume", () => {
@@ -173,7 +184,7 @@ test("buildSpawnArgs and buildCodexArgs pass attachment dirs", () => {
   assert.ok(j >= 0);
   assert.equal(codex[j + 1], dir);
   // codex exec resume has no --add-dir; the dir goes in as a writable_roots override.
-  const resumed = buildCodexArgs({ model: "gpt-6-luna", cwd: "/w", resume: "T1", addDirs: [dir] });
+  const resumed = buildCodexArgs({ model: "gpt-6-luna", cwd: "/w", resume: "T1", addDirs: [dir], config: {} });
   assert.ok(!resumed.includes("--add-dir"));
   assert.ok(resumed.includes(`sandbox_workspace_write.writable_roots=${JSON.stringify([dir])}`));
 });

@@ -2,13 +2,14 @@ import { isObj } from "./claudeAdapter.mjs";
 import { envVar } from "./platform.mjs";
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 
 
 const SANDBOX = { bypassPermissions: ["--dangerously-bypass-approvals-and-sandbox"], plan: ["-s", "read-only"] };
 
 // The prompt goes on stdin. A resumed turn takes the thread id as a positional argument.
 // `codex exec resume` rejects -C, -s and --add-dir, so a resumed turn sets the sandbox through -c config overrides.
-export function buildCodexArgs({ model, mode = "default", cwd, resume, images = [], addDirs = [] }) {
+export function buildCodexArgs({ model, mode = "default", cwd, resume, images = [], addDirs = [], config = resume ? codexConfig() : {} }) {
   if (resume && !/^\w[\w.-]*$/.test(String(resume))) throw new Error("bad resume id");
   const imgFlags = images.flatMap((file) => ["-i", file]);
   const extra = addDirs.filter((d) => typeof d === "string" && d.trim());
@@ -17,12 +18,27 @@ export function buildCodexArgs({ model, mode = "default", cwd, resume, images = 
     return ["exec", "--json", "-m", model, "--skip-git-repo-check", "-C", cwd, ...sandbox,
       ...(extra.length ? ["--add-dir", ...extra] : []), ...imgFlags];
   }
+  // A -c override replaces config.toml's roots and loses to the active profile's sandbox_mode, so keep the roots and set both.
+  const overrides = sandbox[0] === "-s" ? [`sandbox_mode="${sandbox[1]}"`, ...(config.profile ? [`profiles.${config.profile}.sandbox_mode="${sandbox[1]}"`] : [])] : [];
+  const roots = [...new Set([...(config.roots ?? []), ...extra])];
   return [
     "exec", "resume", resume, "--json", "-m", model, "--skip-git-repo-check",
-    ...(sandbox[0] === "-s" ? ["-c", `sandbox_mode="${sandbox[1]}"`] : sandbox),
-    ...(extra.length ? ["-c", `sandbox_workspace_write.writable_roots=${JSON.stringify(extra)}`] : []),
+    ...(overrides.length ? overrides.flatMap((v) => ["-c", v]) : sandbox),
+    ...(extra.length ? ["-c", `sandbox_workspace_write.writable_roots=${JSON.stringify(roots)}`] : []),
     ...imgFlags,
   ];
+}
+
+// The active profile and writable_roots from Codex's config.toml; {} when it cannot be read.
+export function codexConfig(env = process.env) {
+  let text = "";
+  try { text = fs.readFileSync(path.join(env.CODEX_HOME || path.join(os.homedir(), ".codex"), "config.toml"), "utf8"); } catch { return {}; }
+  const top = text.split(/^\s*\[/m)[0];
+  const profile = top.match(/^\s*profile\s*=\s*"([\w-]+)"/m)?.[1];
+  const list = (text.match(/^\s*\[sandbox_workspace_write\][^[]*?^\s*writable_roots\s*=\s*(\[[^\]]*\])/m) ?? top.match(/^\s*sandbox_workspace_write\.writable_roots\s*=\s*(\[[^\]]*\])/m))?.[1];
+  let roots = [];
+  try { roots = JSON.parse(list.replace(/'/g, '"').replace(/,\s*\]/, "]")).filter((r) => typeof r === "string"); } catch {}
+  return { profile, roots };
 }
 
 // npm installs a CLI on Windows as a .cmd shim that Node cannot spawn; run the file the shim points at instead.

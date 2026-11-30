@@ -301,3 +301,44 @@ test("the date suffix uses UTC, and a chat with only generic titles stops retryi
   assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).b.generic, 3);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("the date suffix cuts the title at a word boundary", () => {
+  const long = "Canopy sidebar working bubbles redesign";
+  assert.equal(distinctTitle(long, new Set([long.toLowerCase()]), "2026-11-22T12:00:00Z"), "Canopy sidebar working bubbles, Nov 22");
+});
+
+test("a later detailed ask is titled after earlier generic asks hit the cap", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "titles-"));
+  const file = path.join(dir, "titles.json");
+  const t = createTitler({ file, retryMs: 1, run: async (p) => (p.includes("Summarize") ? "Priority message summary" : "Inbox") });
+  const settle = async () => { while (!t.idle()) await new Promise((r) => setTimeout(r, 5)); await new Promise((r) => setTimeout(r, 5)); };
+  for (let i = 0; i < 5; i++) { t.scan({ sessions: { a: session("Inbox") } }); await settle(); }
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).a.generic, 3);
+  t.scan({ sessions: { a: session("Inbox", "Summarize priority messages for today") } });
+  await settle();
+  assert.deepEqual(t.titles(), { a: "Priority message summary" });
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("a chat skipped while the retry timer was pending still gets retried", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "titles-"));
+  const file = path.join(dir, "titles.json");
+  const calls = {};
+  const t = createTitler({ file, retryMs: 100, run: async (p) => {
+    const k = p.includes("alpha") ? "a" : "b";
+    calls[k] = (calls[k] ?? 0) + 1;
+    return k === "a" || calls[k] < 2 ? "Inbox" : "Beta report summary";
+  } });
+  const settle = async () => { while (!t.idle()) await new Promise((r) => setTimeout(r, 5)); };
+  const state = { sessions: { a: session("alpha") } };
+  t.scan(state);
+  await settle();
+  await new Promise((r) => setTimeout(r, 40));
+  state.sessions.b = session("beta");
+  t.scan(state);
+  await settle();
+  await new Promise((r) => setTimeout(r, 600));
+  await settle();
+  assert.equal(t.titles().b, "Beta report summary");
+  fs.rmSync(dir, { recursive: true, force: true });
+});

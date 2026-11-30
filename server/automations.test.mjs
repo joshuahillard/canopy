@@ -878,6 +878,19 @@ test("generic connector event: a poll waits for connectors to load before lookin
   assert.equal(r.a.list()[0].lastError, null);
 });
 
+test("an unattended run starts its chat only after the connectors load", async () => {
+  let release;
+  const gate = new Promise((res) => { release = res; });
+  const r = rig({ connectors: { events: () => ({}), loaded: () => gate, action: async () => ({}) } });
+  const a = r.a.create(body());
+  const started = r.a.runNow(a.id);
+  await new Promise((res) => setImmediate(res));
+  assert.equal(r.made.length, 0);
+  release();
+  await started;
+  assert.equal(r.made.length, 1);
+});
+
 test("generic connector event: valid only when the connector declares it; seeding and actor gate items", async () => {
   let items = [{ key: "old", title: "old", url: "u0", actor: "Ann" }];
   const calls = [];

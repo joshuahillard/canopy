@@ -2,7 +2,7 @@ Status 2026-11-22: parked. Kept as a record; not scheduled.
 
 # Sidebar study: variants that drop the MonoCode skeleton
 
-Two static variants of the nav column beside a chat, on the real tokens (`web/src/tokens.css`, `web/src/ui/tokens.css`, IBM Plex Sans from `web/node_modules`). `gen.py` writes all nine HTML files (variants a to e and the four Home variants), `shoot.mjs` takes the screenshots in WSL against the worktree served on 127.0.0.1:8947. Sample chats are made up; the projects are the ones on MAIN-PC.
+Nine static variants (five of the nav column beside a chat, four of Home), on the real tokens (`web/src/tokens.css`, `web/src/ui/tokens.css`, IBM Plex Sans from `web/node_modules`). `gen.py` writes all nine HTML files (variants a to e and the four Home variants), `shoot.mjs` takes the screenshots in WSL against the worktree served on 127.0.0.1:8947. Sample chats are made up; the projects are the ones on MAIN-PC.
 
 Screenshots in `shots/`: variant-a to variant-d at 1712x1000 and 2560x1440, dark, scale 1. Both sizes checked: no text under 11.5 px, primary text is `--text` (#eaefeb).
 
