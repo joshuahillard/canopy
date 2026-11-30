@@ -174,7 +174,7 @@ test('Home has no serious axe violations in dark and light, and light is capture
   // The theme flips in a matchMedia listener after emulateMedia returns, and text colors then transition. Scan only once
   // the theme is light and no transition is running, so the scan never reads the dark text color on the light background.
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState === 'finished'), null, { timeout: 10_000 });
+  await page.waitForFunction(() => document.getAnimations().filter((a) => a instanceof CSSTransition).every((a) => a.playState === 'finished'), null, { timeout: 10_000 });
   // Axe itself takes about 10 s on a loaded runner, so the retry window must fit at least two scans.
   await expect(async () => expect(await bad()).toEqual([])).toPass({ timeout: 60_000 });
   await shot(page, 'home-light');

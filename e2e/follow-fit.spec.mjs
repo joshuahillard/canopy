@@ -226,9 +226,9 @@ for (const [w, h] of SIZES) {
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       // Scroll toward the side with room: at the top edge an upward wheel cannot move the camera.
       const atTop = Number(before.slice(7, -1).split(',')[5]) >= 0;
+      const wheelAt = Date.now();
       await page.mouse.wheel(0, atTop ? 300 : -300);
       await expect.poll(() => transformOf(page), { timeout: 5000, message: 'wheel changes the camera' }).not.toBe(before);
-      const wheelAt = Date.now();
       // The wheel sets the camera directly, so the first changed transform is the resting one. It must hold through the pause window.
       const after = await transformOf(page);
       expect(after, 'wheel moved the camera away from auto-pan').not.toBe(before);
