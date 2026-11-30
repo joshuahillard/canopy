@@ -150,9 +150,8 @@ const collapse = async (page, btn) => {
   const id = await btn.getAttribute('aria-controls');
   await btn.click();
   await expect(btn).toHaveAttribute('aria-expanded', 'false');
-  await settle(page);
-  const left = await page.evaluate((rid) => document.getElementById(rid)?.querySelector('[data-vine-branch]') ? 1 : 0, id);
-  expect(left, 'branch remains after collapse').toBe(0);
+  await expect.poll(() => page.evaluate((rid) => document.getElementById(rid)?.querySelector('[data-vine-branch]') ? 1 : 0, id),
+    { message: 'branch remains after collapse' }).toBe(0);
 };
 
 const check = (m, { single = false } = {}) => {
