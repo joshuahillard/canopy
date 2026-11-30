@@ -89,7 +89,8 @@ export function distinctTitle(title, taken, startTs) {
 export function needsTitle(cached, n, now = Date.now()) {
   if (!n) return false;
   if (!cached) return true;
-  if (!cached.title || cached.v !== TITLE_VERSION) return !(now < cached.retryAt) && !((cached.generic ?? 0) >= MAX_GENERIC && n <= cached.n);
+  // A chat capped on generic titles waits for a new ask and titles it at once; any other retry waits for retryAt.
+  if (!cached.title || cached.v !== TITLE_VERSION) return (cached.generic ?? 0) >= MAX_GENERIC ? n > cached.n : !(now < cached.retryAt);
   return false;
 }
 
@@ -202,6 +203,8 @@ export function createTitler({ file, run = runClaude, retryMs = RETRY_MS } = {})
       title = distinctTitle(title, new Set(Object.entries(cache).filter(([k]) => k !== key).map(([, v]) => v.title?.toLowerCase().trim())), job.start);
       cache[key] = { title, n: job.n, v: TITLE_VERSION };
       save();
+      // The timer may have fired for this chat; aim it at the next chat still waiting.
+      rearm();
     }
   }
 

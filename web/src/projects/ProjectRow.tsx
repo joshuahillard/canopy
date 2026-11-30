@@ -24,22 +24,29 @@ export function ProjectIcon({ project, busy = false }: { project: ServerProject;
 /** Pins a popover to the viewport under its anchor (default: its parent), or above it when there is more room. Clamped 8px inside the viewport; it scrolls inside when short. */
 export function usePlaced(ref: React.RefObject<HTMLElement | null>, inset = 0, anchor?: () => Element | null | undefined, width?: number, beside = false) {
   useLayoutEffect(() => {
-    const el = ref.current;
-    const a = (anchor ? anchor() : el?.parentElement)?.getBoundingClientRect();
-    if (!el || !a) return;
-    // The Working card sits at the foot of the column; a popover that opens downward stops above it instead of covering it.
-    const card = document.querySelector('[aria-label="Chats working"], [aria-label="Needs you and working"]')?.getBoundingClientRect();
-    const floor = card && card.width && card.top > a.bottom ? card.top : innerHeight;
-    const below = floor - a.bottom - 12, above = a.top - 12;
-    const up = below < 280 && above > below;
-    const limit = up ? above : below;
-    const w = Math.min(beside ? parseFloat(getComputedStyle(el).getPropertyValue('--rail-pop-w')) : width ?? a.width - inset * 2, innerWidth - 16);
-    const left = beside ? a.right + 4 : width ? a.right - w - 4 : a.left + inset;
-    el.style.left = `${Math.max(8, Math.min(left, innerWidth - w - 8))}px`;
-    el.style.width = `${w}px`;
-    el.style.maxHeight = `${Math.max(96, limit)}px`;
-    // Beside the rail the popover lines up with its anchor instead of clearing it.
-    if (up) { el.style.top = ''; el.style.bottom = `${innerHeight - (beside ? a.bottom : a.top - 4)}px`; } else { el.style.bottom = ''; el.style.top = `${beside ? a.top : a.bottom + 4}px`; }
+    // Placed again when the column scrolls or the window resizes, so a portaled popover follows its anchor.
+    const place = () => {
+      const el = ref.current;
+      const a = (anchor ? anchor() : el?.parentElement)?.getBoundingClientRect();
+      if (!el || !a) return;
+      // The Working card sits at the foot of the column; a popover that opens downward stops above it instead of covering it.
+      const card = document.querySelector('[aria-label="Chats working"], [aria-label="Needs you and working"]')?.getBoundingClientRect();
+      const floor = card && card.width && card.top > a.bottom ? card.top : innerHeight;
+      const below = floor - a.bottom - 12, above = a.top - 12;
+      const up = below < 280 && above > below;
+      const limit = up ? above : below;
+      const w = Math.min(beside ? parseFloat(getComputedStyle(el).getPropertyValue('--rail-pop-w')) : width ?? a.width - inset * 2, innerWidth - 16);
+      const left = beside ? a.right + 4 : width ? a.right - w - 4 : a.left + inset;
+      el.style.left = `${Math.max(8, Math.min(left, innerWidth - w - 8))}px`;
+      el.style.width = `${w}px`;
+      el.style.maxHeight = `${Math.max(96, limit)}px`;
+      // Beside the rail the popover lines up with its anchor instead of clearing it.
+      if (up) { el.style.top = ''; el.style.bottom = `${innerHeight - (beside ? a.bottom : a.top - 4)}px`; } else { el.style.bottom = ''; el.style.top = `${beside ? a.top : a.bottom + 4}px`; }
+    };
+    place();
+    addEventListener('scroll', place, true);
+    addEventListener('resize', place);
+    return () => { removeEventListener('scroll', place, true); removeEventListener('resize', place); };
   }, []);
 }
 

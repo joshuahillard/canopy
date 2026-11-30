@@ -44,6 +44,8 @@ test("the prompt has the first ask, the latest topical asks and the first reply 
 test("a chat whose title call failed retries after the wait, even with no new ask", () => {
   assert.equal(needsTitle({ title: "", n: 1 }, 1), true, "an old cache entry with no title retries");
   assert.equal(needsTitle({ title: "", n: 1, retryAt: 2000 }, 1, 1000), false);
+  assert.equal(needsTitle({ title: "", n: 2, generic: 3, retryAt: 2000 }, 2, 1000), false, "a capped chat waits for a new ask");
+  assert.equal(needsTitle({ title: "", n: 2, generic: 3, retryAt: 2000 }, 3, 1000), true, "a new ask skips the cooldown");
   assert.equal(needsTitle({ title: "", n: 1, retryAt: 2000 }, 1, 3000), true);
   assert.equal(needsTitle({ title: "Done", n: 1, v: V }, 1), false);
 });
@@ -340,5 +342,28 @@ test("a chat skipped while the retry timer was pending still gets retried", asyn
   await new Promise((r) => setTimeout(r, 600));
   await settle();
   assert.equal(t.titles().b, "Beta report summary");
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("a chat still waiting is retried after the timer's chat gets its title", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "titles-"));
+  const file = path.join(dir, "titles.json");
+  const calls = {};
+  const t = createTitler({ file, retryMs: 100, run: async (p) => {
+    const k = p.includes("alpha") ? "a" : "b";
+    calls[k] = (calls[k] ?? 0) + 1;
+    return calls[k] < 2 ? "Inbox" : k === "a" ? "Alpha report summary" : "Beta report summary";
+  } });
+  const settle = async () => { while (!t.idle()) await new Promise((r) => setTimeout(r, 5)); };
+  const state = { sessions: { a: session("alpha") } };
+  t.scan(state);
+  await settle();
+  await new Promise((r) => setTimeout(r, 60));
+  state.sessions.b = session("beta");
+  t.scan(state);
+  await settle();
+  await new Promise((r) => setTimeout(r, 600));
+  await settle();
+  assert.deepEqual(t.titles(), { a: "Alpha report summary", b: "Beta report summary" });
   fs.rmSync(dir, { recursive: true, force: true });
 });

@@ -263,6 +263,8 @@ export function Sidebar(p: {
   const homeOn = p.home && navFilter !== '' && !['archived', STARRED_FILTER].includes(navFilter);
 
   // Escape and Cancel return focus to the rail button; an outside click leaves it where the user clicked.
+  // Folding the nav closes the rail's New project form: the nav goes inert, but the portaled form would not.
+  useEffect(() => { if (p.navOpen === false) setNewProject(false); }, [p.navOpen]);
   const closeRailNew = (byKey?: boolean) => {
     setNewProject(false);
     if (byKey) requestAnimationFrame(() => railNewRef.current?.querySelector<HTMLElement>('button')?.focus());

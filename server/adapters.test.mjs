@@ -74,12 +74,12 @@ test("codex failed command and turn failure", () => {
 
 test("a resumed codex turn sets the active profile's sandbox and keeps config.toml's writable roots", () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "codex-home-"));
-  fs.writeFileSync(path.join(home, "config.toml"), 'profile = "work"\n\n[sandbox_workspace_write]\nwritable_roots = ["/shared", \'/data\',]\n\n[profiles.work]\nsandbox_mode = "workspace-write"\n');
+  fs.writeFileSync(path.join(home, "config.toml"), 'profile = "work"\n\n[sandbox_workspace_write]\nwritable_roots = ["/shared", \'/data\', \'C:\\data\', "D:\\\\out",]\n\n[profiles.work]\nsandbox_mode = "workspace-write"\n');
   const config = codexConfig({ CODEX_HOME: home });
-  assert.deepEqual(config, { profile: "work", roots: ["/shared", "/data"] });
+  assert.deepEqual(config, { profile: "work", roots: ["/shared", "/data", "C:\\data", "D:\\out"] });
   const r = buildCodexArgs({ model: "m", cwd: "/w", mode: "plan", resume: "T1", addDirs: ["/att"], config });
   assert.ok(r.includes('sandbox_mode="read-only"') && r.includes('profiles.work.sandbox_mode="read-only"'));
-  assert.ok(r.includes('sandbox_workspace_write.writable_roots=["/shared","/data","/att"]'));
+  assert.ok(r.includes('sandbox_workspace_write.writable_roots=["/shared","/data","C:\\\\data","D:\\\\out","/att"]'));
   assert.deepEqual(codexConfig({ CODEX_HOME: path.join(home, "none") }), {});
 });
 

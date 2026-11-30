@@ -36,8 +36,10 @@ export function codexConfig(env = process.env) {
   const top = text.split(/^\s*\[/m)[0];
   const profile = top.match(/^\s*profile\s*=\s*"([\w-]+)"/m)?.[1];
   const list = (text.match(/^\s*\[sandbox_workspace_write\][^[]*?^\s*writable_roots\s*=\s*(\[[^\]]*\])/m) ?? top.match(/^\s*sandbox_workspace_write\.writable_roots\s*=\s*(\[[^\]]*\])/m))?.[1];
-  let roots = [];
-  try { roots = JSON.parse(list.replace(/'/g, '"').replace(/,\s*\]/, "]")).filter((r) => typeof r === "string"); } catch {}
+  // TOML basic strings use JSON escapes; literal strings ('C:\data') keep backslashes as written.
+  const roots = [...(list ?? "").matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'/g)].map(([, basic, literal]) => {
+    try { return basic !== undefined ? JSON.parse(`"${basic}"`) : literal; } catch { return null; }
+  }).filter((r) => typeof r === "string");
   return { profile, roots };
 }
 
