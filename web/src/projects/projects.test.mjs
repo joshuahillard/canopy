@@ -28,3 +28,11 @@ test('project menu outside click ignores only its own more button', () => {
   assert.match(menu, /ownMore = anchor\(\)\?\.querySelector\('\.aw-proj-more'\)/);
   assert.doesNotMatch(menu, /closest\?\.\('\.nk-scrim, \.aw-proj-more'\)/);
 });
+
+test('outside click ignores the open trigger so its own click can close the dialog', () => {
+  const row = readFileSync(new URL('./ProjectRow.tsx', import.meta.url), 'utf8');
+  const form = readFileSync(new URL('./NewProject.tsx', import.meta.url), 'utf8');
+  assert.match(row, /OPEN_TRIGGER = '\[aria-haspopup="dialog"\]\[aria-expanded="true"\]'/);
+  assert.match(row.slice(row.indexOf('function ProjectMenu'), row.indexOf('const commitName')), /closest\?\.\(OPEN_TRIGGER\)/);
+  assert.match(form, /closest\?\.\(OPEN_TRIGGER\)/);
+});

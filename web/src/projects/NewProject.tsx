@@ -2,18 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { CreateProjectError, createProject, SWATCHES, type ProjectField } from './projects';
 import type { ServerProject } from './projects';
-import { usePlaced } from './ProjectRow';
+import { OPEN_TRIGGER, usePlaced } from './ProjectRow';
 import { FolderPickButton } from '../FolderBrowser';
 import { isMac } from '../TitleBar';
 import { hostLabel, hostNames, localHost } from '../machines';
 
 /** The form behind the + on the Projects heading: name, machine, folder and color. */
-export function NewProject({ onClose, onCreated }: { onClose: () => void; onCreated: (p: ServerProject) => void }) {
+export function NewProject({ onClose, onCreated, anchor }: { onClose: () => void; onCreated: (p: ServerProject) => void; anchor?: () => Element | null }) {
   const ref = useRef<HTMLFormElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const hostRef = useRef<HTMLSelectElement>(null);
   const folderRef = useRef<HTMLInputElement>(null);
-  usePlaced(ref, 12);
+  usePlaced(ref, 12, anchor, undefined, !!anchor);
   const hosts = hostNames();
   const [name, setName] = useState('');
   const [host, setHost] = useState(localHost() || hosts[0] || '');
@@ -37,7 +37,7 @@ export function NewProject({ onClose, onCreated }: { onClose: () => void; onCrea
   }, [error, errorField]);
 
   useEffect(() => {
-    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.('.nk-scrim')) onCloseRef.current(); };
+    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.('.nk-scrim') && !(e.target as Element).closest?.(OPEN_TRIGGER)) onCloseRef.current(); };
     const esc = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onCloseRef.current(); } };
     document.addEventListener('mousedown', down);
     document.addEventListener('keydown', esc);

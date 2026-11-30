@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { asksOf, cleanTitle, createTitler, fallbackTitle, fitTitle, intentOf, isFiller, needsTitle, promptFor, runClaude, TITLE_VERSION as V } from "./titles.mjs";
+import { asksOf, cleanTitle, createTitler, distinctTitle, fallbackTitle, fitTitle, intentOf, isFiller, isGenericTitle, needsTitle, promptFor, runClaude, TITLE_VERSION as V } from "./titles.mjs";
 
 const session = (...asks) => ({ trail: asks.map((text) => ({ kind: "ask", text, ts: "", iteration: 0 })) });
 
@@ -140,7 +140,8 @@ test("old-version titles are retitled once, two calls at a time", async () => {
   assert.equal(peak, 2);
   t.scan({ sessions });
   assert.equal(calls, 6, "no second pass");
-  assert.equal(Object.values(t.titles()).every((x) => x === "New title"), true);
+  assert.equal(Object.values(t.titles()).filter((x) => x === "New title").length, 1, "duplicates get a counter suffix");
+  assert.equal(Object.values(t.titles()).every((x) => x.startsWith("New title")), true);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -247,4 +248,56 @@ test("titles run when Claude is a .cmd launcher that is not an npm shim", { skip
   try {
     assert.equal((await runClaude("prompt", { command: [launcher] })).trim(), "Hooks off");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("run titles and one-word titles are generic", () => {
+  for (const g of ["Scheduled daily run", "Scheduled daily run on Main-PC", "Nightly run", "Run", "Inbox", "Help me"]) assert.equal(isGenericTitle(g), true, g);
+  for (const g of ["Daily inbox summary", "Sidebar working bubbles", "Run history page"]) assert.equal(isGenericTitle(g), false, g);
+});
+
+test("a generic run title falls back to the first ask, and stays out of the cache when that is generic too", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "titles-"));
+  const file = path.join(dir, "titles.json");
+  const t = createTitler({ file, run: async () => "Scheduled daily run on Main-PC" });
+  t.scan({ sessions: { a: session("rework the sidebar search panel today"), b: session("Scheduled daily run on Main-PC: check the inbox") } });
+  while (!t.idle()) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(t.titles().a, "Sidebar search panel today");
+  assert.equal(t.titles().b, undefined);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const dated = (ts, text) => ({ trail: [{ kind: "ask", text, ts, iteration: 0 }] });
+
+test("chats with the same model title get distinct titles with the start date, within the cap", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "titles-"));
+  const file = path.join(dir, "titles.json");
+  const t = createTitler({ file, run: async () => "Daily inbox summary" });
+  t.scan({ sessions: {
+    a: dated("2026-11-20T12:00:00Z", "inbox one"), b: dated("2026-11-21T12:00:00Z", "inbox two"), c: dated("2026-11-21T13:00:00Z", "inbox three"),
+  } });
+  while (!t.idle()) await new Promise((r) => setTimeout(r, 5));
+  const got = Object.values(t.titles());
+  assert.equal(new Set(got.map((x) => x.toLowerCase())).size, 3, got.join(" | "));
+  assert.ok(got.includes("Daily inbox summary"));
+  assert.ok(got.some((x) => /^Daily inbox summary, Nov 21$/.test(x)));
+  assert.ok(got.every((x) => x.length <= 40));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("the date suffix shortens a long title to stay within the cap", () => {
+  const long = "Canopy sidebar working bubbles redesign";
+  const out = distinctTitle(long, new Set([long.toLowerCase()]), "2026-11-22T12:00:00Z");
+  assert.ok(out.length <= 40 && out.endsWith(", Nov 22"), out);
+  assert.equal(distinctTitle("Fresh title", new Set(), "2026-11-22T12:00:00Z"), "Fresh title");
+});
+
+test("the date suffix uses UTC, and a chat with only generic titles stops retrying", async () => {
+  assert.equal(distinctTitle("Inbox summary", new Set(["inbox summary"]), "2026-11-21T23:30:00Z"), "Inbox summary, Nov 21");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "titles-"));
+  const file = path.join(dir, "titles.json");
+  const t = createTitler({ file, retryMs: 1, run: async () => "Scheduled daily run" });
+  const s = { sessions: { b: session("Scheduled daily run on Main-PC: check the inbox") } };
+  for (let i = 0; i < 6; i++) { t.scan(s); while (!t.idle()) await new Promise((r) => setTimeout(r, 5)); await new Promise((r) => setTimeout(r, 5)); }
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).b.generic, 3);
+  fs.rmSync(dir, { recursive: true, force: true });
 });

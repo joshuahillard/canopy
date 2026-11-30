@@ -56,3 +56,14 @@ test('a chat that works and then waits on a permission shows as waiting, with or
   assert.equal(mergeLive({ sessions: { 'h:1': hook } }, [live])[0].status, 'waiting');
   assert.equal(mergeLive({ sessions: {} }, [live])[0].status, 'waiting');
 });
+
+test('compact rail has New project and Project settings, and the project count is not gated on busy', async () => {
+  const { readFileSync } = await import('node:fs');
+  const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const side = read('./Sidebar.tsx'), row = read('./projects/ProjectRow.tsx');
+  assert.match(side, /navCompact && serverProjects\.available && \(\s*<div[^>]*>\s*<IconButton icon=\{Plus\} label="New project"/);
+  assert.match(row, /p\.compact && p\.selected[\s\S]*?label=\{`Project settings for \$\{x\.name\}`\}/);
+  assert.doesNotMatch(row, /!p\.busy && p\.count/);
+  assert.doesNotMatch(side, /!busy && <Count/);
+  assert.doesNotMatch(row + read('./sidebarMenus.tsx'), /text-\[12px\] tabular-nums/);
+});
