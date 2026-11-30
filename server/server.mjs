@@ -219,7 +219,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const attachmentStore = createAttachmentStore({ root: attachmentRoot, sessions: sessionIds });
   const connectorsOf = (o) => connectors({ extraDir: setup.get().connectorsDir, integrations: () => setup.get().integrations ?? {}, ...o });
   const sessions = createSessionManager({ dir: sessionsDir, command: claudeCommand, env: claudeEnv, machines: () => setup.get().machines,
-    connectorEnv: (device) => connectorsOf().env(device),
+    connectorEnv: (device) => connectorsOf().env(device), connectorEnvNames: () => connectorsOf().envNames(),
     attachments: attachmentStore });
   sessionIds.has = (id) => sessions.has(id);
   setInterval(() => attachmentStore.sweepStaging(), 24 * 60 * 60 * 1000).unref();

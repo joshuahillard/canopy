@@ -16,7 +16,7 @@ import { LIVE, launch, checkTuning, defaultTitle } from "./sessionHelpers.mjs";
 import { save, readLog, loadLog, metaPath, logPath } from "./sessionLog.mjs";
 import { buildClaudeUserMessage, codexStdinPrompt, codexImagePaths, cursorStdinPrompt } from "./attachmentDelivery.mjs";
 
-export function createSessionManager({ dir, command, env, engineCommands = {}, autoResume = true, machines = () => [], spawnFn = spawn, accounts = sharedAccounts(), connectorEnv = () => ({}), attachments } = {}) {
+export function createSessionManager({ dir, command, env, engineCommands = {}, autoResume = true, machines = () => [], spawnFn = spawn, accounts = sharedAccounts(), connectorEnv = () => ({}), connectorEnvNames = () => [], attachments } = {}) {
   const cmd = command?.length ? command : cliCommand("claude");
   const sessions = new Map();
   // Exits of removed sessions, so shutdown still waits for their processes.
@@ -175,7 +175,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
   const connectorEnvFor = (s) => {
     const vars = connectorEnv(s.meta.device);
     if (!(s.meta.unattended || s.meta.mode === "bypassPermissions" || s.meta.mode === "auto")) return vars;
-    return Object.fromEntries(Object.keys(vars).map((k) => [k, undefined]));
+    return Object.fromEntries([...Object.keys(vars), ...connectorEnvNames()].map((k) => [k, undefined]));
   };
 
   function spawnChild(s, resume) {

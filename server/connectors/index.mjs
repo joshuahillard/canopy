@@ -184,6 +184,9 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
     return c.perDevice && device !== "local" ? Object.fromEntries(Object.keys(c.env).map((n) => [n, vals[n]])) : vals;
   }));
 
+  // Every variable name a connector can hand to a chat, whether or not a key is saved.
+  const envNames = () => [...connectors.values()].flatMap((c) => Object.keys(c.env ?? {}));
+
   // A perDevice slot loads on that device's status or sign-in. A chat the device starts first waits for its secrets here.
   async function ready(device = "local") {
     await loaded;
@@ -236,7 +239,7 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
   // { connectorId: { eventName: actionName } } for connectors loaded so far; automations validates generic triggers against it.
   const events = () => Object.fromEntries([...connectors.values()].filter((c) => c.events).map((c) => [c.id, Object.fromEntries(Object.entries(c.events).map(([n, e]) => [n, e.action]))]));
 
-  return { events, list, signIn, signOut, action, handle, errors, loaded, connectors, env, ready, pending: (id) => pending.get(id)?.p };
+  return { events, list, signIn, signOut, action, handle, errors, loaded, connectors, env, envNames, ready, pending: (id) => pending.get(id)?.p };
 }
 
 let shared;

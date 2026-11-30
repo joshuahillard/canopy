@@ -1140,6 +1140,21 @@ test("connector env stays out of unattended, bypassPermissions and auto chats", 
   }
 });
 
+test("unattended chats unset connector names the server holds even with no saved key", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-nokey-"));
+  const calls = [];
+  const spawnFn = (file, args, opts) => { calls.push(opts.env.LINEAR_API_KEY); return spawn(file, args, opts); };
+  const mgr = createSessionManager({ dir: path.join(root, "s"), spawnFn, env: { LINEAR_API_KEY: "from_server_env" }, command: [process.execPath, FAKE], connectorEnv: () => ({}), connectorEnvNames: () => ["LINEAR_API_KEY"] });
+  try {
+    mgr.create({ cwd: root, prompt: "hi", unattended: true });
+    mgr.create({ cwd: root, prompt: "hi" });
+    assert.deepEqual(calls, [undefined, "from_server_env"]);
+  } finally {
+    await mgr.shutdown();
+    rmBestEffort(root);
+  }
+});
+
 test("a default chat switched to bypassPermissions spawns its next turn without connector env", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-modeenv-"));
   const calls = [];
