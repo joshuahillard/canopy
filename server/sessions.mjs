@@ -172,17 +172,14 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
   }
 
   // Connector secrets never reach chats nobody watches or that skip approvals, even when the server's own env holds them.
-  const connectorEnvFor = (s) => {
-    const vars = connectorEnv(s.meta.device);
-    if (!(s.meta.unattended || s.meta.mode === "bypassPermissions" || s.meta.mode === "auto")) return vars;
-    return Object.fromEntries([...Object.keys(vars), ...connectorEnvNames()].map((k) => [k, undefined]));
-  };
+  const noConnectors = (s) => Object.fromEntries([...Object.keys(connectorEnv(s.meta.device)), ...connectorEnvNames()].map((k) => [k, undefined]));
+  const connectorEnvFor = (s) => (s.meta.unattended || s.meta.mode === "bypassPermissions" || s.meta.mode === "auto" ? noConnectors(s) : connectorEnv(s.meta.device));
 
   function spawnChild(s, resume) {
     const acctEnv = accountEnv(s);
     if (!acctEnv) return;
     // Connector secrets stay on this PC, never in an ssh process to another one.
-    const childEnv = { ...process.env, ...env, ...(hostOf(s) === localHost() && connectorEnvFor(s)), ...acctEnv };
+    const childEnv = { ...process.env, ...env, ...(hostOf(s) === localHost() ? connectorEnvFor(s) : noConnectors(s)), ...acctEnv };
     delete childEnv.CLAUDECODE;
     s.stopping = false;
     s.restarting = false;

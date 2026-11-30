@@ -194,10 +194,11 @@ export function createTitler({ file, run = runClaude, retryMs = RETRY_MS } = {})
       save();
       let title = "";
       try { title = cleanTitle(await run(job.prompt)); } catch {}
-      if (title && isGenericTitle(title)) title = old || fallbackTitle(job.first);
+      const modelGeneric = !!title && isGenericTitle(title);
+      if (modelGeneric) title = old || fallbackTitle(job.first);
       // No title, or only a generic one: the entry keeps its retryAt and the retry timer scans again.
       if (!title || isGenericTitle(title)) {
-        if (title) { cache[key].generic = (cache[key].generic ?? 0) + 1; save(); }
+        if (modelGeneric) { cache[key].generic = (cache[key].generic ?? 0) + 1; save(); }
         rearm();
         continue;
       }

@@ -759,7 +759,7 @@ test("a chat gets the connector env of the device that started it, never over ss
     mgr.create({ cwd: root, prompt: "hi", device: "abc" });
     mgr.create({ cwd: root, prompt: "hi", device: "nokey" });
     mgr.create({ host: "B", cwd: "C:/x", prompt: "hi" });
-    assert.deepEqual(calls.map((c) => c.opts.env.LINEAR_API_KEY), ["lin_api_mine", "lin_api_theirs", undefined, "lin_api_host"]);
+    assert.deepEqual(calls.map((c) => c.opts.env.LINEAR_API_KEY), ["lin_api_mine", "lin_api_theirs", undefined, undefined]);
   } finally {
     delete process.env.LINEAR_API_KEY;
     await mgr.shutdown();

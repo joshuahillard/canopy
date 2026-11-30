@@ -391,3 +391,12 @@ test("the retry timer re-aims when its chat left the trail and the scan starts n
   assert.equal(t.titles().b, "Beta report summary");
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("a generic model title counts toward the cap even when the fallback is empty", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "titles-"));
+  const file = path.join(dir, "titles.json");
+  const t = createTitler({ file, retryMs: 1, run: async () => "Inbox" });
+  for (let i = 0; i < 6; i++) { t.scan({ sessions: { c: session("###") } }); while (!t.idle()) await new Promise((r) => setTimeout(r, 5)); await new Promise((r) => setTimeout(r, 5)); }
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).c.generic, 3);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

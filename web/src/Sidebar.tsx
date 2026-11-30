@@ -845,6 +845,7 @@ ${projectTip(r)}` : r.title}
                             project={x.sp}
                             selected={sel}
                             compact={false}
+                            folded={p.navOpen === false}
                             online={online(x.host!)}
                             editor={serverProjects.editor}
                             fallbackColor={hostColor(x.host!)}
