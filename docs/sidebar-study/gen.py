@@ -250,7 +250,7 @@ def crown(cx, cy, r, col, name, meta, chats, faint=False):
     out += f'<circle class="crown2" cx="{cx+r*0.18:.0f}" cy="{cy-r*0.12:.0f}" r="{r*1.08:.0f}"/><circle class="crown" cx="{cx}" cy="{cy}" r="{r}"/>'
     n = len(chats)
     for i, (title, st) in enumerate(chats):
-        a = -math.pi / 2 + i * (2 * math.pi / max(n, 1)) + 0.35
+        a = -math.pi / 2 + i * (2 * math.pi / n) + 0.35
         lx, ly = cx + math.cos(a) * r * 0.62, cy + math.sin(a) * r * 0.62
         deg = math.degrees(a) + 90
         if st == "busy":
@@ -259,7 +259,6 @@ def crown(cx, cy, r, col, name, meta, chats, faint=False):
             out += f'<circle class="amber-ring" cx="{lx:.0f}" cy="{ly:.0f}" r="9"/><circle class="amber" cx="{lx:.0f}" cy="{ly:.0f}" r="5"/>'
         else:
             out += f'<ellipse class="leaf{" done" if st == "done" else ""}" cx="{lx:.0f}" cy="{ly:.0f}" rx="4" ry="8" transform="rotate({deg:.0f} {lx:.0f} {ly:.0f})"/>'
-        # label the live ones
         if st in ("busy", "wait"):
             tx = lx + (14 if math.cos(a) >= 0 else -14); anchor = "start" if math.cos(a) >= 0 else "end"
             out += f'<text x="{tx:.0f}" y="{ly+4:.0f}" text-anchor="{anchor}">{title[:34]}{"…" if len(title) > 34 else ""}</text>'
@@ -278,7 +277,6 @@ def home_x():
     svg += crown(790, 270, 80, "#b49be8", "Library Nook", "3 chats · 310K", [("Nook journal cleanup", "done"), ("Reading list", "done"), ("Index repair", "done")])
     # loose chats: a sapling with no crown
     svg += f'<g style="--c:{P["two-pc"]}"><circle class="bud-ring" cx="430" cy="540" r="9"/><circle class="bud" cx="430" cy="540" r="5"/><text x="444" y="544">Check why the Drop hotkey task is not firing</text><text class="m" x="444" y="560">loose · Sonnet 5.5 · 0s</text></g>'
-    # the team, faint
     svg += crown(1010, 180, 70, "#8b8bf5", "Maya · invite flow", "2 working", [("Invite email copy", "busy"), ("Join page", "done")], faint=True)
     svg += crown(1180, 330, 64, "#e0a46a", "Dev · sync retry", "1 blocked", [("Backoff tests", "wait"), ("Postgres 17", "done")], faint=True)
     svg += crown(1030, 440, 52, "#d98fb0", "Sofia · onboarding doc", "idle", [("Q1 doc", "done")], faint=True)
@@ -296,8 +294,8 @@ HX += '<div class="deskfoot">Opus 5.5<span class="grow"></span>Usage 42%<span>08
 open("variant-home-x.html", "w", encoding="utf-8").write(HX)
 
 # Home Y, Briefing: the app talks. Every sentence is a fact with a link.
-def chip(txt, cls="", dot=True):
-    d = f'<span class="dot {"busy" if cls == "w" else "wait" if cls == "a" else "done"}"></span>' if dot else ""
+def chip(txt, cls=""):
+    d = f'<span class="dot {"busy" if cls == "w" else "wait" if cls == "a" else "done"}"></span>'
     return f'<span class="chip2 {cls}">{d}{txt}</span>'
 HY = head("Home Y, Briefing") + NAV_E + '<main class="home"><div class="banner" style="height:110px"></div>'
 HY += '<div class="brief" style="margin-top:-70px;position:relative">'

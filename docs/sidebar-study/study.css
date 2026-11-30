@@ -83,7 +83,6 @@ svg.i{width:var(--icon);height:var(--icon);flex:none;fill:none;stroke:currentCol
 .tile .l1 .t{flex:1}
 .tile .l2{display:flex;align-items:center;gap:var(--space-half);padding-left:calc(.5rem + var(--space-2));font-size:var(--fs-floor);color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile .l2 .sw{width:.45rem;height:.45rem;border-radius:2px;background:var(--c);flex:none}
-.tile.plain{min-height:var(--icon-btn)}
 .tile .unread{font-weight:var(--fw-semibold)}
 
 /* Variant C, Hub cards: Nook project cards in the column */
@@ -126,7 +125,6 @@ svg.i{width:var(--icon);height:var(--icon);flex:none;fill:none;stroke:currentCol
 .railc .av{width:40px;height:40px;display:grid;place-items:center;border-radius:var(--r-control);position:relative}
 .railc .av .duck{width:22px;height:20px}
 .railc .av .pip{position:absolute;right:6px;bottom:6px;width:.5rem;height:.5rem;border-radius:50%;background:var(--working);box-shadow:0 0 0 2px var(--bg)}
-.railc .av .pip.wait{background:var(--waiting)}
 .railc .sp{flex:1}
 .desk{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--surface);box-shadow:-1px 0 0 var(--border)}
 .banner{position:relative;height:160px;flex:none;background:
@@ -208,7 +206,6 @@ svg.i{width:var(--icon);height:var(--icon);flex:none;fill:none;stroke:currentCol
 .say-big{font-size:22px;line-height:1.35;color:var(--text-primary);font-weight:var(--fw-regular);max-width:62rem;letter-spacing:-.01em}
 .say-big b{font-weight:var(--fw-medium)}
 .say-big .w{color:var(--working)}.say-big .a{color:var(--waiting)}.say-big .q{color:var(--text-2)}
-.say-big .lnk{border-bottom:1px solid color-mix(in srgb,var(--text-2) 50%,transparent);padding-bottom:1px}
 .map{flex:1;min-height:0;position:relative;margin:var(--space-3) var(--space-6) 0}
 .map svg{width:100%;height:100%;display:block}
 .map .crown{fill:color-mix(in srgb,var(--c) 26%,transparent);stroke:color-mix(in srgb,var(--c) 55%,transparent);stroke-width:1}
