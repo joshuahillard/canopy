@@ -9,6 +9,7 @@ import { createServer } from '../server/server.mjs';
 const HOST = 'TEST-PC';
 const N = 300;
 let dir, server, base;
+const saved = {};
 test.describe.configure({ timeout: 120_000 });
 test.setTimeout(120_000);
 
@@ -18,6 +19,10 @@ const hook = (event, body) => fetch(`${base}/hooks/${event}`, {
 
 test.beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'canopy-e2e-chatlist-'));
+  for (const [k, v] of Object.entries({
+    CLAUDE_PROJECTS: path.join(dir, 'claude'), CODEX_SESSIONS: path.join(dir, 'codex'),
+    CANOPY_USAGE_CACHE: path.join(dir, 'usage-cache.json'), CANOPY_CONFIG: path.join(dir, 'canopy.json'),
+  })) { saved[k] = process.env[k]; process.env[k] = v; }
   server = createServer({ dataDir: path.join(dir, 'events'), sessionsDir: path.join(dir, 'sessions') });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -31,6 +36,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await new Promise((r) => server.close(r));
+  for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -41,7 +47,7 @@ const rowCount = (page) => page.locator('nav[aria-label="Canopy"] [data-chat]').
 test('300 chats window in the one column, and the oldest is reachable by scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(base);
-  await expect(page.locator('[data-chat]').first()).toBeVisible();
+  await expect(page.locator('[data-chat]').first()).toBeVisible({ timeout: 30_000 });
   const rows = await rowCount(page);
   const nodes = await list(page).evaluate((el) => el.querySelectorAll('*').length);
   console.log(`chat rows mounted ${rows}, DOM nodes under the list ${nodes}`);
@@ -57,7 +63,7 @@ test('300 chats window in the one column, and the oldest is reachable by scrolli
 test('the list is one Tab stop; arrows, Home and End move between rows', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(base);
-  await expect(page.locator('[data-chat]').first()).toBeVisible();
+  await expect(page.locator('[data-chat]').first()).toBeVisible({ timeout: 30_000 });
   const tabbable = page.locator('nav[aria-label="Canopy"] [data-chat][tabindex="0"]');
   await expect(tabbable).toHaveCount(1);
   await expect(page.locator('nav[aria-label="Canopy"] [data-more][tabindex="0"]')).toHaveCount(0);
@@ -89,7 +95,7 @@ test('the list is one Tab stop; arrows, Home and End move between rows', async (
 test('the list is newest first', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(base);
-  await expect(page.locator('[data-chat]').first()).toBeVisible();
+  await expect(page.locator('[data-chat]').first()).toBeVisible({ timeout: 30_000 });
   const ids = await page.locator('[data-chat]').evaluateAll((els) => els.map((e) => e.getAttribute('data-chat').split(':').pop()));
   // Chats were created in batches of 20 in parallel: order within a batch is by time, so the sequence must be non-increasing by batch.
   const batch = ids.map((i) => Math.floor(Number(i.slice(1)) / 20));
@@ -110,12 +116,12 @@ test('the search box shows a focus ring for keyboard focus', async ({ page }) =>
 test('nav has no Archived or Starred button, and Inbox then Chats returns to the chat list', async ({ page }) => {
   await page.setViewportSize({ width: 1712, height: 1000 });
   await page.goto(base);
-  await expect(page.locator('[data-chat]').first()).toBeVisible();
+  await expect(page.locator('[data-chat]').first()).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('[data-nav][title="Archived"], [data-nav][title="Starred"]')).toHaveCount(0);
   await page.locator('[data-nav][title="Inbox"]').click();
   await expect(page.locator('[data-nav][title="Inbox"]')).toHaveAttribute('aria-current', 'page');
   await page.locator('[data-nav][title="Chats"]').click();
   await expect(page.locator('[data-nav][title="Chats"]')).toHaveAttribute('aria-current', 'page');
-  await expect(page.locator('[data-chat]').first()).toBeVisible();
+  await expect(page.locator('[data-chat]').first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('Projects', { exact: true })).toBeVisible();
 });

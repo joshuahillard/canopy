@@ -13,6 +13,7 @@ import { localName } from '../server/setup.mjs';
 import AxeBuilder from '../web/node_modules/@axe-core/playwright/dist/index.mjs';
 
 let dir, server, base, vault, notes;
+const saved = {};
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(120_000);
 test.use({ viewport: { width: 1600, height: 1000 }, colorScheme: 'dark' });
@@ -49,9 +50,10 @@ test.beforeAll(async () => {
   // One expensive day, so the Typical days scale has a spike to cut.
   fs.writeFileSync(path.join(claude, 'dash-e2e-3.jsonl'), transcript('C:/work/spike', [4], 400));
   fs.writeFileSync(path.join(dir, 'canopy.json'), JSON.stringify({ version: 1, user: 'Josh', setupDone: true, machines: [{ name: localName(), label: 'Main-PC', local: true }] }));
-  process.env.CLAUDE_PROJECTS = path.join(dir, 'claude');
-  process.env.CODEX_SESSIONS = path.join(dir, 'codex');
-  process.env.CANOPY_USAGE_CACHE = path.join(dir, 'usage-cache.json');
+  for (const [k, v] of Object.entries({
+    CLAUDE_PROJECTS: path.join(dir, 'claude'), CODEX_SESSIONS: path.join(dir, 'codex'),
+    CANOPY_USAGE_CACHE: path.join(dir, 'usage-cache.json'),
+  })) { saved[k] = process.env[k]; process.env[k] = v; }
   server = createServer({ dataDir: path.join(dir, 'events'), sessionsDir: path.join(dir, 'sessions') });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -66,6 +68,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   server.closeClients();
   await new Promise((r) => server.close(r));
+  for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
