@@ -98,7 +98,7 @@ NAV_E
     </div>
   </div>
   <div class="scrim" id="scrim"></div>
-  <div class="cg-glass sheet" id="sheet"><div class="t">Sidebar redesign wants to run a command</div><pre>git push origin docs/sidebar-study</pre><div class="row"><span class="t-quiet" style="margin-right:auto;font-size:var(--fs-floor);color:var(--text-2)">canopy · MAIN-PC · Fable 5.1</span><button class="ghost" id="deny">Not now</button><button class="approve" id="approve2"><span class="lb">Approve</span><span class="chk"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></span></button></div></div>
+  <div class="cg-glass sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Approve command" inert><div class="t">Sidebar redesign wants to run a command</div><pre>git push origin docs/sidebar-study</pre><div class="row"><span class="t-quiet" style="margin-right:auto;font-size:var(--fs-floor);color:var(--text-2)">canopy · MAIN-PC · Fable 5.1</span><button class="ghost" id="deny">Not now</button><button class="approve" id="approve2"><span class="lb">Approve</span><span class="chk"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></span></button></div></div>
   <section class="chatv" id="chatv">
     <div class="title" id="chattitle"><span class="grow ellip" id="chattitletext"></span></div>
     <div class="msgs"><div class="me">Build the full app: five pages, charts, tree, lessons. Use the pipeline and run builders in parallel.</div><div class="say">Reading APP-SPEC.md and the current web tree before I split the work by file ownership.</div><div class="steps"><div class="step">Read APP-SPEC.md<span class="time">2s</span></div><div class="step">Searched *.tsx<span class="time">1s</span></div></div><div class="working"><span class="dot busy"></span>Working</div></div>
@@ -119,6 +119,7 @@ sp.addEventListener('scroll', () => {
   banner.style.transform = `translateY(${y * 0.35}px)`; banner.style.opacity = String(1 - k);
 }, { passive: true });
 // 2. Container transform: a chat row flies into the chat header, the pill slides to the new tab.
+let revealT;
 function openChat(rowEl, title) {
   const r = rowEl.getBoundingClientRect(), center = $('#center').getBoundingClientRect();
   const fly = document.createElement('div'); fly.className = 'fly'; fly.textContent = title; document.body.appendChild(fly);
@@ -130,15 +131,16 @@ function openChat(rowEl, title) {
   $('#chattitletext').textContent = title;
   $('#tabchat').style.display = ''; $('#tabchat').classList.add('on'); document.querySelector('[data-tab=home]').classList.remove('on');
   requestAnimationFrame(() => { const t = $('#tabchat').getBoundingClientRect(), tb = $('#tabs').getBoundingClientRect(); $('#pill').style.left = (t.left - tb.left) + 'px'; $('#pill').style.width = t.width + 'px'; });
-  setTimeout(() => $('#chatv').classList.add('in'), 180);
+  clearTimeout(revealT); revealT = setTimeout(() => $('#chatv').classList.add('in'), 180);
   anim.onfinish = () => { $('#chattitle').style.opacity = '1'; fly.remove(); };
 }
 document.querySelectorAll('.nav .child').forEach((el) => el.addEventListener('click', () => openChat(el, el.querySelector('.grow').textContent)));
-document.querySelector('[data-tab=home]').addEventListener('click', () => { $('#chatv').classList.remove('in'); $('#chattitle').style.opacity = '0'; $('#tabchat').classList.remove('on'); document.querySelector('[data-tab=home]').classList.add('on'); $('#pill').style.left = '48px'; $('#pill').style.width = '84px'; });
+document.querySelector('[data-tab=home]').addEventListener('click', () => { clearTimeout(revealT); $('#chatv').classList.remove('in'); $('#chattitle').style.opacity = '0'; $('#tabchat').classList.remove('on'); document.querySelector('[data-tab=home]').classList.add('on'); $('#pill').style.left = '48px'; $('#pill').style.width = '84px'; });
+$('#tabchat').addEventListener('click', () => { $('#chatv').classList.add('in'); $('#chattitle').style.opacity = '1'; $('#tabchat').classList.add('on'); document.querySelector('[data-tab=home]').classList.remove('on'); const t = $('#tabchat').getBoundingClientRect(), tb = $('#tabs').getBoundingClientRect(); $('#pill').style.left = (t.left - tb.left) + 'px'; $('#pill').style.width = t.width + 'px'; });
 document.querySelector('[data-tab=home]').classList.add('on');
 // 3. Approve in place: the card button opens the sheet; confirm morphs the button into a check and the dot turns green.
-$('#approve').addEventListener('click', () => { $('#sheet').classList.add('in'); $('#scrim').classList.add('in'); });
-const closeSheet = () => { $('#sheet').classList.remove('in'); $('#scrim').classList.remove('in'); };
+$('#approve').addEventListener('click', () => { $('#sheet').inert = false; $('#sheet').classList.add('in'); $('#scrim').classList.add('in'); $('#deny').focus(); });
+const closeSheet = () => { $('#sheet').classList.remove('in'); $('#scrim').classList.remove('in'); $('#sheet').inert = true; $('#approve').focus(); };
 $('#deny').addEventListener('click', closeSheet); $('#scrim').addEventListener('click', closeSheet);
 $('#approve2').addEventListener('click', () => {
   $('#approve2').classList.add('ok');

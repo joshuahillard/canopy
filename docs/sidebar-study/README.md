@@ -2,7 +2,7 @@ Status 2026-11-22: parked. Kept as a record; not scheduled.
 
 # Sidebar study: variants that drop the MonoCode skeleton
 
-Two static variants of the nav column beside a chat, on the real tokens (`web/src/tokens.css`, `web/src/ui/tokens.css`, IBM Plex Sans from `web/node_modules`). `gen.py` writes the two HTML files, `shoot.mjs` takes the screenshots in WSL against the worktree served on 127.0.0.1:8947. Sample chats are made up; the projects are the ones on MAIN-PC.
+Two static variants of the nav column beside a chat, on the real tokens (`web/src/tokens.css`, `web/src/ui/tokens.css`, IBM Plex Sans from `web/node_modules`). `gen.py` writes all nine HTML files (variants a to e and the four Home variants), `shoot.mjs` takes the screenshots in WSL against the worktree served on 127.0.0.1:8947. Sample chats are made up; the projects are the ones on MAIN-PC.
 
 Screenshots in `shots/`: variant-a to variant-d at 1712x1000 and 2560x1440, dark, scale 1. Both sizes checked: no text under 11.5 px, primary text is `--text` (#eaefeb).
 
@@ -81,7 +81,7 @@ The duck is a stand-in drawing; the build uses `DuckArt` from `web/src/mascot/Du
 
 ## Round 3: the pick, and Home
 
-Josh picked C's page tiles over A's project fold groups. `variant-e.html` is that combination and is the sidebar comp for the build.
+Josh picked C's page tiles with A's project fold groups. `variant-e.html` is that combination and is the sidebar comp for the build.
 
 Home variants, drawn beside the picked sidebar (`variant-home-a.html`, `variant-home-b.html`). Today's Home is a greeting, a range control, a four-number slab with icons in circles, a commit heatmap, Busy hours, Agent time and Productivity tiles. Both variants keep the data and drop the dashboard slab.
 

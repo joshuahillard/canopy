@@ -1,4 +1,4 @@
-"""Writes variant-a.html and variant-b.html. Sample chats are made up; projects are the ones on MAIN-PC."""
+"""Writes variant-a to variant-e.html and the four variant-home-*.html files. Sample chats are made up; projects are the ones on MAIN-PC."""
 import os
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
@@ -20,6 +20,7 @@ I = {
  "more": '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
 }
 def ib(name, on=False, badge=None, title=""):
+    title = title or name.capitalize()
     b = f'<span class="badge">{badge}</span>' if badge else ""
     return f'<button class="ib{" on" if on else ""}" title="{title}">{svg(I[name])}{b}</button>'
 MARK = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 7.5C8.5 7 12 10.5 12 16.5C6 17 2.5 13.5 2.5 7.5Z" fill="var(--accent-fill)"/><path d="M21.5 7.5C15.5 7 12 10.5 12 16.5C18 17 21.5 13.5 21.5 7.5Z" fill="var(--accent-fill)"/><path d="M12 1.5C16.2 5.5 16.2 11.5 12 16.5C7.8 11.5 7.8 5.5 12 1.5Z" fill="var(--accent-text)"/><rect x="10.4" y="14.5" width="3.2" height="8" rx="1.2" fill="var(--done)"/></svg>'
@@ -63,7 +64,7 @@ def a_child(c, on=False):
     dot = f'<span class="dot {st}"></span>' if st else ""
     tcls = "time wait" if st == "wait" else "time"
     bold = ' style="font-weight:var(--fw-semibold)"' if st == "wait" else ""
-    return f'<div class="child{" on" if on else ""}">{dot}<span class="grow ellip"{bold}>{t}</span><span class="{tcls}">{right}</span></div>'
+    return f'<button class="child{" on" if on else ""}">{dot}<span class="grow ellip"{bold}>{t}</span><span class="{tcls}">{right}</span></button>'
 
 def a_group(name, rows, autos, open_=True):
     busy = sum(1 for r in rows if r[2] == "busy"); wait = sum(1 for r in rows if r[2] == "wait")
@@ -171,7 +172,7 @@ open("variant-c.html", "w", encoding="utf-8").write(C)
 open("variant-d.html", "w", encoding="utf-8").write(D)
 
 
-# Variant E, the pick: C's page tiles over A's project fold groups
+# Variant E, the pick: C's page tiles with A's project fold groups
 NAV_E = '<nav class="nav aw-nav">'
 NAV_E += f'<div class="head"><span class="brand">{MARK}Canopy</span>{ib("search", title="Search")}{ib("plus", title="New chat")}{ib("collapse", title="Collapse")}</div>'
 NAV_E += '<div class="tiles">' + "".join(f'<div class="tile2{" on" if on else ""}">{svg(I[ic])}<b>{lab}</b><span>{n}</span>{f"<span class=badge>{bd}</span>" if bd else ""}</div>' for ic, lab, n, on, bd in tiles) + '</div>'
