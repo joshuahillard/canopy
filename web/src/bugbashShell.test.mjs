@@ -34,7 +34,7 @@ test('outside-click handlers ignore the overlay scrim', () => {
 test('New project dialog closes on document Escape after a failed create', () => {
   const s = src('projects/NewProject.tsx');
   assert.match(s, /document\.addEventListener\('keydown', esc\)/);
-  assert.match(s, /e\.key === 'Escape'[\s\S]*onClose\(\)/);
+  assert.match(s, /e\.key === 'Escape'\) \{ e\.stopPropagation\(\); onCloseRef\.current\(true\)/);
 });
 
 test('project files show a retry on a failed fetch instead of "No files match"', () => {

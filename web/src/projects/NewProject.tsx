@@ -51,7 +51,7 @@ export function NewProject({ onClose, onCreated, anchor }: { onClose: (byKey?: b
     setError('');
     setErrorField(null);
     createProject({ name: name.trim(), host, folder: folder.trim(), color }).then(
-      (p) => { onCreated(p); onClose(); },
+      (p) => { onCreated(p); onClose(!!ref.current?.contains(document.activeElement)); },
       (err: unknown) => {
         if (err instanceof CreateProjectError) { setErrorField(err.field); setError(err.message); }
         else setError(err instanceof Error ? err.message : String(err));
