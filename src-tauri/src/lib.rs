@@ -20,10 +20,10 @@ use tauri_plugin_updater::UpdaterExt;
 use tauri_plugin_window_state::StateFlags;
 
 use server::{
-    ensure_server, health_body, body_version, needs_restart, restart_local_server, server_token, server_url, stop_server,
+    ensure_server, health_body, body_version, needs_restart, is_remote, restart_local_server, server_token, server_url, stop_server,
     quiet, ServerChild, StartGuard, STARTING,
 };
-use url::{host, is_app_navigation, is_loopback, opens_outside, url_encode};
+use url::{host, is_app_navigation, opens_outside, url_encode};
 
 static UPDATING: AtomicBool = AtomicBool::new(false);
 
@@ -56,12 +56,12 @@ fn update(app: &AppHandle) -> bool {
         let before_exit = app.clone();
         #[cfg_attr(not(windows), allow(unused_variables))]
         let server = url.clone();
+        #[cfg_attr(not(windows), allow(unused_variables))]
+        let server_token_for_exit = token.clone();
         let mut builder = app.updater_builder().endpoints(vec![endpoint])?.timeout(Duration::from_secs(15)).on_before_exit(move || {
             stop_server(&before_exit);
             #[cfg(windows)]
-            if is_loopback(&server) {
-                server::stop_task_server(&server);
-            }
+            server::stop_task_server((!is_remote(&server, server_token_for_exit.as_deref())).then_some(server.as_str()));
             before_exit.cleanup_before_exit();
         });
         if let Some(t) = &token {
@@ -160,13 +160,13 @@ fn start(app: AppHandle) {
             if update(&app) {
                 return;
             }
-            if is_loopback(&url) {
+            if !is_remote(&url, lan_key.as_deref()) {
                 let version = app.package_info().version.to_string();
                 if needs_restart(health_body(&url).and_then(|b| body_version(&b)).as_deref(), &version) {
                     restart_local_server(&app, &url);
                 }
             }
-            if !is_loopback(&url) {
+            if is_remote(&url, lan_key.as_deref()) {
                 // A retry adds it again; the second add fails and changes nothing.
                 let _ = app.add_capability(titlebar_capability(&url));
             }

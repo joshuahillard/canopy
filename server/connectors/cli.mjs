@@ -23,7 +23,9 @@ const launch = (file, args, opts) => {
 
 // CLI children still running, so a closing server can stop them.
 const running = new Set();
-export function killRunning() { for (const c of running) killTree(c); running.clear(); }
+// Bumped on each close, so a lookup that was running then stops instead of trying the fallback and probing again.
+let closes = 0;
+export function killRunning() { closes++; for (const c of running) killTree(c); running.clear(); }
 
 // Run a command and capture output.
 export function runCommand(file, args, { timeout = 30_000, cwd, stdin, env } = {}) {
@@ -77,17 +79,20 @@ const pick = (p, out) => {
 // Resolve a CLI to [file, ...prefixArgs], or null when not installed.
 export async function resolveCli(ctx, bin) {
   const p = ctx.platform;
+  const seen = closes;
   if (bin === "cursor") {
     const cmd = p.cursorCommand();
     if (p.win) return ctx.exists(cmd[cmd.length - 1]) ? cmd : null;
     const [file, args] = p.whichCommand(cmd[0]);
     const r = await ctx.run(file, args, { timeout: 10_000 });
+    if (closes !== seen) return null;
     if (r.code === 0 && r.stdout.trim()) return cmd;
     const hit = p.cliDirs(cmd[0]).find((f) => ctx.exists(f));
     return hit ? [hit] : null;
   }
   const [file, args] = p.whichCommand(bin);
   const r = await ctx.run(file, args, { timeout: 10_000 });
+  if (closes !== seen) return null;
   if (r.code === 0 && r.stdout.trim()) return [pick(p, r.stdout)];
   const hit = p.cliDirs(bin).find((f) => ctx.exists(f));
   if (hit) return [hit];

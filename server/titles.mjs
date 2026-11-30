@@ -25,6 +25,8 @@ export function intentOf(text) {
   return (prose.length ? prose : lines).slice(0, 3).join(" ").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
 }
 
+const firstAskTs = (s) => (s.trail ?? []).find((t) => t.kind === "ask")?.ts;
+
 export function asksOf(session) {
   return (session.trail ?? [])
     .filter((t) => t.kind === "ask" && t.text && t.text !== "Continuing" && !t.text.trimStart().startsWith("<"))
@@ -55,9 +57,31 @@ export function promptFor(session) {
 }
 
 const RETRY_MS = 10 * 60_000;
+// A chat whose model title and fallback are both generic stops asking after this many tries.
+const MAX_GENERIC = 3;
 // A safety cap only: the prompt asks for 28 characters, and tabs and rows fade a longer title.
 const MAX_TITLE = 40;
 const BANNED = /^(help|question|greeting|hello|hi|request|issue)\b|^(test|chat)$|\b(chat start|check-?in)$|no clear topic|no topic|general chat|untitled|\bunclear\b|new chat|chat about|^(confirming|continuing|checking)\b/i;
+
+// A run or a single word names no task: "Scheduled daily run", "Nightly run on Main-PC", "Inbox".
+const RUN_TITLE = /^((scheduled|daily|weekly|nightly|automated|hourly)\s+)*run(\s+(on|at|for|of)\b.*)?$/i;
+export const isGenericTitle = (t) => BANNED.test(t) || !/\s/.test(t.trim()) || RUN_TITLE.test(t.trim());
+
+/** Makes a title distinct from the other chats' titles with the chat's start date ("Daily inbox summary, Nov 22"), then a counter, all within MAX_TITLE. */
+export function distinctTitle(title, taken, startTs) {
+  const used = (t) => taken.has(t.toLowerCase().trim());
+  if (!used(title)) return title;
+  const d = new Date(startTs);
+  const date = Number.isNaN(d.getTime()) ? "" : `, ${d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}`;
+  const fit = (suffix) => {
+    const room = Math.max(1, MAX_TITLE - suffix.length);
+    const at = title.slice(0, room + 1).lastIndexOf(" ");
+    return (title.length <= room ? title : at > 0 ? title.slice(0, at) : title.slice(0, room)).replace(/[\s,;:.-]+$/, "") + suffix;
+  };
+  let out = date ? fit(date) : title;
+  for (let i = 2; used(out); i++) out = fit(`${date} ${i}`);
+  return out;
+}
 
 /** A chat is titled once, after its first ask, and keeps that title (Josh 2026-11-03: titles must not change mid chat).
  *  A chat with no title or a title from an older version titles again;
@@ -65,7 +89,8 @@ const BANNED = /^(help|question|greeting|hello|hi|request|issue)\b|^(test|chat)$
 export function needsTitle(cached, n, now = Date.now()) {
   if (!n) return false;
   if (!cached) return true;
-  if (!cached.title || cached.v !== TITLE_VERSION) return !(now < cached.retryAt);
+  // A chat capped on generic titles waits for a new ask and titles it at once; any other retry waits for retryAt.
+  if (!cached.title || cached.v !== TITLE_VERSION) return (cached.generic ?? 0) >= MAX_GENERIC ? n > cached.n : !(now < cached.retryAt);
   return false;
 }
 
@@ -148,26 +173,40 @@ export function createTitler({ file, run = runClaude, retryMs = RETRY_MS } = {})
 
   const save = () => { try { writeAtomic(file, JSON.stringify(cache)); } catch {} };
 
+  // One timer, aimed at the earliest retryAt among chats still waiting on a title whose asks are still in the trail.
+  function rearm() {
+    const due = Object.entries(cache).filter(([k, v]) => (!v.title || v.v !== TITLE_VERSION) && (v.generic ?? 0) < MAX_GENERIC && v.retryAt
+      && (!last || asksOf(last.sessions?.[k] ?? {}).length)).map(([, v]) => v.retryAt);
+    clearTimeout(retry);
+    retry = null;
+    if (!due.length) return;
+    retry = setTimeout(() => { retry = null; if (last) api.scan(last); if (api.idle()) rearm(); }, Math.max(0, Math.min(...due) - Date.now()) + 50);
+    retry.unref();
+  }
+
   async function work() {
     while (queue.size) {
       const [key, job] = queue.entries().next().value;
       queue.delete(key);
       const old = cache[key]?.title ?? "";
       // Record the ask count and the retry time before the call so a scan during it, or soon after a failure, does not queue the chat again.
-      cache[key] = { title: old, n: job.n, v: cache[key]?.v, retryAt: Date.now() + retryMs };
+      cache[key] = { title: old, n: job.n, v: cache[key]?.v, retryAt: Date.now() + retryMs, generic: job.n > (cache[key]?.n ?? 0) ? 0 : cache[key]?.generic };
       save();
       let title = "";
       try { title = cleanTitle(await run(job.prompt)); } catch {}
-      if (!title) {
-        if (!retry) {
-          retry = setTimeout(() => { retry = null; if (last) api.scan(last); }, retryMs + 50);
-          retry.unref();
-        }
+      const modelGeneric = !!title && isGenericTitle(title);
+      if (modelGeneric) title = old || fallbackTitle(job.first);
+      // No title, or only a generic one: the entry keeps its retryAt and the retry timer scans again.
+      if (!title || isGenericTitle(title)) {
+        if (modelGeneric) { cache[key].generic = (cache[key].generic ?? 0) + 1; save(); }
+        rearm();
         continue;
       }
-      if (BANNED.test(title)) title = old || fallbackTitle(job.first);
+      title = distinctTitle(title, new Set(Object.entries(cache).filter(([k]) => k !== key).map(([, v]) => v.title?.toLowerCase().trim())), job.start);
       cache[key] = { title, n: job.n, v: TITLE_VERSION };
       save();
+      // The timer may have fired for this chat; aim it at the next chat still waiting.
+      rearm();
     }
   }
 
@@ -187,7 +226,7 @@ export function createTitler({ file, run = runClaude, retryMs = RETRY_MS } = {})
         const asks = asksOf(s);
         // A long turn can push every ask out of the trail; the saved title stays.
         if (!asks.length) continue;
-        if (needsTitle(cache[key], asks.length)) queue.set(key, { n: asks.length, prompt: promptFor(s), first: asks[0] });
+        if (needsTitle(cache[key], asks.length)) queue.set(key, { n: asks.length, prompt: promptFor(s), first: asks[0], start: firstAskTs(s) });
       }
       drain();
     },

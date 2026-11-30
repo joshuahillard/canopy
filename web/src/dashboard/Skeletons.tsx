@@ -1,3 +1,4 @@
+import { blockStep } from './BlockGraph';
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 
 // Loading placeholders sized like the widgets in ./BlockGraph.tsx, ./UsageCharts.tsx, ./MoreCharts.tsx
@@ -44,17 +45,7 @@ const Foot = () => (
 
 export function BlockGraphSkeleton({ weeks = 53, compact = false }: { weeks?: number; compact?: boolean }) {
   const { ref, width } = useWidth();
-  const gutter = compact ? 0 : 28;
-  const top = compact ? 0 : 17;
-  const gap = compact ? 1 : 2;
-  const step = (() => {
-    if (width <= 0) return (compact ? 8 : 11) + gap;
-    const cell = Math.floor((width - gutter) / weeks) - gap;
-    return Math.max(compact ? 6 : 8, Math.min(compact ? 10 : 14, cell)) + gap;
-  })();
-  const cell = step - gap;
-  const gridW = gutter + weeks * step - gap;
-  const gridH = top + 7 * step - gap;
+  const { gutter, top, step, cell, gridW, gridH } = blockStep(width, weeks, compact);
   const months = Array.from({ length: 12 }, (_, i) => gutter + Math.round((i * weeks) / 12) * step).filter((x) => x + 22 <= gridW);
 
   return (

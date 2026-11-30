@@ -224,5 +224,5 @@ export function arrowNav(root: React.RefObject<HTMLElement | null>) {
 
 export function Count({ n, tone }: { n: number; tone?: string }) {
   if (!n) return null;
-  return <span className="ml-auto text-[12px] tabular-nums" style={{ color: tone ?? 'var(--text-3)' }}>{n}</span>;
+  return <span className="ml-auto text-[length:var(--fs-meta)] tabular-nums" style={{ color: tone ?? 'var(--text-2)' }}>{n}</span>;
 }

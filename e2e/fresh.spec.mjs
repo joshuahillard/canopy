@@ -75,7 +75,10 @@ test('Start fresh hides old chats from events and transcripts, and a new chat st
   expect((await (await fetch(`${base}/api/setup`)).json()).historySince).toBeNull();
 
   await page.getByRole('button', { name: 'Start fresh' }).click();
+  // Data.tsx reloads the page once the PUT resolves; let that load land before navigating.
+  const reloaded = page.waitForEvent('load');
   await page.getByRole('button', { name: 'Hide old chats' }).click();
+  await reloaded;
   await expect.poll(async () => (await (await fetch(`${base}/api/setup`)).json()).historySince).not.toBeNull();
 
   await hook('UserPromptSubmit', { session_id: 'new-chat', cwd: 'C:/scratch/newwork', prompt: 'Brand new chat after the cutoff' });

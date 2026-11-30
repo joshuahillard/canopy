@@ -6,6 +6,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { createServer } from "./server.mjs";
+import { runCommand } from "./connectors/cli.mjs";
 import { createThemes } from "./themes.mjs";
 import { createAuth } from "./auth.mjs";
 import { createSetup, localName } from "./setup.mjs";
@@ -858,4 +859,18 @@ test("an event stream is dropped as soon as its backlog passes the bound", async
     assert.equal(await Promise.race([got, late("request not received")]), "/api/stream");
     await Promise.race([closed, late("stream not dropped")]);
   } finally { s.destroy(); await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("closing the server stops a running CLI probe", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const server = createServer({ dataDir: dir });
+  await listen(server);
+  const started = Date.now();
+  const probe = runCommand(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { timeout: 60_000 });
+  await new Promise((r) => setTimeout(r, 300));
+  await close(server);
+  const r = await probe;
+  assert.notEqual(r.code, 0);
+  assert.ok(Date.now() - started < 20_000);
+  fs.rmSync(dir, { recursive: true, force: true });
 });

@@ -6,7 +6,7 @@ import path from "node:path";
 import {
   buildSpawnArgs, userMessage, controlRequest, controlResponse, permissionResult, parseLine, validModel, SESSION_MODES, engineOf, isObj,
 } from "./claudeAdapter.mjs";
-import { buildCodexArgs, codexCommand, createCodexParser, cliCommand } from "./codexAdapter.mjs";
+import { buildCodexArgs, codexCommand, codexConfig, createCodexParser, cliCommand } from "./codexAdapter.mjs";
 import { buildCursorArgs, cursorCommand, createCursorParser } from "./cursorAdapter.mjs";
 import { accounts as sharedAccounts } from "./accounts.mjs";
 import { sshCommand, SSH_OPTS } from "./handoff.mjs";
@@ -16,7 +16,7 @@ import { LIVE, launch, checkTuning, defaultTitle } from "./sessionHelpers.mjs";
 import { save, readLog, loadLog, metaPath, logPath } from "./sessionLog.mjs";
 import { buildClaudeUserMessage, codexStdinPrompt, codexImagePaths, cursorStdinPrompt } from "./attachmentDelivery.mjs";
 
-export function createSessionManager({ dir, command, env, engineCommands = {}, autoResume = true, machines = () => [], spawnFn = spawn, accounts = sharedAccounts(), connectorEnv = () => ({}), attachments } = {}) {
+export function createSessionManager({ dir, command, env, engineCommands = {}, autoResume = true, machines = () => [], spawnFn = spawn, accounts = sharedAccounts(), connectorEnv = () => ({}), connectorEnvNames = () => [], attachments } = {}) {
   const cmd = command?.length ? command : cliCommand("claude");
   const sessions = new Map();
   // Exits of removed sessions, so shutdown still waits for their processes.
@@ -171,11 +171,15 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     catch (err) { s.queue = []; emit(s, { type: "error", message: err.message }); setStatus(s, "error", false); return null; }
   }
 
+  // Connector secrets never reach chats nobody watches or that skip approvals, even when the server's own env holds them.
+  const noConnectors = (s) => Object.fromEntries([...Object.keys(connectorEnv(s.meta.device)), ...connectorEnvNames()].map((k) => [k, undefined]));
+  const connectorEnvFor = (s) => (s.meta.unattended || s.meta.mode === "bypassPermissions" || s.meta.mode === "auto" ? noConnectors(s) : connectorEnv(s.meta.device));
+
   function spawnChild(s, resume) {
     const acctEnv = accountEnv(s);
     if (!acctEnv) return;
     // Connector secrets stay on this PC, never in an ssh process to another one.
-    const childEnv = { ...process.env, ...env, ...(hostOf(s) === localHost() && connectorEnv(s.meta.device)), ...acctEnv };
+    const childEnv = { ...process.env, ...env, ...(hostOf(s) === localHost() ? connectorEnvFor(s) : noConnectors(s)), ...acctEnv };
     delete childEnv.CLAUDECODE;
     s.stopping = false;
     s.restarting = false;
@@ -302,13 +306,14 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     const resume = s.meta.claudeSessionId || undefined;
     const base = engineCommands[engine] ?? (engine === "codex" ? codexCommand() : cursorCommand());
     const prompt = engine === "codex" ? codexStdinPrompt(t.text, packed.resolved) : cursorStdinPrompt(t.text, packed.resolved);
-    const args = engine === "codex"
-      ? buildCodexArgs({ model, mode, cwd, resume, images: codexImagePaths(packed.resolved), addDirs: attachDirs(s) })
-      : buildCursorArgs({ model, mode, cwd, resume, prompt });
-    const parse = engine === "codex" ? createCodexParser({ model }) : createCursorParser({ model });
     const acctEnv = accountEnv(s);
     if (!acctEnv) return;
-    const childEnv = { ...process.env, ...env, ...connectorEnv(s.meta.device), ...acctEnv };
+    const childEnv = { ...process.env, ...env, ...connectorEnvFor(s), ...acctEnv };
+    // A resumed turn keeps the writable roots of the config.toml the CLI will load, which follows the account's CODEX_HOME.
+    const args = engine === "codex"
+      ? buildCodexArgs({ model, mode, cwd, resume, images: codexImagePaths(packed.resolved), addDirs: attachDirs(s), config: resume ? codexConfig(childEnv) : {} })
+      : buildCursorArgs({ model, mode, cwd, resume, prompt });
+    const parse = engine === "codex" ? createCodexParser({ model }) : createCursorParser({ model });
     delete childEnv.CLAUDECODE;
     if (engine === "cursor") { delete childEnv.MSYSTEM; delete childEnv.SHELL; }
     s.stopping = false;
@@ -523,7 +528,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
   });
 
   const api = {
-    create({ cwd, model, mode = "default", effort, fast, prompt, attachments: attachmentIds, title, host, account, device = "local" } = {}) {
+    create({ cwd, model, mode = "default", effort, fast, prompt, attachments: attachmentIds, title, host, account, device = "local", unattended = false } = {}) {
       const remote = host !== undefined && host !== localHost();
       if (account != null && (typeof account !== "string" || accounts.connectorOf(account) !== engineOf(model))) throw fail(400, "account belongs to another engine");
       if (remote && account != null && account !== engineOf(model)) throw fail(409, "Other accounts only run on this machine yet.");
@@ -540,7 +545,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       const id = randomUUID();
       if (attIds.length && attachments) attachments.moveStagingToChat(attIds, id);
       const s = newState({
-        id, host: host ?? localHost(), cwd, model: model || null, mode, effort: effort || null, fast: !!fast, account: account ?? null, device,
+        id, host: host ?? localHost(), cwd, model: model || null, mode, effort: effort || null, fast: !!fast, account: account ?? null, device, ...(unattended && { unattended: true }),
         title: (typeof title === "string" && title.trim()) || defaultTitle(prompt.trim() || "Attached files"),
         claudeSessionId: null, status: "starting", created: now, last: now, archived: false, note: null,
       });

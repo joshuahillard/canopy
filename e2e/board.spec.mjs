@@ -19,6 +19,18 @@ let dir, server, base;
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(60_000);
 
+// The page polls boards every 5 s. A plain writeFileSync truncates first, so a poll can read an empty board; swap the file in whole instead.
+function writeAtomic(abs, text) {
+  const tmp = `${abs}.tmp`;
+  fs.writeFileSync(tmp, text);
+  for (let i = 0; ; i++) {
+    try { fs.renameSync(tmp, abs); return; } catch (e) {
+      if (i >= 50 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+  }
+}
+
 const boardText = [
   '---', 'title: E2E Board', 'aliases: [E2E Board]', 'kanban-plugin: basic', '---', '',
   '## Backlog', '', '- [ ] First card', '- [ ] Second card · [[Team Notes]]', '- [ ] Tagged card #docs @{2030-01-15}', '', '',
@@ -140,7 +152,7 @@ test('Escape cancels a keyboard move and leaves the file alone', async ({ page }
 test('a save after an Obsidian edit merges both changes', async ({ page }) => {
   await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   await expect(page.getByRole('list', { name: 'Backlog' })).toBeVisible();
-  fs.writeFileSync(path.join(dir, 'vault', BOARD), fileText().replace('- [ ] Second card', '- [ ] From Obsidian\r\n- [ ] Second card'));
+  writeAtomic(path.join(dir, 'vault', BOARD), fileText().replace('- [ ] Second card', '- [ ] From Obsidian\r\n- [ ] Second card'));
   await page.getByRole('region', { name: /^Backlog/ }).getByRole('button', { name: 'Add card' }).first().click();
   await page.getByLabel('New card text').fill('Local add');
   await page.keyboard.press('Enter');
@@ -339,12 +351,12 @@ test('a card hit still opens the right card after Obsidian adds a card above it'
   const hit = page.getByRole('option', { name: /^Tagged card/ });
   await expect(hit).toBeVisible();
   const before = fileText();
-  fs.writeFileSync(path.join(dir, 'vault', BOARD), before.replace('## Backlog\r\n\r\n', '## Backlog\r\n\r\n- [ ] Added in Obsidian\r\n'));
+  writeAtomic(path.join(dir, 'vault', BOARD), before.replace('## Backlog\r\n\r\n', '## Backlog\r\n\r\n- [ ] Added in Obsidian\r\n'));
   expect(fileText()).toContain('- [ ] Added in Obsidian\r\n- [ ] ');
   await hit.click();
   await expect(page.getByRole('dialog', { name: 'Card details: Tagged card' })).toBeVisible();
   await page.keyboard.press('Escape');
-  fs.writeFileSync(path.join(dir, 'vault', BOARD), fileText().replace('- [ ] Added in Obsidian\r\n', ''));
+  writeAtomic(path.join(dir, 'vault', BOARD), fileText().replace('- [ ] Added in Obsidian\r\n', ''));
 });
 
 test('chat header shows mentions and saves the chat to a note', async ({ page }) => {
@@ -802,7 +814,7 @@ test('toast Undo waits while a card is grabbed, then Ctrl+Z restores and focuses
 test('a focused card keeps focus when Obsidian inserts above it, moves it or edits it, and focus goes to its neighbor when Obsidian deletes it', async ({ page }) => {
   const notes = 'Canopy/Boards/Reload Board.md';
   const abs = path.join(dir, 'vault', notes);
-  const write = (next, done) => fs.writeFileSync(abs, ['---', 'kanban-plugin: basic', '---', '', '## Next', '', ...next.map((c) => `- [ ] ${c}`), '', '## Later', '', ...done.map((c) => `- [ ] ${c}`), '', ''].join('\n'));
+  const write = (next, done) => writeAtomic(abs, ['---', 'kanban-plugin: basic', '---', '', '## Next', '', ...next.map((c) => `- [ ] ${c}`), '', '## Later', '', ...done.map((c) => `- [ ] ${c}`), '', ''].join('\n'));
   write(['One', 'Two', 'Three'], ['Shipped']);
   try {
     await page.goto(`${base}/?view=board&board=${encodeURIComponent(notes)}`);
@@ -852,7 +864,7 @@ test('Delete sits in the card menu, so one hover button keeps a short title on o
 test('focus on a list control or card stays at its place when Obsidian renames the list with no cards in common or deletes it', async ({ page }) => {
   const notes = 'Canopy/Boards/List Focus Board.md';
   const abs = path.join(dir, 'vault', notes);
-  const write = (lists) => fs.writeFileSync(abs, ['---', 'kanban-plugin: basic', '---', '',
+  const write = (lists) => writeAtomic(abs, ['---', 'kanban-plugin: basic', '---', '',
     ...lists.flatMap(([t, cards]) => [`## ${t}`, '', ...cards.map((c) => `- [ ] ${c}`), '', '']), ''].join('\n'));
   write([['Next', ['One', 'Two']], ['Later', ['Shipped']]]);
   try {
@@ -950,7 +962,7 @@ test('the board title, board picker and first list share one left edge, and the 
 test('a date token that is not a real day shows a Not a date chip and drawer warning, a picked date replaces it, and card names carry the due date', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-02T12:00:00'));
   const before = fileText();
-  fs.writeFileSync(path.join(dir, 'vault', BOARD), before.replace('## Backlog\r\n\r\n', '## Backlog\r\n\r\n- [ ] Renew passport @{2026-13-01}\r\n'));
+  writeAtomic(path.join(dir, 'vault', BOARD), before.replace('## Backlog\r\n\r\n', '## Backlog\r\n\r\n- [ ] Renew passport @{2026-13-01}\r\n'));
   await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   await expect(page.getByRole('listitem').filter({ hasText: 'Tagged card' })).toHaveAttribute('aria-label', /^Tagged card, (done, )?due Jan 15, 2030\. /);
   const card = page.getByRole('listitem').filter({ hasText: 'Renew passport' });
@@ -970,13 +982,13 @@ test('a date token that is not a real day shows a Not a date chip and drawer war
   await expect(dialog.locator('.bd-detail-warn')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(card.locator('.bd-due')).toHaveText('Dec 1');
-  fs.writeFileSync(path.join(dir, 'vault', BOARD), before);
+  writeAtomic(path.join(dir, 'vault', BOARD), before);
 });
 
 test('a card with a real due date and a bad date token shows both chips, names both, and a picked date drops the bad token', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-02T12:00:00'));
   const before = fileText();
-  fs.writeFileSync(path.join(dir, 'vault', BOARD), before.replace('## Backlog\r\n\r\n', '## Backlog\r\n\r\n- [ ] Pay bill @{2026-11-05} @{2026-02-30}\r\n'));
+  writeAtomic(path.join(dir, 'vault', BOARD), before.replace('## Backlog\r\n\r\n', '## Backlog\r\n\r\n- [ ] Pay bill @{2026-11-05} @{2026-02-30}\r\n'));
   await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   const card = page.getByRole('listitem').filter({ hasText: 'Pay bill' });
   await expect(card.locator('.bd-card-title')).toHaveText('Pay bill');
@@ -995,7 +1007,7 @@ test('a card with a real due date and a bad date token shows both chips, names b
   await expect(due).toHaveValue('2026-11-05');
   await page.keyboard.press('Escape');
   await expect(card.locator('.bd-due')).toHaveText(['Nov 5']);
-  fs.writeFileSync(path.join(dir, 'vault', BOARD), before);
+  writeAtomic(path.join(dir, 'vault', BOARD), before);
 });
 
 test('at Josh\'s 1712 px window the board reads at a glance: 14 px titles, nothing under 12 px or faded on the board, drawer, menu or toast, and menus are solid', async ({ page }) => {
@@ -1027,9 +1039,12 @@ test('at Josh\'s 1712 px window the board reads at a glance: 14 px titles, nothi
   try {
     await page.setViewportSize({ width: 1712, height: 1000 });
     await page.emulateMedia({ colorScheme: 'dark' });
+    // The first board fetch is the slow step under a loaded suite: wait for its response, then for the card.
+    const loaded = page.waitForResponse((r) => r.url().includes('/api/boards/file') && r.request().method() === 'GET', { timeout: 30_000 });
     await page.goto(`${base}/?view=board&board=${encodeURIComponent(legible)}`);
+    await loaded;
     const alpha = page.locator('[data-card-id]').filter({ hasText: 'Alpha' });
-    await expect(page.locator('[data-card-id]').filter({ hasText: 'Shipped' })).toBeVisible();
+    await expect(page.locator('[data-card-id]').filter({ hasText: 'Shipped' })).toBeVisible({ timeout: 15_000 });
     const board = await scan('.bd-page');
     legibleText(board);
     for (const t of ['Alpha', 'Shipped', 'Next', 'Done']) expect(board.find((x) => x.t === t).size).toBeGreaterThanOrEqual(14);

@@ -50,6 +50,22 @@ const shade = (color: string, level: number) =>
     ? 'color-mix(in srgb, var(--text-3) 14%, transparent)'
     : `color-mix(in srgb, ${color} ${[0, 32, 55, 78, 100][level]}%, var(--raised))`;
 
+/**
+ * Grid geometry shared by the graph and its skeleton. The compact grid fills the row width with
+ * square cells (fractional step, no cap); the full grid keeps whole-pixel cells capped at 14.
+ */
+export function blockStep(width: number, weeks: number, compact: boolean) {
+  const gutter = compact ? 0 : 28;
+  const top = compact ? 0 : 17;
+  const gap = compact ? 1 : 2;
+  const min = compact ? 6 : 8;
+  let step: number;
+  if (width <= 0) step = (compact ? 8 : 11) + gap;
+  else if (compact) step = Math.max(min + gap, (width - gutter + gap) / weeks);
+  else step = Math.max(min, Math.min(14, Math.floor((width - gutter) / weeks) - gap)) + gap;
+  return { gutter, top, gap, step, cell: step - gap, gridW: gutter + weeks * step - gap, gridH: top + 7 * step - gap };
+}
+
 type Tip = { day: string; x: number; y: number };
 
 export function BlockGraph({
@@ -69,17 +85,7 @@ export function BlockGraph({
   const endMs = endDate.getTime();
   const t = useMemo(() => thresholds(values), [values]);
 
-  const gutter = compact ? 0 : 28;
-  const top = compact ? 0 : 17;
-  const gap = compact ? 1 : 2;
-  const step = (() => {
-    if (width <= 0) return (compact ? 8 : 11) + gap;
-    const cell = Math.floor((width - gutter) / weeks) - gap;
-    return Math.max(compact ? 6 : 8, Math.min(compact ? 20 : 14, cell)) + gap;
-  })();
-  const cell = step - gap;
-  const gridW = gutter + weeks * step - gap;
-  const gridH = top + 7 * step - gap;
+  const { gutter, top, gap, step, cell, gridW, gridH } = blockStep(width, weeks, compact);
 
   useLayoutEffect(() => {
     const el = wrapRef.current;

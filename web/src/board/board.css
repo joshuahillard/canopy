@@ -65,7 +65,6 @@
 .bd-card:active { cursor: grabbing; }
 .bd-card:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }
 .bd-card.is-grabbed { border-color: var(--accent-text); box-shadow: 0 0 0 1px var(--accent-text), var(--shadow-raised); z-index: 1; cursor: grabbing; }
-.bd-card.is-done .bd-card-title { color: var(--text-2); }
 .bd-card.is-done .bd-card-title { text-decoration: line-through; text-decoration-color: var(--text-3); }
 .bd-card.is-editing { cursor: text; border-color: var(--accent-text); padding: var(--space-2) var(--space-3); }
 .bd-card-row { display: flex; align-items: flex-start; gap: var(--space-r-2); }
@@ -249,7 +248,7 @@ html[data-theme="light"] .bd-tag { --tag-c: oklch(from hsl(var(--tag-h) 60% 50%)
 .bd-archive-row:hover { background: var(--hover); }
 .bd-archive-row .bd-check { margin-top: 0; }
 .bd-archive-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bd-archive-title.is-done { color: var(--text-2); text-decoration: line-through; text-decoration-color: var(--text-3); }
+.bd-archive-title.is-done { text-decoration: line-through; text-decoration-color: var(--text-3); }
 .bd-archive-empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: 32px 20px; text-align: center; color: var(--text-3); }
 .bd-archive-empty p { margin: var(--space-1) 0 0; font-size: var(--fs-body); color: var(--text-2); }
 .bd-archive-empty .bd-archive-hint { font-size: var(--text-meta); color: var(--text-3); max-width: 300px; }

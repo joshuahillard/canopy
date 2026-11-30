@@ -263,7 +263,7 @@ export function RepoGraphsWidget({ repos, now, tall = false }: { repos: ReposRes
   const total = list.reduce((s, r) => s + r.total, 0);
   return (
     <Panel id="dg-repos" title="Commits" meta={repos && list.length > 1 ? `${commits(total)} in ${list.length} repos` : undefined}>
-      {!repos ? <div className="dg-repo-list">{[0, 1, 2].map(i => <BlockGraphSkeleton key={i} compact />)}</div> : list.length === 0 ? <p className="hm-empty">No commits found in the folders your chats used</p> : (
+      {!repos ? <div className="dg-repo-list">{[0, 1, 2].map(i => <div key={i} className="dg-repo-row"><div className="dg-repo-name" /><BlockGraphSkeleton compact /></div>)}</div> : list.length === 0 ? <p className="hm-empty">No commits found in the folders your chats used</p> : (
         <div className="dg-repo-list">
           <div className="dg-repo-row" data-repo-row="all">
             <div className="dg-repo-name"><b>All repos</b></div>

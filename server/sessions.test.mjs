@@ -759,7 +759,7 @@ test("a chat gets the connector env of the device that started it, never over ss
     mgr.create({ cwd: root, prompt: "hi", device: "abc" });
     mgr.create({ cwd: root, prompt: "hi", device: "nokey" });
     mgr.create({ host: "B", cwd: "C:/x", prompt: "hi" });
-    assert.deepEqual(calls.map((c) => c.opts.env.LINEAR_API_KEY), ["lin_api_mine", "lin_api_theirs", undefined, "lin_api_host"]);
+    assert.deepEqual(calls.map((c) => c.opts.env.LINEAR_API_KEY), ["lin_api_mine", "lin_api_theirs", undefined, undefined]);
   } finally {
     delete process.env.LINEAR_API_KEY;
     await mgr.shutdown();
@@ -1119,5 +1119,74 @@ test("send with attachments emits user event metadata", async () => {
     await t.m.shutdown();
     rmBestEffort(t.root);
     rmBestEffort(attRoot);
+  }
+});
+
+test("connector env stays out of unattended, bypassPermissions and auto chats", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-noenv-"));
+  const calls = [];
+  const spawnFn = (file, args, opts) => { calls.push(opts.env.LINEAR_API_KEY); return spawn(file, args, opts); };
+  const mgr = createSessionManager({ dir: path.join(root, "s"), spawnFn, env: { LINEAR_API_KEY: "from_server_env" }, command: [process.execPath, FAKE], connectorEnv: () => ({ LINEAR_API_KEY: "lin_api_x" }) });
+  try {
+    mgr.create({ cwd: root, prompt: "hi" });
+    mgr.create({ cwd: root, prompt: "hi", mode: "acceptEdits" });
+    mgr.create({ cwd: root, prompt: "hi", mode: "bypassPermissions" });
+    mgr.create({ cwd: root, prompt: "hi", mode: "auto" });
+    mgr.create({ cwd: root, prompt: "hi", unattended: true });
+    assert.deepEqual(calls, ["lin_api_x", "lin_api_x", undefined, undefined, undefined]);
+  } finally {
+    await mgr.shutdown();
+    rmBestEffort(root);
+  }
+});
+
+test("unattended chats unset connector names the server holds even with no saved key", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-nokey-"));
+  const calls = [];
+  const spawnFn = (file, args, opts) => { calls.push(opts.env.LINEAR_API_KEY); return spawn(file, args, opts); };
+  const mgr = createSessionManager({ dir: path.join(root, "s"), spawnFn, env: { LINEAR_API_KEY: "from_server_env" }, command: [process.execPath, FAKE], connectorEnv: () => ({}), connectorEnvNames: () => ["LINEAR_API_KEY"] });
+  try {
+    mgr.create({ cwd: root, prompt: "hi", unattended: true });
+    mgr.create({ cwd: root, prompt: "hi" });
+    assert.deepEqual(calls, [undefined, "from_server_env"]);
+  } finally {
+    await mgr.shutdown();
+    rmBestEffort(root);
+  }
+});
+
+test("a default chat switched to bypassPermissions spawns its next turn without connector env", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-modeenv-"));
+  const calls = [];
+  const spawnFn = (file, args, opts) => { calls.push(opts.env.LINEAR_API_KEY); return spawn(file, args, opts); };
+  const mgr = createSessionManager({ dir: path.join(root, "s"), spawnFn, command: [process.execPath, FAKE], connectorEnv: () => ({ LINEAR_API_KEY: "lin_api_x" }) });
+  try {
+    const { id } = mgr.create({ cwd: root, prompt: "one" });
+    await until(() => mgr.get(id).session.status === "idle", 8000);
+    mgr.update(id, { mode: "bypassPermissions" });
+    mgr.send(id, "two");
+    await until(() => calls.length >= 2, 8000);
+    assert.equal(calls[0], "lin_api_x");
+    assert.equal(calls[1], undefined);
+  } finally {
+    await mgr.shutdown();
+    rmBestEffort(root);
+  }
+});
+
+test("connector env follows the mode on the Codex spawn path too", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-codexenv-"));
+  const out = path.join(root, "env.txt");
+  const script = path.join(root, "codex.cjs");
+  fs.writeFileSync(script, `require("node:fs").appendFileSync(${JSON.stringify(out)}, (process.env.LINEAR_API_KEY || "none") + String.fromCharCode(10)); process.stdin.resume();`);
+  const mgr = createSessionManager({ dir: path.join(root, "s"), engineCommands: { codex: [process.execPath, script] }, connectorEnv: () => ({ LINEAR_API_KEY: "lin_api_x" }) });
+  try {
+    const a = mgr.create({ cwd: root, model: "gpt-6-luna", prompt: "hi" });
+    const b = mgr.create({ cwd: root, model: "gpt-6-luna", prompt: "hi", mode: "bypassPermissions" });
+    await until(() => fs.existsSync(out) && fs.readFileSync(out, "utf8").trim().split("\n").length >= 2, 8000);
+    assert.deepEqual(fs.readFileSync(out, "utf8").trim().split("\n").sort(), ["lin_api_x", "none"]);
+  } finally {
+    await mgr.shutdown();
+    rmBestEffort(root);
   }
 });

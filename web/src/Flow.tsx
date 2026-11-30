@@ -177,8 +177,8 @@ function WorkerNode({ node, index, sessionKey, highlighted, now, liveId, onSelec
       title={reason ? `Reason: ${plainText(reason)}` : undefined}
       aria-label={[plainText(label), type, meta, stepText, WORD[status]].filter(Boolean).join(', ')}>
       <span className="relative flex items-center gap-2">
-        {/* The leaf sits at the middle of the name line, which starts at the top of the node. */}
-        <span aria-hidden="true" className="absolute -left-4 top-1/2 h-0 w-0" style={done ? { opacity: 0.6 } : undefined}><VineLeaf index={index} running={status === 'running'} failed={status === 'failed'} /></span>
+        {/* The leaf sits in the left padding gutter, facing right, at the middle of the name line. */}
+        <span aria-hidden="true" className="absolute -left-2 top-1/2 h-0 w-0" style={done ? { opacity: 0.6 } : undefined}><VineLeaf facing="right" index={index} running={status === 'running'} failed={status === 'failed'} /></span>
         <span className={`min-w-0 truncate text-[length:var(--fs-title)] font-medium leading-5 ${done ? 'text-text-2' : 'text-text'}`} title={plainText(label)}>{clampWords(plainText(label), Math.floor((node.w - 150) / 7.2))}</span>
         <span className="flex shrink-0 items-center gap-1 text-[length:var(--fs-body)]" style={{ color: COLOR[status] }}><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ background: COLOR[status] }} />{WORD[status]}</span>
       </span>
