@@ -769,7 +769,7 @@ ${projectTip(r)}` : r.title}
               {navCompact && machineProjects.map((x) => {
                 const mine = rows.filter((r) => inClosestProject(r, x, machineProjects));
                 const busy = mine.filter((r) => workingKeys.has(r.key)).length;
-                return <ProjectRow key={x.id} project={x.sp!} selected={filter === x.id} compact online={online(x.host!)} editor={serverProjects.editor}
+                return <ProjectRow key={x.id} project={x.sp!} selected={filter === x.id} compact folded={p.navOpen === false} online={online(x.host!)} editor={serverProjects.editor}
                   fallbackColor={hostColor(x.host!)} count={mine.length} busy={busy} className={navCls} onSelect={() => setFilter(x.id)} />;
               })}
               {!navCompact && (

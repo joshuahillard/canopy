@@ -181,8 +181,11 @@ export function ProjectRow(p: {
   count: number; busy: number; className: string; onSelect: () => void;
   /** In the project tree: whether its chats show, and the chevron that folds them. */
   expanded?: boolean; onToggle?: () => void;
+  /** The nav is folded and inert; the portaled settings menu closes with it. */
+  folded?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => { if (p.folded) setOpen(false); }, [p.folded]);
   const rowRef = useRef<HTMLDivElement>(null);
   const x = p.project;
   const close = () => { setOpen(false); rowRef.current?.querySelector<HTMLElement>('[aria-haspopup="dialog"]')?.focus(); };

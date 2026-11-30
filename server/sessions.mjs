@@ -6,7 +6,7 @@ import path from "node:path";
 import {
   buildSpawnArgs, userMessage, controlRequest, controlResponse, permissionResult, parseLine, validModel, SESSION_MODES, engineOf, isObj,
 } from "./claudeAdapter.mjs";
-import { buildCodexArgs, codexCommand, createCodexParser, cliCommand } from "./codexAdapter.mjs";
+import { buildCodexArgs, codexCommand, codexConfig, createCodexParser, cliCommand } from "./codexAdapter.mjs";
 import { buildCursorArgs, cursorCommand, createCursorParser } from "./cursorAdapter.mjs";
 import { accounts as sharedAccounts } from "./accounts.mjs";
 import { sshCommand, SSH_OPTS } from "./handoff.mjs";
@@ -309,13 +309,14 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     const resume = s.meta.claudeSessionId || undefined;
     const base = engineCommands[engine] ?? (engine === "codex" ? codexCommand() : cursorCommand());
     const prompt = engine === "codex" ? codexStdinPrompt(t.text, packed.resolved) : cursorStdinPrompt(t.text, packed.resolved);
-    const args = engine === "codex"
-      ? buildCodexArgs({ model, mode, cwd, resume, images: codexImagePaths(packed.resolved), addDirs: attachDirs(s) })
-      : buildCursorArgs({ model, mode, cwd, resume, prompt });
-    const parse = engine === "codex" ? createCodexParser({ model }) : createCursorParser({ model });
     const acctEnv = accountEnv(s);
     if (!acctEnv) return;
     const childEnv = { ...process.env, ...env, ...connectorEnvFor(s), ...acctEnv };
+    // A resumed turn keeps the writable roots of the config.toml the CLI will load, which follows the account's CODEX_HOME.
+    const args = engine === "codex"
+      ? buildCodexArgs({ model, mode, cwd, resume, images: codexImagePaths(packed.resolved), addDirs: attachDirs(s), config: resume ? codexConfig(childEnv) : {} })
+      : buildCursorArgs({ model, mode, cwd, resume, prompt });
+    const parse = engine === "codex" ? createCodexParser({ model }) : createCursorParser({ model });
     delete childEnv.CLAUDECODE;
     if (engine === "cursor") { delete childEnv.MSYSTEM; delete childEnv.SHELL; }
     s.stopping = false;

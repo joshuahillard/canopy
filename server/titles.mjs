@@ -173,13 +173,14 @@ export function createTitler({ file, run = runClaude, retryMs = RETRY_MS } = {})
 
   const save = () => { try { writeAtomic(file, JSON.stringify(cache)); } catch {} };
 
-  // One timer, aimed at the earliest retryAt among chats still waiting on a title.
+  // One timer, aimed at the earliest retryAt among chats still waiting on a title whose asks are still in the trail.
   function rearm() {
-    const due = Object.values(cache).filter((v) => (!v.title || v.v !== TITLE_VERSION) && (v.generic ?? 0) < MAX_GENERIC && v.retryAt).map((v) => v.retryAt);
+    const due = Object.entries(cache).filter(([k, v]) => (!v.title || v.v !== TITLE_VERSION) && (v.generic ?? 0) < MAX_GENERIC && v.retryAt
+      && (!last || asksOf(last.sessions?.[k] ?? {}).length)).map(([, v]) => v.retryAt);
     clearTimeout(retry);
     retry = null;
     if (!due.length) return;
-    retry = setTimeout(() => { retry = null; if (last) api.scan(last); }, Math.max(0, Math.min(...due) - Date.now()) + 50);
+    retry = setTimeout(() => { retry = null; if (last) api.scan(last); if (api.idle()) rearm(); }, Math.max(0, Math.min(...due) - Date.now()) + 50);
     retry.unref();
   }
 

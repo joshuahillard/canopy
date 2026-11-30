@@ -367,3 +367,27 @@ test("a chat still waiting is retried after the timer's chat gets its title", as
   assert.deepEqual(t.titles(), { a: "Alpha report summary", b: "Beta report summary" });
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("the retry timer re-aims when its chat left the trail and the scan starts no work", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "titles-"));
+  const file = path.join(dir, "titles.json");
+  const calls = {};
+  const t = createTitler({ file, retryMs: 100, run: async (p) => {
+    const k = p.includes("alpha") ? "a" : "b";
+    calls[k] = (calls[k] ?? 0) + 1;
+    return calls[k] < 2 ? "Inbox" : "Beta report summary";
+  } });
+  const settle = async () => { while (!t.idle()) await new Promise((r) => setTimeout(r, 5)); };
+  const state = { sessions: { a: session("alpha") } };
+  t.scan(state);
+  await settle();
+  await new Promise((r) => setTimeout(r, 60));
+  state.sessions.b = session("beta");
+  t.scan(state);
+  await settle();
+  delete state.sessions.a;
+  await new Promise((r) => setTimeout(r, 600));
+  await settle();
+  assert.equal(t.titles().b, "Beta report summary");
+  fs.rmSync(dir, { recursive: true, force: true });
+});
