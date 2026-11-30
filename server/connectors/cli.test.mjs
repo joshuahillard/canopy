@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePlatform } from "../platform.mjs";
-import { safeDetail, cliAuth, defaultCtx, resolveCli, runCommand, killRunning } from "./cli.mjs";
+import { safeDetail, cliAuth, cliConnector, defaultCtx, resolveCli, runCommand, killRunning } from "./cli.mjs";
 import claude from "./claude/index.mjs";
 import codex from "./codex/index.mjs";
 import cursor from "./cursor/index.mjs";
@@ -113,6 +113,20 @@ test("resolveCli falls back to known install dirs when PATH lookup fails", async
   const timeout = async () => ({ code: -1, stdout: "", stderr: "timed out" });
   assert.deepEqual(await resolveCli(defaultCtx({ platform: w, run: timeout, exists: (f) => f === links }), "gh"), [links]);
   await assert.rejects(resolveCli(defaultCtx({ platform: w, run: timeout, exists: () => false }), "gh"), /timed out/);
+});
+
+test("a CLI lookup cut off by server close starts no fallback probe", async () => {
+  const m = makePlatform({ platform: "darwin", home: "/Users/x", env: {} });
+  for (const bin of ["gh", "cursor"]) {
+    const runs = [];
+    const run = async (file, args) => { runs.push([file, ...args]); if (runs.length === 1) killRunning(); return { code: 1, stdout: "", stderr: "" }; };
+    const ctx = defaultCtx({ platform: m, run, exists: () => true });
+    const status = await cliConnector({ id: "t", name: "T", bin, statusArgs: ["status"], parse: () => ({ signedIn: true }) }).status(ctx);
+    assert.equal(status.installed, false);
+    assert.equal(runs.length, 1);
+  }
+  const hit = async () => ({ code: 1, stdout: "", stderr: "" });
+  assert.deepEqual(await resolveCli(defaultCtx({ platform: m, run: hit, exists: (f) => f === "/opt/homebrew/bin/gh" }), "gh"), ["/opt/homebrew/bin/gh"]);
 });
 
 test("resolveCli prefers PATH and returns null when nothing is found", async () => {

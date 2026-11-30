@@ -83,13 +83,23 @@ pub(crate) fn ipv4_first(mut addrs: Vec<SocketAddr>) -> Vec<SocketAddr> {
     addrs
 }
 
-pub(crate) fn server_token(app: &AppHandle, url: &str) -> Option<String> {
-    if is_loopback(url) {
+// The token belongs to the URL server.json names; when server_url fell back to the local default (macOS refuses LAN URLs), there is none.
+fn token_of(json: &str, url: &str) -> Option<String> {
+    let v = parse_json(json)?;
+    if v["url"].as_str()?.trim_end_matches('/') != url {
         return None;
     }
-    let p = app.path().app_config_dir().ok()?.join("server.json");
-    let v = read_json(&p)?;
     v["token"].as_str().filter(|t| !t.is_empty()).map(String::from)
+}
+
+/// A token in server.json means the server is somewhere else, even when the URL is loopback (an SSH tunnel).
+pub(crate) fn server_token(app: &AppHandle, url: &str) -> Option<String> {
+    let p = app.path().app_config_dir().ok()?.join("server.json");
+    token_of(&std::fs::read_to_string(p).ok()?, url)
+}
+
+pub(crate) fn is_remote(url: &str, token: Option<&str>) -> bool {
+    !is_loopback(url) || token.is_some()
 }
 
 /// The /healthz reply: Some(body) when the server answers 200.
@@ -284,7 +294,7 @@ pub(crate) fn ensure_server(app: &AppHandle, url: &str) -> Result<(), String> {
     if healthy(url) {
         return Ok(());
     }
-    if !is_loopback(url) {
+    if is_remote(url, server_token(app, url).as_deref()) {
         return if wait_healthy(url, 30) { Ok(()) } else { Err(format!("Canopy server at {url} is not answering.")) };
     }
     #[cfg(windows)]
@@ -318,6 +328,22 @@ pub(crate) fn ensure_server(app: &AppHandle, url: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_token_makes_a_loopback_url_remote() {
+        let local = "http://localhost:8790";
+        assert_eq!(token_of(r#"{"url":"http://localhost:8790","token":"abc"}"#, local), Some("abc".to_string()));
+        assert_eq!(token_of(r#"{"url":"http://localhost:8790/","token":"abc"}"#, local), Some("abc".to_string()));
+        assert_eq!(token_of("\u{feff}{\"url\":\"http://localhost:8790\",\"token\":\"abc\"}", local), Some("abc".to_string()));
+        assert_eq!(token_of(r#"{"url":"http://localhost:8790","token":""}"#, local), None);
+        assert_eq!(token_of(r#"{"url":"http://localhost:8790"}"#, local), None);
+        assert_eq!(token_of(r#"{"url":"http://192.168.1.20:8790","token":"abc"}"#, local), None);
+        assert_eq!(token_of(r#"{"token":"abc"}"#, local), None);
+        assert!(is_remote("http://localhost:8790", Some("abc")));
+        assert!(!is_remote("http://localhost:8790", None));
+        assert!(!is_remote("http://127.0.0.1:8790", None));
+        assert!(is_remote("http://192.168.1.20:8790", None));
+    }
 
     #[test]
     fn newest_nvm_node_is_found() {

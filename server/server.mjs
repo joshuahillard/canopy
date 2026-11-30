@@ -48,6 +48,7 @@ import { createHarnessUpdates } from "./harnessUpdates.mjs";
 import { sameHost } from "./chatDelete.mjs";
 import { sharedConnectors } from "./connectors/index.mjs";
 import { platform, envVar } from "./platform.mjs";
+import { killRunning } from "./connectors/cli.mjs";
 import { dayFile, readLines, readLinesSync, clipJson, clipStrings, unseen, endLine } from "./eventLog.mjs";
 import { createExplorer } from "./explorer.mjs";
 import { createForestLink } from "./forestLink.mjs";
@@ -218,7 +219,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const attachmentStore = createAttachmentStore({ root: attachmentRoot, sessions: sessionIds });
   const connectorsOf = (o) => connectors({ extraDir: setup.get().connectorsDir, integrations: () => setup.get().integrations ?? {}, ...o });
   const sessions = createSessionManager({ dir: sessionsDir, command: claudeCommand, env: claudeEnv, machines: () => setup.get().machines,
-    connectorEnv: (device) => connectorsOf().env(device),
+    connectorEnv: (device) => connectorsOf().env(device), connectorEnvNames: () => connectorsOf().envNames(),
     attachments: attachmentStore });
   sessionIds.has = (id) => sessions.has(id);
   setInterval(() => attachmentStore.sweepStaging(), 24 * 60 * 60 * 1000).unref();
@@ -493,7 +494,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     ["/api/canopies", (req, res, url) => canopies.handle(req, res, url, { json, readBody })],
     ["/api/forest", (req, res, url) => forestLink.handle(req, res, url, { json, readBody })],
     ["/api/breeze", (req, res, url) => breeze.handle(req, res, url, { json, readBody, device: deviceOf(req, res), sessions })],
-    ["/api/automation", (req, res, url) => automations.handle(req, res, url, { json, readBody, device: deviceOf(req, res) })],
+    ["/api/automation", (req, res, url) => automations.handle(req, res, url, { json, readBody, device: deviceOf(req, res), local: isLocal(req.socket.remoteAddress ?? "") && !proxied(req) })],
   ];
 
   async function handleRequest(req, res) {
@@ -885,6 +886,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
 
   forestLink.connect();
   server.on("close", () => {
+    killRunning();
     forestLink.close();
     clearInterval(staleTimer);
     clearInterval(pingTimer);
