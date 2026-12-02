@@ -1,6 +1,7 @@
 // Linear through each person's own personal API key, kept in the OS keychain. Linear's rate limit is per user,
 // so every key has its own quota. Each device keeps its own key, and chats a device starts get that key as LINEAR_API_KEY.
 import { fail as bad } from "../../http.mjs";
+import { runClaude } from "../../titles.mjs";
 
 const API = "https://api.linear.app/graphql";
 const PERSON = "name displayName avatarUrl";
@@ -32,7 +33,49 @@ function nest(nodes) {
   return top;
 }
 
-export function linearConnector({ fetch = globalThis.fetch } = {}) {
+const DEFAULT_FORMAT = `Status M/D. <optional one-line headline>
+
+Decided:
+- ...
+
+Done:
+- ...
+
+Open:
+- ...`;
+const CHAT_CHARS = 60_000;
+
+/** The chat as plain lines, newest kept when it is too long. Code blocks shrink to a marker. */
+export function chatText(messages) {
+  const lines = (Array.isArray(messages) ? messages : []).filter((m) => typeof m?.text === "string" && m.text.trim())
+    .map((m) => `${m.mine ? "Me" : "Agent"}: ${m.text.replace(/```[\s\S]*?```/g, "[code]").trim()}`);
+  let size = 0;
+  let from = lines.length;
+  while (from > 0 && size + lines[from - 1].length <= CHAT_CHARS) size += lines[--from].length;
+  // A newest message too long on its own is cut, not dropped.
+  return from === lines.length && lines.length ? lines.at(-1).slice(0, CHAT_CHARS) : lines.slice(from).join("\n\n");
+}
+
+/** The prompt that turns a chat into one comment, in the shape of the author's recent comments on the issue's team. */
+function draftPrompt({ issue, examples, chat, date }) {
+  const today = `${date.getMonth() + 1}/${date.getDate()}`;
+  const format = examples.length
+    ? `Use the same shape, headings and tone as my recent comments on ${issue.team.key} issues, quoted below. Date it ${today} where they carry a date.\n\n${examples.map((e) => `<comment>\n${e.slice(0, 1500)}\n</comment>`).join("\n")}`
+    : `Use this shape, dated ${today}:\n\n${DEFAULT_FORMAT}`;
+  return `Write the comment I will post on Linear issue ${issue.identifier} "${issue.title}" to record the work done in the chat below. Reply with the comment only, in Markdown.
+
+${format}
+
+Rules: write only what the chat shows was done, decided or still open for this issue. Keep names, issue IDs, dates, counts and links. Leave out how the chat got there (tool runs, retries, drafts). Short plain sentences. No dashes as punctuation, no offers, no empty sections.
+
+Issue description, for context:
+${(issue.description ?? "").slice(0, 2000) || "(none)"}
+
+Chat, oldest first:
+${chat}`;
+}
+
+export function linearConnector({ fetch = globalThis.fetch, write = (prompt) => runClaude(prompt, { model: "sonnet", timeoutMs: 120_000 }) } = {}) {
   async function gql(key, query, variables) {
     // fetch errors can quote the header value, so they never pass through.
     const r = await fetch(API, {
@@ -107,6 +150,24 @@ export function linearConnector({ fetch = globalThis.fetch } = {}) {
           if (!d.issue) throw bad(404, "Linear did not return that issue.");
           const who = d.issue.creator && nameOf(d.issue.creator) ? d.issue.creator : d.issue.assignee;
           return { body: d.issue.description ?? "", author: nameOf(who), authorAvatarUrl: who?.avatarUrl ?? "", comments: nest(d.issue.comments?.nodes ?? []) };
+        },
+      },
+      draft: {
+        kind: "read", label: "Draft a comment",
+        // Drafts only; posting stays the separate comment action, behind its confirm.
+        async run(ctx, { issueId, messages } = {}) {
+          if (!validId(issueId)) throw bad(400, "issueId is required");
+          const chat = chatText(messages);
+          if (!chat) throw bad(400, "This chat has no messages to draft from.");
+          const key = await needKey(ctx);
+          const { issue } = await gql(key, "query($id: String!) { issue(id: $id) { identifier title description team { key } } }", { id: issueId.trim() });
+          if (!issue) throw bad(404, "Linear did not return that issue.");
+          const d = await gql(key, "query($t: String!) { comments(first: 10, orderBy: createdAt, filter: { user: { isMe: { eq: true } }, issue: { team: { key: { eq: $t } } } }) { nodes { body } } }", { t: issue.team.key });
+          // Short replies ("thanks") say nothing about the format.
+          const examples = d.comments.nodes.map((n) => n.body?.trim() ?? "").filter((b) => b.length >= 80).slice(0, 3);
+          const body = (await write(draftPrompt({ issue, examples, chat, date: new Date() }))).trim();
+          if (!body) throw bad(502, "The draft came back empty.");
+          return { body, basis: examples.length ? `your last ${examples.length} ${issue.team.key} comments` : "the default status format" };
         },
       },
       comment: {

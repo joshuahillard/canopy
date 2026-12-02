@@ -146,3 +146,37 @@ test("identifier lookup rethrows a rate limit", async () => {
   const c = linearConnector({ fetch });
   await assert.rejects(c.actions.issues.run(ctx(open), { query: "ENG-12" }), /Rate limit/);
 });
+
+test("draft writes the comment from the chat in the shape of my recent comments on the issue's team", async () => {
+  const past = "Status 11/30.\n\nDecided:\n- Zendesk is the main intake.\n\nDone:\n- Mapped every key result to its issue.";
+  const { fetch, calls } = fake((b) => b.query.includes("issue(id")
+    ? [200, { data: { issue: { identifier: "CEPM-84", title: "Map work to OKRs", description: "Map it.", team: { key: "CEPM" } } } }]
+    : [200, { data: { comments: { nodes: [{ body: "thanks" }, { body: past }] } } }]);
+  const prompts = [];
+  const c = linearConnector({ fetch, write: async (p) => { prompts.push(p); return "  Status 12/2.\n\nDone:\n- Posted the mapping.  "; } });
+  const out = await c.actions.draft.run(ctx(open), { issueId: "u1", messages: [{ mine: true, text: "map CEPM-84" }, { mine: false, text: "Posted the mapping.\n```js\nx\n```" }] });
+  assert.deepEqual(out, { body: "Status 12/2.\n\nDone:\n- Posted the mapping.", basis: "your last 1 CEPM comments" });
+  assert.deepEqual(calls[1].variables, { t: "CEPM" });
+  assert.match(prompts[0], /CEPM-84 "Map work to OKRs"/);
+  assert.ok(prompts[0].includes(past));
+  assert.doesNotMatch(prompts[0], /<comment>\nthanks/);
+  assert.match(prompts[0], /Me: map CEPM-84\n\nAgent: Posted the mapping\.\n\[code\]/);
+});
+
+test("draft falls back to the status shape with no past comments, and needs a chat", async () => {
+  const { fetch } = fake((b) => b.query.includes("issue(id")
+    ? [200, { data: { issue: { identifier: "ENG-1", title: "T", description: null, team: { key: "ENG" } } } }]
+    : [200, { data: { comments: { nodes: [] } } }]);
+  let prompt = "";
+  const c = linearConnector({ fetch, write: async (p) => { prompt = p; return "x"; } });
+  assert.equal((await c.actions.draft.run(ctx(open), { issueId: "u1", messages: [{ mine: true, text: "hi" }] })).basis, "the default status format");
+  assert.match(prompt, /Decided:\n- \.\.\.\n\nDone:/);
+  await assert.rejects(c.actions.draft.run(ctx(open), { issueId: "u1", messages: [] }), /no messages/);
+});
+
+test("chatText keeps the newest messages when the chat is too long", async () => {
+  const { chatText } = await import("./linear/index.mjs");
+  const out = chatText([{ mine: true, text: "old ".repeat(20_000) }, { mine: false, text: "new" }]);
+  assert.equal(out, "Agent: new");
+  assert.equal(chatText([{ mine: false, text: "y".repeat(70_000) }]).length, 60_000);
+});
