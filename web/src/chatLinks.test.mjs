@@ -26,11 +26,10 @@ test('a bare local path in a chat link opens as a file, never as a page on the C
   assert.equal(safeHref('/Users/me/a.md'), 'http://127.0.0.1:8790/Users/me/a.md');
 });
 
-test('the Linear comment is the template, with the TL;DR and next action read from the reply', () => {
+test('the fallback Linear comment is the status shape, read from the last reply', () => {
   const reply = '## Done\n\nMoved **31 CED issues** and read them back.\n\nDetails here.\n\n- Next step: send the owner asks.\n';
-  assert.equal(linearComment({ reply, title: 'CED cleanup', date: new Date('2026-11-10T17:00:00Z') }),
-    'TL;DR: Done\nStatus: \nNext action: send the owner asks.\nGrounding: Canopy chat "CED cleanup", 2026-11-10');
-  const noReply = linearComment({ reply: undefined, title: '', date: new Date('2026-11-10T17:00:00Z') });
-  assert.equal(noReply, 'TL;DR: \nStatus: \nNext action: \nGrounding: Canopy chat "untitled", 2026-11-10');
-  assert.ok(linearComment({ reply: 'x'.repeat(400), title: 't', date: new Date() }).split('\n')[0].length <= 290);
+  assert.equal(linearComment({ reply, date: new Date(2026, 10, 10, 12) }), 'Status 11/10.\n\nDone:\n- Done\n\nOpen:\n- send the owner asks.');
+  assert.equal(linearComment({ reply: undefined, date: new Date(2026, 10, 10, 12) }), 'Status 11/10.\n\nDone:\n- ');
+  assert.ok(linearComment({ reply: 'x'.repeat(400), date: new Date() }).split('\n')[3].length <= 290);
+  assert.doesNotMatch(linearComment({ reply: 'a', date: new Date() }), /TL;DR|Grounding/);
 });
