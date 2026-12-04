@@ -397,6 +397,10 @@ function App() {
     window.addEventListener('canopy:open-settings', h);
     return () => window.removeEventListener('canopy:open-settings', h);
   }, [pushRoute]);
+  useEffect(() => { // the automation sign-in callout closes Settings before it opens the failed runs
+    window.addEventListener('canopy:close-settings', closeSettings);
+    return () => window.removeEventListener('canopy:close-settings', closeSettings);
+  }, [closeSettings]);
 
   const handlers = useMemo<Handlers>(() => ({
     'app.settings': openSettings,

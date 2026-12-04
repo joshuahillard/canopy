@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hooksMessage, machineUp } from './connectionsModel.ts';
+import { automationSignedOut, hooksMessage, machineUp } from './connectionsModel.ts';
 
 test('an empty changed list means the hooks were already in place', () => {
   assert.equal(hooksMessage({ ok: true, changed: [] }), 'Hooks are already in place.');
@@ -18,4 +18,14 @@ test('a machine without SSH is up while it sends events, and an SSH machine foll
   assert.equal(machineUp({ local: false, ssh: 'josh@pc' }, false, recent, now), false);
   assert.equal(machineUp({ local: false, ssh: 'josh@pc' }, true, null, now), true);
   assert.equal(machineUp({ local: true }, false, null, now), true);
+});
+
+test('automationSignedOut is true only for the signed-out automation account', () => {
+  const dir = '/data/accounts/claude-a1b2c3';
+  assert.equal(automationSignedOut({ configDir: dir, signedIn: false }, 'claude-a1b2c3'), true);
+  assert.equal(automationSignedOut({ configDir: dir, signedIn: false }, 'claude-ffffff'), false);
+  assert.equal(automationSignedOut({ configDir: dir, signedIn: null }, 'claude-a1b2c3'), false);
+  assert.equal(automationSignedOut({ configDir: dir, signedIn: true }, 'claude-a1b2c3'), false);
+  assert.equal(automationSignedOut({ configDir: 'C:\\data\\accounts\\claude-a1b2c3', signedIn: false }, 'claude-a1b2c3'), true);
+  assert.equal(automationSignedOut(null, 'claude-a1b2c3'), false);
 });

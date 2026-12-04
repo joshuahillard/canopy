@@ -9,13 +9,13 @@ test('the default account always shows, signed in or not', () => {
   assert.deepEqual(visibleAccounts([acct('claude', true, { signedIn: true })]).map((a) => a.id), ['claude']);
 });
 
-test('an empty non-default slot is hidden', () => {
-  assert.deepEqual(visibleAccounts([acct('claude', true), acct('a2', false)]).map((a) => a.id), ['claude']);
+test('a signed-out non-default account stays listed', () => {
+  assert.deepEqual(visibleAccounts([acct('claude', true), acct('a2', false)]).map((a) => a.id), ['claude', 'a2']);
 });
 
-test('non-default accounts show when signed in or pending', () => {
-  const list = [acct('claude', true), acct('a2', false, { signedIn: true }), acct('a3', false, { pending: true }), acct('a4', false, { error: 'x' })];
-  assert.deepEqual(visibleAccounts(list).map((a) => a.id), ['claude', 'a2', 'a3']);
+test('non-default accounts show whatever their sign-in state, unless the CLI is not installed', () => {
+  const list = [acct('claude', true), acct('a2', false, { signedIn: true }), acct('a3', false, { pending: true }), acct('a4', false, { error: 'x' }), acct('a5', false, { installed: false })];
+  assert.deepEqual(visibleAccounts(list).map((a) => a.id), ['claude', 'a2', 'a3', 'a4']);
 });
 
 test('a clean sign-in finish counts as done when the CLI cannot report its state', () => {
