@@ -19,6 +19,7 @@ function rig({ start = at("2026-11-04T09:00:00-05:00"), git, connectors, file } 
   const subs = new Map();
   const made = [];
   const stopped = [];
+  const notified = [];
   const removed = [];
   let gets = 0;
   const sessions = {
@@ -32,13 +33,14 @@ function rig({ start = at("2026-11-04T09:00:00-05:00"), git, connectors, file } 
   const f = file ?? path.join(dir, "automations.json");
   const make = () => createAutomations({
     file: f, sessions, connectors, now: () => clock.t, uid: () => `id${++n}`,
+    notify: (...a) => notified.push(a),
     git: git ?? (async () => ({ code: 0, stdout: "", stderr: "" })),
     setTimer: (fn, ms) => { const h = ++n; timers.set(h, { fn, ms }); return h; },
     clearTimer: (h) => timers.delete(h),
     cfg: { worktreesDir: path.join(dir, "wt") },
   });
   const say = (id, ev) => subs.get(id)?.(ev);
-  return { dir, clock, timers, sessions, made, stopped, removed, gets: () => gets, make, a: make(), say, subs, file: f };
+  return { notified, dir, clock, timers, sessions, made, stopped, removed, gets: () => gets, make, a: make(), say, subs, file: f };
 }
 const body = (o = {}) => ({ name: "Daily", prompt: "Summarize", cwd: "/repo", schedule: { kind: "daily", time: "09:30" }, ...o });
 const finish = (r, id, text = "all good") => { r.say(id, { type: "assistant_text", text }); r.say(id, { type: "status", status: "idle", busy: false }); };
@@ -1022,4 +1024,38 @@ test("handle POST: local false returns 403, local true returns 201", async () =>
     assert.equal(h.out.code, code);
   }
   assert.equal(r.a.list().length, 1);
+});
+
+const failRun = async (r, id, error) => { await r.a.runNow(id); r.say(r.made.at(-1).id, { type: "error", message: error }); r.say(r.made.at(-1).id, { type: "status", status: "error" }); };
+
+test("failed run notifies once per error per day, again for a new error or day", async () => {
+  const r = rig();
+  const v = r.a.create(body());
+  await failRun(r, v.id, "Not logged in\nrun /login");
+  assert.deepEqual(r.notified, [["Canopy automation failed", "Daily: Not logged in"]]);
+  await failRun(r, v.id, "Not logged in\nother detail");
+  assert.equal(r.notified.length, 1);
+  await failRun(r, v.id, "Rate limited");
+  assert.equal(r.notified.length, 2);
+  r.clock.t += 24 * HOUR;
+  await failRun(r, v.id, "Rate limited");
+  assert.equal(r.notified.length, 3);
+  assert.deepEqual(Object.values(JSON.parse(fs.readFileSync(r.file, "utf8")).notified), ["2026-11-05"]);
+});
+
+test("the restart path does not notify", async () => {
+  const r = rig();
+  const v = r.a.create(body());
+  await r.a.runNow(v.id);
+  const again = r.make();
+  await again.start();
+  again.stop();
+  assert.equal(r.notified.length, 0);
+});
+
+test("long failure text is cut to 120 characters", async () => {
+  const r = rig();
+  const v = r.a.create(body());
+  await failRun(r, v.id, "x".repeat(300));
+  assert.equal(r.notified[0][1].length, 120);
 });

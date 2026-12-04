@@ -38,7 +38,7 @@ const defaultRun = (args, { env, cwd }) => new Promise((resolve, reject) => {
   const [cmd, ...pre] = claudeCommand();
   const [file, argv, opts] = platform.runCommand(cmd, [...pre, ...args]);
   execFile(file, argv, { ...opts, env, cwd, timeout: 60_000, windowsHide: true, maxBuffer: 8 << 20 }, (err, stdout, stderr) => {
-    if (err) reject(new Error(String(stderr || err.message).trim().split("\n")[0] || "claude failed"));
+    if (err) reject(Object.assign(new Error(String(stderr || err.message).trim().split("\n")[0] || "claude failed"), { stdout: String(stdout) }));
     else resolve(String(stdout));
   });
 });
@@ -94,15 +94,29 @@ export function createRemoteAgents({ file, overrides = () => ({}), dir = path.jo
   }
 
   // A background session refuses a folder its login has not trusted; MonoCode's login never ran interactively there.
-  function trust(cwd) {
+  function trust(dirs) {
     const f = path.join(cfg.configDir, ".claude.json");
     const j = readJson(f, null);
     if (!j) throw fail(409, `${f} could not be read.`);
-    const real = fs.realpathSync(cwd);
-    if (j.projects?.[real]?.hasTrustDialogAccepted) return;
-    j.projects ??= {};
-    j.projects[real] = { ...j.projects[real], hasTrustDialogAccepted: true };
-    writePrivate(f, j);
+    let changed = false;
+    for (const real of dirs.map((d) => fs.realpathSync(d))) {
+      if (j.projects?.[real]?.hasTrustDialogAccepted) continue;
+      j.projects ??= {};
+      j.projects[real] = { ...j.projects[real], hasTrustDialogAccepted: true };
+      changed = true;
+    }
+    if (changed) writePrivate(f, j);
+  }
+
+  let login = null;
+  // `claude auth status` prints JSON on stdout and exits 1 when signed out.
+  async function signedIn() {
+    if (login && now() - login.at < 60_000) return login.value;
+    const out = await run(["auth", "status"], { env: env(), cwd: home }).catch((err) => err.stdout ?? "");
+    let value = null;
+    try { value = !!JSON.parse(out).loggedIn; } catch { /* unparseable output is unknown */ }
+    login = { at: now(), value };
+    return value;
   }
 
   // Standing prompt, MCP servers and hooks from the default login, plus the write guard every cloud agent gets.
@@ -133,7 +147,8 @@ export function createRemoteAgents({ file, overrides = () => ({}), dir = path.jo
     if (cfg.environment) throw fail(501, `Cloud agents are set to run in ${cfg.environment}, and Canopy cannot start those yet.`);
     const where = cwd ?? a.cwd;
     const { model = a.model, effort = a.effort } = overrides(agentId);
-    trust(where);
+    if (await signedIn() === false) throw fail(409, "Automation login is signed out. Sign in on the Maven AGI account under Settings > Connections.");
+    trust([where, home]);
     const f = files(a);
     const args = [
       "--bg", "--remote-control", a.name, "--model", model, "--effort", effort, "--permission-mode", "auto",
@@ -201,7 +216,7 @@ export function createRemoteAgents({ file, overrides = () => ({}), dir = path.jo
     },
     list() {
       return {
-        account: account(), environment: cfg.environment,
+        account: { ...account(), signedIn: login?.value ?? null }, environment: cfg.environment,
         agents: cfg.agents.map(({ soul, ...a }) => ({ ...a, lastRun: cfg.runs.filter((r) => r.agentId === a.id).at(-1) ?? null })),
       };
     },
@@ -209,7 +224,7 @@ export function createRemoteAgents({ file, overrides = () => ({}), dir = path.jo
       const m = /^\/api\/remote-agents(?:\/([^/]+)\/(start|stop))?$/.exec(url.pathname);
       if (!m) return false;
       const reply = (fn) => Promise.resolve().then(fn).then((v) => json(res, 200, v), (err) => json(res, err.status ?? 500, { error: err.message }));
-      if (!m[1] && req.method === "GET") reply(async () => { await refresh().catch(() => {}); return api.list(); });
+      if (!m[1] && req.method === "GET") reply(async () => { await signedIn().catch(() => null); await refresh().catch(() => {}); return api.list(); });
       else if (m[2] === "start" && req.method === "POST") readBody(req, res, (b) => reply(() => start(m[1], { prompt: typeof b?.prompt === "string" && b.prompt.trim() ? b.prompt : undefined })));
       else if (m[2] === "stop" && req.method === "POST") reply(() => api.stop(m[1]).then(() => ({ ok: true })));
       else return false;

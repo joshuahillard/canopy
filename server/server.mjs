@@ -47,7 +47,7 @@ import { configPathFor, createSetup, detect, detectHooks, fillRemoteHomes, hooks
 import { createHarnessUpdates } from "./harnessUpdates.mjs";
 import { sameHost } from "./chatDelete.mjs";
 import { sharedConnectors } from "./connectors/index.mjs";
-import { platform, envVar } from "./platform.mjs";
+import { platform, envVar, notify } from "./platform.mjs";
 import { killRunning } from "./connectors/cli.mjs";
 import { dayFile, readLines, readLinesSync, clipJson, clipStrings, unseen, endLine } from "./eventLog.mjs";
 import { createExplorer } from "./explorer.mjs";
@@ -224,7 +224,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   sessionIds.has = (id) => sessions.has(id);
   setInterval(() => attachmentStore.sweepStaging(), 24 * 60 * 60 * 1000).unref();
   const remoteAgents = createRemoteAgents({ file: path.join(dataDir, "..", "cloud-agents.json"), overrides: (id) => canopies.runSettings(id) });
-  const automations = createAutomations({ file: path.join(dataDir, "..", "automations.json"), sessions, remote: remoteAgents,
+  const automations = createAutomations({ file: path.join(dataDir, "..", "automations.json"), sessions, notify, remote: remoteAgents,
     connectors: { action: (...a) => connectorsOf().action(...a), events: () => connectorsOf().events(), loaded: () => connectorsOf().loaded } });
   const canopies = createCanopies({ file: path.join(dataDir, "..", "cloud-agents.json"), remote: remoteAgents, automations, sessionsDir });
   const handoff = createHandoff({ sessions, machines: () => setup.get().machines, projects });

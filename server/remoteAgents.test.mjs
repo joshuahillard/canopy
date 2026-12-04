@@ -28,14 +28,17 @@ function setup({ email = MAVEN, environment = null } = {}) {
   }));
   const calls = [];
   const agents = [];
+  const state = { loggedIn: true };
   const run = async (args, opts) => {
     calls.push({ args, opts });
+    if (args[0] === "auth") return JSON.stringify({ loggedIn: state.loggedIn });
     if (args[0] === "--bg") { agents.push({ id: "abc123", sessionId: "s-1", state: "working" }); return "backgrounded · abc123\n  claude agents  list sessions\n"; }
     if (args[0] === "agents") return JSON.stringify(agents);
     if (args[0] === "logs") return "/remote-control is active · Continue at https://claude.ai/code/session_01Xyz\n";
     return "";
   };
-  return { d, login, home, project, file, calls, agents, ra: createRemoteAgents({ file, run, home }) };
+  const bg = () => calls.filter((c) => c.args[0] === "--bg");
+  return { d, login, home, project, file, calls, agents, state, bg, ra: createRemoteAgents({ file, run, home, now: () => state.now ?? Date.now() }) };
 }
 
 test("refuses to start on a login that is not the Maven AGI account", async () => {
@@ -43,7 +46,7 @@ test("refuses to start on a login that is not the Maven AGI account", async () =
   try {
     assert.equal(t.ra.list().account.ok, false);
     await assert.rejects(t.ra.start("desk", { prompt: "hi" }), (err) => err.status === 409 && /only on jhillard@mavenagi.com/.test(err.message) && /joshua.hillard4@gmail.com/.test(err.message));
-    assert.equal(t.calls.length, 0);
+    assert.equal(t.bg().length, 0);
   } finally { fs.rmSync(t.d, { recursive: true, force: true }); }
 });
 
@@ -51,7 +54,7 @@ test("a set self-hosted environment refuses instead of starting", async () => {
   const t = setup({ environment: "ccpool_123" });
   try {
     await assert.rejects(t.ra.start("desk", {}), (err) => err.status === 501);
-    assert.equal(t.calls.length, 0);
+    assert.equal(t.bg().length, 0);
   } finally { fs.rmSync(t.d, { recursive: true, force: true }); }
 });
 
@@ -86,7 +89,7 @@ test("writePrivate keeps the private file and removes its temp after repeated EB
     assert.equal(calls, 5);
     assert.equal(fs.readFileSync(f, "utf8"), before);
     assert.equal(fs.readdirSync(t.login).some((n) => n.endsWith(".tmp")), false);
-    assert.equal(t.calls.length, 0);
+    assert.equal(t.bg().length, 0);
   } finally { rename.mock.restore(); fs.rmSync(t.d, { recursive: true, force: true }); }
 });
 
@@ -98,7 +101,7 @@ test("starts a background Remote Control session on the login with the soul, rul
     delete process.env.ANTHROPIC_API_KEY;
     assert.equal(r.id, "abc123");
     assert.equal(r.account, MAVEN);
-    const { args, opts } = t.calls[0];
+    const { args, opts } = t.bg()[0];
     assert.equal(opts.env.CLAUDE_CONFIG_DIR, t.login);
     assert.equal(opts.env.ANTHROPIC_API_KEY, undefined);
     assert.equal(opts.cwd, t.project);
@@ -118,6 +121,71 @@ test("starts a background Remote Control session on the login with the soul, rul
     assert.equal(login.oauthAccount.emailAddress, MAVEN);
     assert.equal(login.projects[t.project].hasTrustDialogAccepted, true);
     if (process.platform !== "win32") assert.equal(fs.statSync(path.join(t.login, ".claude.json")).mode & 0o777, 0o600); // Windows has no POSIX mode bits
+  } finally { fs.rmSync(t.d, { recursive: true, force: true }); }
+});
+
+test("the add-dir home folder is trusted along with the working folder", async () => {
+  const t = setup();
+  try {
+    await t.ra.start("desk", { prompt: "hi" });
+    const projects = JSON.parse(fs.readFileSync(path.join(t.login, ".claude.json"), "utf8")).projects;
+    assert.equal(projects[t.project].hasTrustDialogAccepted, true);
+    assert.equal(projects[t.home].hasTrustDialogAccepted, true);
+  } finally { fs.rmSync(t.d, { recursive: true, force: true }); }
+});
+
+test("a signed-out automation login refuses with a sign-in message and starts nothing", async () => {
+  const t = setup();
+  t.state.loggedIn = false;
+  try {
+    await assert.rejects(t.ra.start("desk", { prompt: "hi" }), (err) => err.status === 409 && err.message === "Automation login is signed out. Sign in on the Maven AGI account under Settings > Connections.");
+    assert.equal(t.bg().length, 0);
+  } finally { fs.rmSync(t.d, { recursive: true, force: true }); }
+});
+
+test("the default runner reads loggedIn false from the stdout of an exit-1 auth status", async () => {
+  const t = setup();
+  const shim = path.join(t.d, platform.win ? "claude.cmd" : "claude");
+  fs.writeFileSync(shim, platform.win ? "@echo {\"loggedIn\": false}\r\n@exit /b 1\r\n" : "#!/bin/sh\necho '{\"loggedIn\": false}'\nexit 1\n", { mode: 0o755 });
+  const before = process.env.CANOPY_CLAUDE;
+  process.env.CANOPY_CLAUDE = shim;
+  try {
+    const ra = createRemoteAgents({ file: t.file, home: t.home });
+    await assert.rejects(ra.start("desk", { prompt: "go" }), (err) => err.status === 409 && /signed out/.test(err.message));
+  } finally {
+    if (before === undefined) delete process.env.CANOPY_CLAUDE; else process.env.CANOPY_CLAUDE = before;
+    fs.rmSync(t.d, { recursive: true, force: true });
+  }
+});
+
+test("auth status is cached for 60 seconds and rechecked after", async () => {
+  const t = setup();
+  const auths = () => t.calls.filter((c) => c.args[0] === "auth").length;
+  t.state.now = 1_000_000;
+  try {
+    await t.ra.start("desk", { prompt: "a" });
+    await t.ra.start("desk", { prompt: "b" });
+    assert.equal(auths(), 1);
+    t.state.now += 59_000;
+    await t.ra.start("desk", { prompt: "c" });
+    assert.equal(auths(), 1);
+    t.state.now += 2_000;
+    t.state.loggedIn = false;
+    await assert.rejects(t.ra.start("desk", { prompt: "d" }), { status: 409 });
+    assert.equal(auths(), 2);
+  } finally { fs.rmSync(t.d, { recursive: true, force: true }); }
+});
+
+test("list reports account.signedIn as null before a check, then true or false", async () => {
+  const t = setup();
+  try {
+    assert.equal(t.ra.list().account.signedIn, null);
+    await t.ra.start("desk", { prompt: "a" });
+    assert.equal(t.ra.list().account.signedIn, true);
+    t.state.now = Date.now() + 120_000;
+    t.state.loggedIn = false;
+    await assert.rejects(t.ra.start("desk", { prompt: "b" }), { status: 409 });
+    assert.equal(t.ra.list().account.signedIn, false);
   } finally { fs.rmSync(t.d, { recursive: true, force: true }); }
 });
 
@@ -148,7 +216,7 @@ test("a habit with an agent runs as a cloud session, ends quiet on the sentinel 
     assert.equal(run.status, "running");
     assert.equal(run.cloudId, "abc123");
     assert.equal(run.account, MAVEN);
-    assert.match(t.calls[0].args.at(-1), new RegExp(`^Check asks\\n\\nIf there is nothing worth reporting, reply with exactly ${SENTINEL}\\.$`));
+    assert.match(t.bg()[0].args.at(-1), new RegExp(`^Check asks\\n\\nIf there is nothing worth reporting, reply with exactly ${SENTINEL}\\.$`));
     const dir = path.join(t.login, "projects", t.project.replace(/[^A-Za-z0-9]/g, "-"));
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, "s-1.jsonl"), JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: SENTINEL }] } }));
@@ -195,7 +263,7 @@ test("the write guard hook runs this OS's python and denies when the interpreter
   const t = setup();
   try {
     await t.ra.start("desk", { prompt: "go" });
-    const { args } = t.calls[0];
+    const { args } = t.bg()[0];
     const settings = JSON.parse(fs.readFileSync(args[args.indexOf("--settings") + 1], "utf8"));
     const command = settings.hooks.PreToolUse[1].hooks[0].command;
     assert.ok(command.startsWith(`${platform.python} `), command);
