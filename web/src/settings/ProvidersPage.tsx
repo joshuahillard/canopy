@@ -111,7 +111,7 @@ function AccountRow({ c, a, mask, showRemaining, limits, remote, onChange }: {
       </GlassOverlay>
     </div>
   );
-  return automationSignedOut(remote, a.id) ? <>{row}<AutomationCallout label={shown} si={si} /></> : row;
+  return automationSignedOut(remote, a) ? <>{row}<AutomationCallout label={shown} si={si} /></> : row;
 }
 
 function UsageRow(props: { c: Connector; a: ConnectorAccount; mask: boolean; showRemaining: boolean; rev: number; remote: Remote; onChange: () => Promise<void> }) {
@@ -124,7 +124,7 @@ function UsageRow(props: { c: Connector; a: ConnectorAccount; mask: boolean; sho
 function AccountCard({ c, mask, showRemaining, rev, remote, onChange }: { c: Connector; mask: boolean; showRemaining: boolean; rev: number; remote: Remote; onChange: () => Promise<void> }) {
   const [err, setErr] = useState('');
   const { addId, addSi, add } = useAddAccount(c, onChange, setErr);
-  const rows = visibleAccounts(c.accounts).filter((a) => a.id !== addId);
+  const rows = visibleAccounts(c.accounts, (a) => automationSignedOut(remote, a)).filter((a) => a.id !== addId);
   const Row = c.id === 'claude' || c.id === 'codex' ? UsageRow : AccountRow;
   return (
     <div className="pv-prov" data-testid={`accounts-${c.id}`}>

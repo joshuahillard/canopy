@@ -10,8 +10,7 @@ export function machineUp(m: { local: boolean; ssh?: string }, probeOk: boolean,
 export const hooksMessage = (r: { ok: boolean; changed?: string[] }) =>
   !r.ok ? 'Hook repair failed.' : r.changed?.length ? 'Hooks repaired.' : 'Hooks are already in place.';
 
-/** True when the automation login is this account and it is signed out. Extra Claude accounts live at <data>/accounts/<id>, so the configDir basename is the account id. */
-export function automationSignedOut(remote: { configDir: string | null; signedIn: boolean | null } | null, accountId: string): boolean {
-  if (!remote || remote.signedIn !== false || !remote.configDir) return false;
-  return remote.configDir.split(/[\\/]/).filter(Boolean).pop() === accountId;
+/** True when the automation login is this account's config folder and it is signed out. */
+export function automationSignedOut(remote: { configDir: string | null; signedIn: boolean | null } | null, account: { home?: string | null }): boolean {
+  return !!remote && remote.signedIn === false && !!remote.configDir && remote.configDir === account.home;
 }

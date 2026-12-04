@@ -9,13 +9,13 @@ test('the default account always shows, signed in or not', () => {
   assert.deepEqual(visibleAccounts([acct('claude', true, { signedIn: true })]).map((a) => a.id), ['claude']);
 });
 
-test('a signed-out non-default account stays listed', () => {
-  assert.deepEqual(visibleAccounts([acct('claude', true), acct('a2', false)]).map((a) => a.id), ['claude', 'a2']);
+test('an empty non-default slot is hidden', () => {
+  assert.deepEqual(visibleAccounts([acct('claude', true), acct('a2', false)]).map((a) => a.id), ['claude']);
 });
 
-test('non-default accounts show whatever their sign-in state, unless the CLI is not installed', () => {
-  const list = [acct('claude', true), acct('a2', false, { signedIn: true }), acct('a3', false, { pending: true }), acct('a4', false, { error: 'x' }), acct('a5', false, { installed: false })];
-  assert.deepEqual(visibleAccounts(list).map((a) => a.id), ['claude', 'a2', 'a3', 'a4']);
+test('non-default accounts show when signed in or pending', () => {
+  const list = [acct('claude', true), acct('a2', false, { signedIn: true }), acct('a3', false, { pending: true }), acct('a4', false, { error: 'x' })];
+  assert.deepEqual(visibleAccounts(list).map((a) => a.id), ['claude', 'a2', 'a3']);
 });
 
 test('a clean sign-in finish counts as done when the CLI cannot report its state', () => {
@@ -32,4 +32,9 @@ test('a finished sign-in the CLI cannot confirm shows as signed in, so Sign out 
   assert.equal(showsSignedIn(grok, 'idle'), false);
   assert.equal(showsSignedIn({ installed: true, signedIn: false, detail: 'Not logged in' }, 'done'), false);
   assert.equal(showsSignedIn({ installed: true, signedIn: true, detail: '' }, 'idle'), true);
+});
+
+test('a signed-out extra account shows when the caller keeps it', () => {
+  const list = [acct('claude', true), acct('a2', false), acct('a3', false)];
+  assert.deepEqual(visibleAccounts(list, (a) => a.id === 'a2').map((a) => a.id), ['claude', 'a2']);
 });

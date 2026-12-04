@@ -20,12 +20,13 @@ test('a machine without SSH is up while it sends events, and an SSH machine foll
   assert.equal(machineUp({ local: true }, false, null, now), true);
 });
 
-test('automationSignedOut is true only for the signed-out automation account', () => {
-  const dir = '/data/accounts/claude-a1b2c3';
-  assert.equal(automationSignedOut({ configDir: dir, signedIn: false }, 'claude-a1b2c3'), true);
-  assert.equal(automationSignedOut({ configDir: dir, signedIn: false }, 'claude-ffffff'), false);
-  assert.equal(automationSignedOut({ configDir: dir, signedIn: null }, 'claude-a1b2c3'), false);
-  assert.equal(automationSignedOut({ configDir: dir, signedIn: true }, 'claude-a1b2c3'), false);
-  assert.equal(automationSignedOut({ configDir: 'C:\\data\\accounts\\claude-a1b2c3', signedIn: false }, 'claude-a1b2c3'), true);
-  assert.equal(automationSignedOut(null, 'claude-a1b2c3'), false);
+test('automationSignedOut is true only for the signed-out account whose folder is the automation login', () => {
+  const dir = '/data/claude-account';
+  const maven = { home: dir };
+  assert.equal(automationSignedOut({ configDir: dir, signedIn: false }, maven), true);
+  assert.equal(automationSignedOut({ configDir: dir, signedIn: false }, { home: '/data/accounts/claude-ffffff' }), false);
+  assert.equal(automationSignedOut({ configDir: dir, signedIn: false }, {}), false);
+  assert.equal(automationSignedOut({ configDir: dir, signedIn: null }, maven), false);
+  assert.equal(automationSignedOut({ configDir: dir, signedIn: true }, maven), false);
+  assert.equal(automationSignedOut(null, maven), false);
 });
