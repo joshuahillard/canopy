@@ -19,14 +19,23 @@ function rig(over = {}) {
   const historyFile = path.join(scratch, `h-${Math.random().toString(36).slice(2)}.jsonl`);
   const configFile = path.join(scratch, `c-${Math.random().toString(36).slice(2)}.json`);
   fs.writeFileSync(configFile, JSON.stringify({ receiptsDir: "/tmp/agent-scratch/none" }));
-  const routes = createInfraRoutes({ sources, now: () => t, historyFile, configFile, receiptDays: over.receiptDays ?? (async () => [{ date: "2026-12-01" }]), dashboardWaitMs: 20 });
+  const snoozeFile = path.join(scratch, `z-${Math.random().toString(36).slice(2)}.json`);
+  const routes = createInfraRoutes({ sources, now: () => t, historyFile, configFile, snoozeFile, runner: over.runner, mac: true, jobExtra: async (l) => (l === "com.josh.a" ? { plistPath: "/p/a.plist" } : null), receiptDays: over.receiptDays ?? (async () => [{ date: "2026-12-01" }]), dashboardWaitMs: 20 });
   const get = async (method = "GET") => {
     let out;
     const json = (res, code, body) => { out = { code, body }; };
     await routes.handle({ method }, {}, new URL("http://x/api/infra"), { json });
     return out;
   };
-  return { get, calls, historyFile, tick: (ms) => { t += ms; }, flush: () => new Promise((r) => setTimeout(r, 5)) };
+  const post = async (body, { method = "POST", local } = {}) => {
+    let out;
+    const json = (res, code, b) => { out = { code, body: b }; };
+    const readBody = (req, res, cb) => cb(body);
+    await routes.handle({ method }, {}, new URL("http://x/api/infra/action"), { json, readBody, local });
+    await new Promise((r) => setTimeout(r, 5));
+    return out;
+  };
+  return { get, post, calls, snoozeFile, historyFile, tick: (ms) => { t += ms; }, flush: () => new Promise((r) => setTimeout(r, 5)) };
 }
 
 const job = (over = {}) => ({ id: "j1", kind: "job", name: "J", source: "launchd", status: "ok", red: false, detail: "", lastRunAt: 100, cadence: null, link: null, runs: [], ...over });
@@ -113,4 +122,87 @@ test("config file: read once per 30 s, missing file is no config", async () => {
   assert.deepEqual((await ask(mkRoutes())).workMemory, []);
   fs.writeFileSync(configFile, JSON.stringify({ receiptsDir: "/tmp/agent-scratch/rcpts" }));
   assert.deepEqual((await ask(mkRoutes())).workMemory, [{ date: "/tmp/agent-scratch/rcpts" }]);
+});
+
+// Piece S: /api/infra/card and /api/infra/day.
+function ask(routes, pathAndQuery, method = "GET") {
+  let out;
+  return routes.handle({ method }, {}, new URL(`http://x${pathAndQuery}`), { json: (_r, code, body) => { out = { code, body }; } }).then((h) => ({ h, ...out }));
+}
+const receiptsDir = fs.mkdtempSync(path.join(scratch, "rc-"));
+const mkR = (over) => ({ id: "r", at: Date.parse("2026-12-01T10:00:00"), day: "2026-12-01", source: "claude", session: "s1", repo: "canopy", files: [], commits: [], tools: [], ...over });
+
+test("card: job label validation, 404, other kinds null, 405", async () => {
+  const routes = createInfraRoutes({ configFile: "/nope", jobExtra: async (l) => (l === "com.josh.ok" ? { id: `job:${l}`, schedule: "Every 15 min" } : null) });
+  assert.equal((await ask(routes, "/api/infra/card?id=job:evil")).code, 400);
+  assert.equal((await ask(routes, "/api/infra/card?id=job:com.josh.a/../b")).code, 400);
+  assert.equal((await ask(routes, "/api/infra/card?id=job:com.josh.gone")).code, 404);
+  assert.equal((await ask(routes, "/api/infra/card?id=job:com.josh.ok")).body.schedule, "Every 15 min");
+  assert.deepEqual((await ask(routes, "/api/infra/card?id=lake:x")).body, { id: "lake:x", schedule: null, nextRunAt: null, plistPath: null, stdout: null, stderr: null });
+  assert.equal((await ask(routes, "/api/infra/card?id=job:com.josh.ok", "POST")).code, 405);
+});
+
+test("day: groups by session, sorts, drops other days, no intent or outcome", async () => {
+  let seen;
+  const routes = createInfraRoutes({
+    configFile: "/nope", receipts: async (dir, o) => { seen = { dir, o }; return [
+      mkR({ session: "b", at: Date.parse("2026-12-01T11:00:00"), commits: ["abc1234"] }),
+      mkR({ session: "a", at: Date.parse("2026-12-01T09:00:00"), repo: "" }),
+      mkR({ session: "a", at: Date.parse("2026-12-01T09:30:00"), repo: "vault", commits: ["abc1234", "def5678"], intent: "SECRET", outcome: "SECRET" }),
+      mkR({ session: "c", day: "2026-11-30" }),
+    ]; },
+  });
+  process.env.CANOPY_WORK_MEMORY_DIR = receiptsDir;
+  try {
+    const { code, body } = await ask(routes, "/api/infra/day?date=2026-12-01");
+    assert.equal(code, 200);
+    assert.deepEqual(seen.o, { sinceDay: "2026-12-01" });
+    assert.deepEqual(body.sessions.map((s) => s.session), ["a", "b"]);
+    assert.deepEqual(body.sessions[0], { session: "a", source: "claude", repo: "vault", receipts: 2, firstAt: Date.parse("2026-12-01T09:00:00"), lastAt: Date.parse("2026-12-01T09:30:00"), commits: 2 });
+    assert.ok(!JSON.stringify(body).includes("SECRET"));
+    assert.equal((await ask(routes, "/api/infra/day?date=2026-13-01")).code, 400);
+    assert.equal((await ask(routes, "/api/infra/day")).code, 400);
+    assert.equal((await ask(routes, "/api/infra/day?date=2026-12-01", "POST")).code, 405);
+    process.env.CANOPY_WORK_MEMORY_DIR = path.join(scratch, "missing");
+    const gone = await ask(routes, "/api/infra/day?date=2026-12-01");
+    assert.deepEqual([gone.code, gone.body.sessions], [200, []]);
+    assert.ok(gone.body.note);
+  } finally { delete process.env.CANOPY_WORK_MEMORY_DIR; }
+});
+
+const spy = () => { const f = async (cmd, args) => { f.calls.push([cmd, ...args]); return ""; }; f.calls = []; return f; };
+
+test("POST /api/infra/action: 405 for other methods, 403 off the PC, 400 and 404 from validation", async () => {
+  const r = rig({ runner: spy() });
+  assert.equal((await r.post({}, { method: "PUT" })).code, 405);
+  assert.equal((await r.post({ id: "job:com.josh.a", action: "run" }, { local: false })).code, 403);
+  assert.equal((await r.post({ id: "job:com.josh.a", action: "zap" })).code, 400);
+  assert.equal((await r.post({ id: "job:com.josh.zzz", action: "run" })).code, 404);
+});
+
+test("a run uses the server plist path and busts the launchd cache", async () => {
+  const runner = spy();
+  const r = rig({ runner, sources: { launchd: () => [] } });
+  await r.get(); await r.get();
+  assert.equal(r.calls.launchd, 1);
+  const out = await r.post({ id: "job:com.josh.a", action: "pause", plistPath: "/etc/evil" });
+  assert.equal(out.body.ok, true);
+  assert.deepEqual(runner.calls[1], ["launchctl", "bootout", `gui/${process.getuid()}`, "/p/a.plist"]);
+  await r.get();
+  assert.equal(r.calls.launchd, 2);
+});
+
+test("snooze shows on the card and ends early on a new failure", async () => {
+  const state = { lastRunAt: 100, status: "failed" };
+  const r = rig({ runner: spy(), sources: { launchd: () => [job({ id: "job:com.josh.a", ...state })] } });
+  await r.get();
+  const set = await r.post({ id: "job:com.josh.a", action: "snooze", hours: 2 });
+  assert.equal(set.body.snoozedUntil, 1_000_000 + 2 * 3_600_000);
+  assert.equal((await r.get()).body.cards[0].snoozedUntil, set.body.snoozedUntil);
+  state.lastRunAt = 200; r.tick(31_000); await r.get(); await r.flush();
+  assert.equal((await r.get()).body.cards[0].snoozedUntil, null);
+  state.lastRunAt = 100; state.status = "ok";
+  const again = await r.post({ id: "job:com.josh.a", action: "snooze", hours: 1 });
+  r.tick(3_600_001 + 31_000); await r.get(); await r.flush();
+  assert.equal((await r.get()).body.cards[0].snoozedUntil, null, "expired: " + again.body.snoozedUntil);
 });

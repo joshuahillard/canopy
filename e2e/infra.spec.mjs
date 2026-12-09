@@ -1,4 +1,4 @@
-// Infrastructure page against a synthetic /api/infra payload: red tiles first, the 14-run rail, the red count, and the layout checks.
+// Infrastructure Systems tab against synthetic /api/infra, /api/infra/card and /api/infra/day payloads: the list and detail pane, actions, cues, filters, keys, URL history, Open log, Work Memory day, layout checks.
 // From the repo root after `cd web && npm run build`:
 //   INFRA_SHOTS=/tmp/agent-scratch/shots web/node_modules/.bin/playwright test --config playwright.config.mjs e2e/infra.spec.mjs --project default
 import { test, expect } from '../web/node_modules/@playwright/test/index.mjs';
@@ -31,42 +31,109 @@ test.afterAll(async () => {
 });
 
 const attention = () => fixture.cards.filter((c) => c.red || c.status === 'late').length;
-const open = async (page) => {
+const extra = { id: 'job:backup-failed', schedule: 'Daily at 3:00', nextRunAt: Date.now() + 3_600_000, plistPath: '/tmp/x.plist',
+  stdout: { path: '/tmp/agent-scratch/backup.log', exists: true, lines: ['started', 'copying', 'exit 1'] }, stderr: null };
+const day = { date: '2026-12-01', sessions: [{ session: 's1', source: 'claude', repo: 'acme/tools', receipts: 4, commits: 2, firstAt: Date.now() - 7_200_000, lastAt: Date.now() - 3_600_000 }] };
+let opened, acted;
+const open = async (page, q = '') => {
+  opened = []; acted = [];
+  await page.route('**/api/infra/action', async (route) => { const b = route.request().postDataJSON(); acted.push(b); await new Promise((r) => setTimeout(r, 300)); return route.fulfill({ json: { ok: true, action: b.action, ...(b.action === 'snooze' ? { snoozedUntil: Date.now() + b.hours * 3_600_000 } : {}) } }); });
+  await page.route('**/api/workgraph/attention', (route) => route.fulfill({ json: { count: 0, items: [] } }));
   await page.route('**/api/infra', (route) => route.fulfill({ json: fixture }));
-  await page.goto(`${base}/?view=infra`);
+  await page.route('**/api/infra/card?**', (route) => route.fulfill({ json: { ...extra, id: new URL(route.request().url()).searchParams.get('id') } }));
+  await page.route('**/api/infra/day?**', (route) => route.fulfill({ json: day }));
+  await page.route('**/api/workgraph/graph', (route) => route.fulfill({ json: { kinds: ['note'], nodes: [['Ops/com.example.backup-failed runbook.md', 0, 'Backup runbook']] } }));
+  await page.route('**/api/open-path', (route) => { opened.push(route.request().postDataJSON()); return route.fulfill({ json: { ok: true } }); });
+  await page.goto(`${base}/?view=infra${q}`);
   await expect(page.getByRole('heading', { name: 'Infrastructure', level: 1 })).toBeVisible();
+  await expect(page.locator('[data-card]').first()).toBeVisible();
 };
 const checks = async (page) => {
   expect(await minFontSize(page)).toEqual([]);
   expect(await primaryTextColor(page, ['body', '.ifr-name', '.ifr-title', '.nk-page-title'])).toEqual([]);
   expect(await noClipping(page, '.ifr-page')).toEqual([]);
 };
+const param = (page, k) => new URL(page.url()).searchParams.get(k);
 
-test('red tiles first, a tile fills the rail with 14 runs', async ({ page }) => {
+test('filters: counts, status and source push history, search replaces, back restores', async ({ page }) => {
   await open(page);
   await expect(page.locator('.nk-page-sub')).toContainText(`${attention()} need attention`);
-  await expect(page.locator('.nk-page-sub')).toContainText('15 jobs, 3 dashboards, 3 lake sources, 1 dataset');
-  await expect(page.getByText('claude.ai routines').first()).toBeVisible();
-  const first = await page.locator('.ifr-tile').first().getAttribute('data-card');
-  expect(fixture.cards.find((c) => c.id === first).red).toBe(true);
-  await expect(page.locator('.ifr-tile')).toHaveCount(fixture.cards.length);
+  await page.getByRole('radio', { name: new RegExp(`^Needs attention ${attention()}$`) }).click();
+  await expect(page.locator('[data-card]')).toHaveCount(attention());
+  await page.getByRole('group', { name: 'Source' }).getByRole('button', { name: /^launchd/ }).click();
+  expect(param(page, 'src')).toBe('launchd');
+  await page.keyboard.press('/');
+  await expect(page.getByRole('searchbox', { name: 'Search systems' })).toBeFocused();
+  await page.keyboard.type('backup');
+  await expect(page.locator('[data-card]')).toHaveCount(1);
+  await page.goBack();
+  expect(param(page, 'src')).toBeNull();
+  expect(param(page, 'status')).toBe('attention');
+  await page.goBack();
+  await expect(page.locator('[data-card]')).toHaveCount(fixture.cards.length);
   await checks(page);
-  await page.locator('[data-card="job:long-task"]').click();
-  const rail = page.getByRole('complementary', { name: 'com.example.long-task details' });
-  await expect(rail.locator('.ifr-run')).toHaveCount(14);
-  await expect(rail).toContainText('Running now');
-  await page.locator('[data-card="dataset:warehouse"]').click();
-  await expect(page.locator('aside.ifr-rail .ifr-code')).toContainText('security add-generic-password');
-  await expect(page.getByRole('button', { name: 'Copy command' })).toBeVisible();
 });
 
-test('the Work graph tab loads the graph and the URL carries the tab', async ({ page }) => {
+test('list and pane: keys move, detail shows schedule, log and notes, Open log posts', async ({ page }) => {
   await open(page);
+  await expect(page.getByRole('listbox', { name: 'Systems' })).toBeVisible();
+  await page.locator('[data-card="job:backup-failed"]').click();
+  expect(param(page, 'card')).toBe('job:backup-failed');
+  const pane = page.getByRole('complementary', { name: 'com.example.backup-failed details' });
+  await expect(pane).toContainText('Daily at 3:00');
+  await expect(pane.locator('.ifr-log')).toContainText('exit 1');
+  await expect(pane).toContainText('Backup runbook');
+  await expect(pane.locator('.ifr-run')).toHaveCount(14);
+  await pane.getByRole('button', { name: 'Open log' }).click();
+  await expect.poll(() => opened.length).toBe(1);
+  expect(opened[0].href).toContain('backup.log');
+  await page.locator('body').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('j');
+  await expect(page.locator('[role=option][aria-selected=true]')).not.toHaveAttribute('data-card', 'job:backup-failed');
+  await checks(page);
+});
+
+test('Work Memory bar opens that day', async ({ page }) => {
+  await open(page);
+  await page.locator('.ifr-bar').last().click();
+  expect(param(page, 'day')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  await expect(page.getByText('acme/tools')).toBeVisible();
+});
+
+test('the Work graph tab loads the graph and keeps the graph nav param', async ({ page }) => {
+  await open(page, '&nav=b&status=attention');
+  await page.unroute('**/api/workgraph/graph'); // the graph view needs the full server payload, not the related-notes stub
   await page.getByRole('radio', { name: 'Work graph' }).click();
   await expect(page.locator('.wg-root')).toBeVisible();
-  expect(page.url()).toContain('tab=graph');
-  await page.getByRole('radio', { name: 'Systems' }).click();
-  await expect(page.locator('.ifr-tile').first()).toBeVisible();
+  expect(param(page, 'tab')).toBe('graph');
+  expect(param(page, 'nav')).toBe('b');
+  expect(param(page, 'status')).toBeNull();
+  await page.goBack();
+  expect(param(page, 'status')).toBe('attention');
+});
+
+test('actions: Run now confirms inline, Pause confirms in a dialog, Snooze picks hours, all post to the action route', async ({ page }) => {
+  await open(page, '&card=job:backup-failed');
+  const pane = page.getByRole('complementary', { name: 'com.example.backup-failed details' });
+  await pane.getByRole('button', { name: 'Run now' }).click();
+  await pane.getByRole('group', { name: 'Confirm Run now' }).getByRole('button', { name: 'Run now' }).click();
+  await expect(pane.getByRole('status')).toBeVisible();
+  await pane.getByRole('button', { name: 'Pause' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Pause com.example.backup-failed?');
+  await checks(page);
+  await dialog.getByRole('button', { name: 'Pause' }).click();
+  await pane.getByRole('button', { name: 'Snooze' }).click();
+  await pane.getByRole('group', { name: 'Snooze for' }).getByRole('button', { name: '4 h', exact: true }).click();
+  await expect.poll(() => acted.map((a) => a.action)).toEqual(['run', 'pause', 'snooze']);
+  expect(acted[2]).toMatchObject({ id: 'job:backup-failed', hours: 4 });
+});
+
+test('cues: failed cards carry the status edge, the nav row and tab show the attention count', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('[data-card="job:backup-failed"].cue-failed')).toBeVisible();
+  await expect(page.getByRole('radio', { name: new RegExp(`^Systems ${attention()}`) })).toBeVisible();
+  await expect(page.getByRole('navigation').getByText(String(attention()), { exact: true }).first()).toBeVisible();
 });
 
 const shots = process.env.INFRA_SHOTS;
@@ -76,7 +143,6 @@ for (const [w, h] of [[1712, 1000], [2560, 1440]]) {
     fs.mkdirSync(shots, { recursive: true });
     await page.setViewportSize({ width: w, height: h });
     await open(page);
-    await expect(page.locator('.ifr-tile').first()).toBeVisible();
     await checks(page);
     await page.screenshot({ path: path.join(shots, `fixture-${w}.png`), fullPage: false });
   });

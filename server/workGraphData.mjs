@@ -7,6 +7,9 @@ import { readJson } from "./jsonFile.mjs";
 const SKIP = ["Data Lake/00-raw", "90 Archive", ".obsidian", "_System/run-state"];
 const TICKET = /\b[A-Z]{2,8}-\d+\b/;
 const DAY_MS = 86_400_000;
+export const STALE_TICKET_DAYS = 7;
+export const STALE_CUSTOMER_DAYS = 30;
+const CURATED_CUSTOMERS = "Data Lake/20-curated/customers/";
 export const stats = { noteReads: 0, receiptReads: 0 };
 
 const vaultCache = new Map(); // root -> { sig, scan }
@@ -59,6 +62,10 @@ export function extractLinks(text) {
 }
 
 const asList = (v) => (Array.isArray(v) ? v : v ? [v] : []);
+const first = (v) => String(asList(v)[0] ?? "");
+const dateOf = (v) => /^\d{4}-\d{2}-\d{2}/.exec(first(v))?.[0] ?? "";
+const ticketOf = (...vals) => { for (const v of vals) { const m = TICKET.exec(asList(v).join(" ")); if (m) return m[0]; } return ""; };
+const linkTarget = (v) => /\[\[([^\]|#]+)/.exec(first(v))?.[1].trim().replace(/\.md$/i, "") ?? "";
 
 function walk(root) {
   const files = [];
@@ -75,7 +82,7 @@ function walk(root) {
   return files;
 }
 
-/** { notes: [{ path, kind, title }], links: [[a, b]], kinds, index: Map(path -> idx) }, cached by file count and max mtime. */
+/** { notes: [{ path, kind, title, status, type, updated, ticketKey, sourceRef, lastSynced }], links: [[a, b]], kinds, index: Map(path -> idx) }, cached by file count and max mtime. */
 export function scanVault(root) {
   const files = walk(root);
   let max = 0;
@@ -85,6 +92,7 @@ export function scanVault(root) {
   const hit = vaultCache.get(root);
   if (hit?.sig === sig) return hit.scan;
 
+  const fileSet = new Set(files);
   const notes = [];
   const raw = [];
   for (const f of files) {
@@ -93,7 +101,21 @@ export function scanVault(root) {
     const fm = parseFrontmatter(text);
     if (!fm?.node_kind) continue;
     const extra = ["project", "customer"].flatMap((k) => asList(fm[k]).map((v) => (v.includes("[[") ? null : v))).filter(Boolean);
-    notes.push({ path: f, kind: String(fm.node_kind), title: fm.title || path.basename(f, ".md"), aliases: asList(fm.aliases) });
+    const kind = String(fm.node_kind);
+    const sourceRef = linkTarget(fm.source_ref);
+    let lastSynced = "";
+    const curated = `${sourceRef}.md`;
+    if (kind === "customer" && curated.startsWith(CURATED_CUSTOMERS) && !curated.includes("..") && fileSet.has(curated)) {
+      stats.noteReads++;
+      lastSynced = dateOf(parseFrontmatter(fs.readFileSync(path.join(root, curated), "utf8"))?.last_synced);
+    }
+    notes.push({
+      path: f, kind, title: fm.title || path.basename(f, ".md"), aliases: asList(fm.aliases),
+      status: first(fm.status).toLowerCase(), type: first(fm.type).toLowerCase(),
+      updated: ["last_updated", "updated", "date"].map((k) => dateOf(fm[k])).find(Boolean) ?? "",
+      ticketKey: ticketOf(fm.ticket, fm.linear, fm.clickup, fm.title, path.basename(f, ".md")),
+      sourceRef, lastSynced,
+    });
     raw.push([...extractLinks(text), ...extra]);
   }
   const bySuffix = new Map();
@@ -103,7 +125,7 @@ export function scanVault(root) {
     for (let s = segs.length - 1; s >= 0; s--) { const k = segs.slice(s).join("/").toLowerCase(); if (!bySuffix.has(k)) bySuffix.set(k, i); }
     for (const a of n.aliases) { const k = a.toLowerCase(); if (!byAlias.has(k)) byAlias.set(k, i); }
   });
-  const seen = new Set();
+  const seen = new Map();
   const links = [];
   raw.forEach((targets, a) => {
     for (const t of targets) {
@@ -111,9 +133,11 @@ export function scanVault(root) {
       const b = bySuffix.get(k) ?? byAlias.get(k);
       if (b == null || b === a) continue;
       const key = a < b ? `${a},${b}` : `${b},${a}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      links.push([a, b]);
+      const prev = seen.get(key);
+      if (prev) { if (prev[0] === b) prev[2] = 1; continue; }
+      const link = [a, b];
+      seen.set(key, link);
+      links.push(link);
     }
   });
   const kinds = [...new Set(notes.map((n) => n.kind))].sort();
@@ -202,7 +226,38 @@ function mapFile(file, index) {
   return null;
 }
 
-export function buildGraph({ vault, receiptsDir = path.join(vault, "Operations", "Work Memory", "receipts"), now = Date.now() }) {
+const noon = (day) => Date.parse(`${day}T12:00:00`);
+const OPEN = new Set(["open", "active", "needs-review"]);
+
+/**
+ * Attention bits per node idx: 1 ticket-quiet, 2 ask-no-ticket, 4 customer-stale. Needs `now` and n14, so it stays out of the cached scan.
+ * Tickets are not graph nodes: the only ticket evidence is a ticketKey in a note's frontmatter or title. So ticket-quiet matches few
+ * nodes, and ask-no-ticket's outlink test (a link to a note that has a ticketKey) rarely rescues one. Read both as hints.
+ * `why` is generated from counts and kinds, never from note text.
+ */
+function attention(scan, n14, now) {
+  const today = dayOf(now);
+  const age = (d) => (d ? Math.round((noon(today) - noon(d)) / DAY_MS) : null);
+  const ticketLike = scan.notes.map((x) => !!x.ticketKey);
+  const out = scan.notes.map(() => []);
+  for (const [a, b, both] of scan.links) { out[a].push(b); if (both) out[b].push(a); }
+  const attn = {};
+  scan.notes.forEach((x, i) => {
+    let r = 0;
+    const why = [];
+    const since = [];
+    const upd = age(x.updated);
+    if (x.ticketKey && OPEN.has(x.status) && n14[i] === 0 && upd != null && upd > STALE_TICKET_DAYS) { r |= 1; why.push(`ticket quiet ${upd}d`); since.push(x.updated); }
+    if ((x.kind === "output" || x.kind === "operation") && (x.type === "task" || x.type === "ask" || x.status === "open") && !x.ticketKey && !out[i].some((j) => ticketLike[j])) { r |= 2; why.push("open ask, no ticket"); since.push(x.updated || today); }
+    const synced = x.lastSynced || x.updated;
+    const old = age(synced);
+    if (x.kind === "customer" && old != null && old > STALE_CUSTOMER_DAYS) { r |= 4; why.push(`customer data ${old}d old`); since.push(synced); }
+    if (r) attn[i] = { r, since: since.sort()[0], why: why.join("; ") };
+  });
+  return attn;
+}
+
+export function buildGraph({ vault, receiptsDir = path.join(vault, "Operations", "Work Memory", "receipts"), now = Date.now(), snoozed = {} }) {
   const scan = scanVault(vault);
   const n = scan.notes.length;
   const heatDays = lastDays(now, 365);
@@ -216,11 +271,14 @@ export function buildGraph({ vault, receiptsDir = path.join(vault, "Operations",
   const n14 = new Array(n).fill(0);
   const commits = {};
   const sessions = new Map();
+  const dayNodes = {};
   for (const r of receipts.sort((a, b) => b.at - a.at)) {
     const h = heat.get(r.day);
     if (h) { h.total++; h.commits += r.commits.length; }
     if (r.session) {
-      const s = sessions.get(r.session) ?? { ask: false, ticket: false, shipped: false };
+      const s = sessions.get(r.session) ?? { ask: false, ticket: false, shipped: false, day: r.day, repo: "", shas: new Set() };
+      if (!s.repo) s.repo = r.repo;
+      for (const c of r.commits) s.shas.add(c);
       if (r.source !== "external-activity") s.ask = true;
       if (r.ticket) s.ticket = true;
       if (r.commits.length) s.shipped = true;
@@ -232,13 +290,16 @@ export function buildGraph({ vault, receiptsDir = path.join(vault, "Operations",
         if (!row) act.set(idx, (row = [idx, ...new Array(actDays.length).fill(0)]));
         row[1 + actAt.get(r.day)]++;
       }
+      if (r.day >= heatDays[0]) { const set = (dayNodes[r.day] ??= new Set()); if (set.size < 200) set.add(idx); }
       if (r.day >= n14From && r.day <= dayOf(now)) n14[idx]++;
       const list = (commits[idx] ??= []);
       for (const sha of r.commits) if (list.length < 20 && !list.some((c) => c[0] === sha)) list.push([sha, r.day, r.repo]);
     }
   }
   const flow = { asks: 0, tickets: 0, shipped: 0, askToTicket: 0, askToShipped: 0, ticketToShipped: 0 };
-  for (const s of sessions.values()) {
+  const flowRows = [];
+  for (const [id, s] of sessions) {
+    if (flowRows.length < 400) flowRows.push([id.slice(0, 8), s.day, s.repo, (s.ask ? 1 : 0) | (s.ticket ? 2 : 0) | (s.shipped ? 4 : 0), s.shas.size]);
     if (s.ask) flow.asks++;
     if (s.ticket) flow.tickets++;
     if (s.shipped) flow.shipped++;
@@ -250,11 +311,16 @@ export function buildGraph({ vault, receiptsDir = path.join(vault, "Operations",
     kinds: scan.kinds,
     nodes: scan.notes.map((x) => [x.path, scan.kinds.indexOf(x.kind), x.title]),
     links: scan.links,
+    vault: path.basename(vault),
     start: actDays[0], days: actDays.length,
     act: [...act.values()].sort((a, b) => a[0] - b[0]),
     n14,
+    attn: attention(scan, n14, now),
+    snoozed,
     heat: [...heat.values()],
     flow,
+    dayNodes: Object.fromEntries(Object.entries(dayNodes).map(([d, set]) => [d, [...set]])),
+    flowRows,
     commits,
     aliases: Object.fromEntries(scan.notes.flatMap((x, i) => (x.kind === "customer" || x.kind === "project") && x.aliases.length ? [[i, x.aliases.map(String)]] : [])),
     generated: new Date(now).toISOString(),

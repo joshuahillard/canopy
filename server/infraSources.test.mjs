@@ -22,7 +22,7 @@ const logAt = (name, ageMs) => {
 };
 
 const launchd = (rows, plists) => readLaunchd({
-  mac: true, now: () => NOW,
+  mac: true, now: () => NOW, list: () => Object.keys(plists).map((k) => `${k}.plist`),
   run: async () => `PID\tStatus\tLabel\n${rows.join("\n")}\n`,
   readPlist: async (f) => { const p = plists[path.basename(f, ".plist")]; if (!p) throw new Error("no plist"); return p; },
   stat: (p) => (fs.existsSync(p) ? fs.statSync(p) : null),
@@ -210,4 +210,70 @@ test("datasets: a table name that is not an identifier gives a failed card and n
   assert.equal(cards[0].status, "failed");
   assert.equal(cards[0].name, "Acme datasets");
   assert.equal(pg.log.ended, 0);
+});
+
+// Piece S: schedule text, next run, log tails, job extra.
+import { describeSchedule, nextRun, readLogTail, readJobExtra } from "./infraSources.mjs";
+
+test("describeSchedule reads interval and calendar plists", () => {
+  assert.equal(describeSchedule({ StartInterval: 900 }), "Every 15 min");
+  assert.equal(describeSchedule({ StartCalendarInterval: [1, 2, 3, 4, 5].map((Weekday) => ({ Weekday, Hour: 8, Minute: 30 })) }), "Weekdays at 8:30");
+  assert.equal(describeSchedule({ StartCalendarInterval: { Hour: 6 } }), "Daily at 6:00");
+  assert.equal(describeSchedule({ StartCalendarInterval: { Weekday: 1, Hour: 9, Minute: 5 } }), "Monday at 9:05");
+  assert.equal(describeSchedule({}), null);
+});
+
+test("nextRun: interval never before now; calendar finds earliest match; none is null", () => {
+  assert.equal(nextRun({ StartInterval: 900 }, NOW - HOUR, NOW), NOW);
+  assert.equal(nextRun({ StartInterval: 900 }, NOW - 60_000, NOW), NOW - 60_000 + 900_000);
+  const t = nextRun({ StartCalendarInterval: { Hour: 8, Minute: 30 } }, null, NOW);
+  const d = new Date(t);
+  assert.deepEqual([d.getHours(), d.getMinutes()], [8, 30]);
+  assert.ok(t > NOW && t - NOW <= DAY);
+  const wk = new Date(nextRun({ StartCalendarInterval: { Weekday: 3, Hour: 1, Minute: 0 } }, null, NOW));
+  assert.equal(wk.getDay(), 3);
+  assert.equal(nextRun({}, null, NOW), null);
+});
+
+test("readLogTail returns the last 60 lines of 64 KB, and nothing outside home", () => {
+  const home = fs.mkdtempSync(path.join(tmp, "home-"));
+  const f = path.join(home, "big.log");
+  fs.writeFileSync(f, Array.from({ length: 20_000 }, (_, i) => `line ${i}`).join("\n") + "\n");
+  const t = readLogTail(f, home);
+  assert.equal(t.exists, true);
+  assert.equal(t.lines.length, 60);
+  assert.equal(t.lines.at(-1), "line 19999");
+  const outside = fs.mkdtempSync(path.join(tmp, "out-"));
+  fs.writeFileSync(path.join(outside, "x.log"), "secret\n");
+  assert.deepEqual(readLogTail(path.join(outside, "x.log"), home).lines, []);
+  assert.equal(readLogTail(path.join(home, "none.log"), home).exists, false);
+});
+
+test("readJobExtra assembles a job, and null for a missing plist", async () => {
+  const home = fs.mkdtempSync(path.join(tmp, "home2-"));
+  const out = path.join(home, "o.log");
+  fs.writeFileSync(out, "a\nb\n");
+  const readPlist = async (f) => { if (!f.endsWith("com.josh.a.plist")) throw new Error("no"); return { StartInterval: 900, StandardOutPath: out, StandardErrorPath: path.join(home, "e.log") }; };
+  const x = await readJobExtra("com.josh.a", { agentsDir: "/agents", readPlist, now: () => NOW, home });
+  assert.equal(x.schedule, "Every 15 min");
+  assert.equal(x.plistPath, "/agents/com.josh.a.plist");
+  assert.deepEqual(x.stdout.lines, ["a", "b"]);
+  assert.deepEqual(x.stderr, { path: path.join(home, "e.log"), exists: false, lines: [] });
+  assert.ok(x.nextRunAt >= NOW);
+  assert.equal(await readJobExtra("com.josh.zz", { agentsDir: "/agents", readPlist, now: () => NOW, home }), null);
+});
+
+test("launchd: paused when the plist exists but launchctl does not list it; cadenceSec from the plist", async () => {
+  const plists = {
+    "com.josh.live": { StartInterval: 900 },
+    "com.josh.off": { StartCalendarInterval: { Weekday: 1, Hour: 6 } },
+    "com.josh.hourly": { StartCalendarInterval: { Minute: 5 } },
+    "com.josh.daily": { StartCalendarInterval: { Hour: 6 } },
+    "com.josh.keep": {},
+  };
+  const cards = await launchd(["-\t0\tcom.josh.live", "-\t0\tcom.josh.hourly", "-\t0\tcom.josh.daily", "-\t0\tcom.josh.keep"], plists);
+  assert.equal(byName(cards, "off").paused, true);
+  assert.equal(byName(cards, "off").status, "unknown");
+  assert.equal(byName(cards, "live").paused, false);
+  assert.deepEqual(["live", "off", "hourly", "daily", "keep"].map((n) => byName(cards, n).cadenceSec), [900, 604800, 3600, 86400, null]);
 });

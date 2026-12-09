@@ -9,10 +9,10 @@ const DAY = 86_400_000;
 const MAX_RUNS = 14;
 const TABLE_NAME = /^[a-z_][a-z0-9_]*$/i;
 
-// Read-only commands only. Output is returned as text; a failure throws its first stderr line.
-const defaultRun = (cmd, args, opts = {}) => new Promise((resolve, reject) => {
+// argv only, no shell, with a timeout. Output is returned as text; a failure throws its first stderr line.
+export const defaultRun = (cmd, args, opts = {}) => new Promise((resolve, reject) => {
   const [file, argv, o] = platform.runCommand(platform.cliDirs(cmd).find((f) => fs.existsSync(f)) ?? cmd, args);
-  execFile(file, argv, { ...o, cwd: os.tmpdir(), timeout: opts.timeout ?? 20_000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+  execFile(file, argv, { ...o, cwd: opts.cwd ?? os.tmpdir(), timeout: opts.timeout ?? 20_000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
     if (err) reject(new Error(String(stderr || err.message).trim().split("\n")[0] || "failed"));
     else resolve(String(stdout));
   });
@@ -47,23 +47,97 @@ export function cadenceOf(plist) {
   return { seconds: 86_400, text: "daily" };
 }
 
+/** Seconds between runs for the cards: an interval, hourly, daily or weekly calendar entry, else null. */
+export function cadenceSec(plist) {
+  if (plist.StartInterval) return plist.StartInterval;
+  const entries = [plist.StartCalendarInterval].flat().filter(Boolean);
+  if (!entries.length) return null;
+  if (entries.some((c) => c.Hour === undefined)) return 3600;
+  const days = new Set(entries.map((c) => c.Weekday).filter((d) => d !== undefined));
+  return days.size === 0 ? 86_400 : days.size === 1 ? 604_800 : null;
+}
+
+const defaultAgentsDir = path.join(os.homedir(), "Library", "LaunchAgents");
+const defaultReadPlist = async (file) => JSON.parse(await defaultRun("plutil", ["-convert", "json", "-o", "-", file]));
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** Schedule text from a plist: "Every 15 min", "Weekdays at 8:30", or null when there is none. */
+export function describeSchedule(plist) {
+  if (plist.StartInterval) return cadenceOf(plist).text.replace(/^./, (c) => c.toUpperCase());
+  const entries = [plist.StartCalendarInterval].flat().filter(Boolean);
+  if (!entries.length) return null;
+  const days = [...new Set(entries.map((c) => c.Weekday).filter((d) => d !== undefined).map((d) => d % 7))].sort();
+  const day = !days.length ? "Daily" : days.join() === "1,2,3,4,5" ? "Weekdays" : days.map((d) => DAY_NAMES[d]).join(", ");
+  const times = entries.map((c) => (c.Hour === undefined ? `hourly at :${String(c.Minute ?? 0).padStart(2, "0")}` : `${c.Hour}:${String(c.Minute ?? 0).padStart(2, "0")}`));
+  return `${day} at ${[...new Set(times)].join(", ")}`;
+}
+
+/** Next run in epoch ms: interval gives last + interval (never before now), calendar gives the earliest match in 8 days (missing keys match anything). */
+export function nextRun(plist, lastRunAt, now) {
+  if (plist.StartInterval) return Math.round(Math.max((lastRunAt ?? now) + plist.StartInterval * 1000, now));
+  const entries = [plist.StartCalendarInterval].flat().filter(Boolean);
+  if (!entries.length) return null;
+  const at = new Date(Math.floor(now / 60_000) * 60_000 + 60_000);
+  for (let i = 0; i < 8 * 1440; i++, at.setMinutes(at.getMinutes() + 1)) {
+    const hit = entries.some((c) => (c.Month ?? at.getMonth() + 1) === at.getMonth() + 1 && (c.Day ?? at.getDate()) === at.getDate()
+      && (c.Weekday === undefined || c.Weekday % 7 === at.getDay()) && (c.Hour ?? at.getHours()) === at.getHours() && (c.Minute ?? at.getMinutes()) === at.getMinutes());
+    if (hit) return at.getTime();
+  }
+  return null;
+}
+
+/** Last 60 lines of the last 64 KB of a log. Paths outside the home folder are not read. */
+export function readLogTail(file, home = os.homedir()) {
+  const out = { path: file, exists: false, lines: [] };
+  try {
+    const real = fs.realpathSync(file), root = fs.realpathSync(home);
+    if (!real.startsWith(root + path.sep)) return out;
+    const size = fs.statSync(real).size, start = Math.max(0, size - 65_536), buf = Buffer.alloc(size - start);
+    const fd = fs.openSync(real, "r");
+    try { fs.readSync(fd, buf, 0, buf.length, start); } finally { fs.closeSync(fd); }
+    const lines = buf.toString("utf8").split("\n");
+    if (start > 0) lines.shift();
+    if (lines.at(-1) === "") lines.pop();
+    return { path: file, exists: true, lines: lines.slice(-60) };
+  } catch { return out; }
+}
+
+/** CardExtra for a job label, or null when its plist is missing. */
+export async function readJobExtra(label, { agentsDir = defaultAgentsDir, readPlist = defaultReadPlist, stat = defaultStat, now = Date.now, home } = {}) {
+  const plistPath = path.join(agentsDir, `${label}.plist`);
+  let plist;
+  try { plist = await readPlist(plistPath); } catch { return null; }
+  const times = [plist.StandardOutPath, plist.StandardErrorPath].filter(Boolean).map((p) => stat(p)?.mtimeMs).filter(Number.isFinite);
+  const tail = (p) => (p ? readLogTail(p, home) : null);
+  return {
+    id: `job:${label}`, schedule: describeSchedule(plist), nextRunAt: nextRun(plist, times.length ? Math.max(...times) : null, now()),
+    plistPath, stdout: tail(plist.StandardOutPath), stderr: tail(plist.StandardErrorPath),
+  };
+}
+
 export async function readLaunchd({
-  run = defaultRun, agentsDir = path.join(os.homedir(), "Library", "LaunchAgents"), stat = defaultStat, now = Date.now, mac = platform.mac,
+  run = defaultRun, agentsDir = defaultAgentsDir, stat = defaultStat, now = Date.now, mac = platform.mac,
   readPlist = async (file) => JSON.parse(await run("plutil", ["-convert", "json", "-o", "-", file])),
+  list = (dir) => { try { return fs.readdirSync(dir); } catch { return []; } },
 } = {}) {
   if (!mac) return [card({ id: "job:gap", kind: "gap", name: "launchd", source: "launchd", status: "unknown", detail: "launchd needs macOS" })];
   const rows = parseLaunchctl(await run("launchctl", ["list"])).filter((r) => /^com\.josh(hillard)?\./.test(r.label));
-  return Promise.all(rows.map(async (r) => {
+  // A plist whose label launchctl no longer lists is a paused job.
+  const loaded = new Set(rows.map((r) => r.label));
+  const paused = list(agentsDir).filter((f) => f.endsWith(".plist") && /^com\.josh(hillard)?\./.test(f) && !loaded.has(f.slice(0, -6)))
+    .map((f) => ({ pid: null, exit: 0, label: f.slice(0, -6), paused: true }));
+  return Promise.all([...rows, ...paused].map(async (r) => {
     const plist = await readPlist(path.join(agentsDir, `${r.label}.plist`)).catch(() => ({}));
     const times = [plist.StandardOutPath, plist.StandardErrorPath].filter(Boolean).map((p) => stat(p)?.mtimeMs).filter(Number.isFinite);
     const lastRunAt = times.length ? Math.max(...times) : null;
     const cad = cadenceOf(plist);
     let status = "ok", detail = lastRunAt ? `Last log ${ago(now() - lastRunAt)}` : "";
-    if (r.pid) { status = "running"; detail = `Running, pid ${r.pid}`; }
+    if (r.paused) { status = "unknown"; detail = "Paused"; }
+    else if (r.pid) { status = "running"; detail = `Running, pid ${r.pid}`; }
     else if (r.exit !== 0) { status = "failed"; detail = `Last exit ${r.exit}`; }
     else if (lastRunAt === null) { status = "unknown"; detail = "Never run"; }
     else if (cad && now() - lastRunAt > 2 * cad.seconds * 1000) { status = "late"; detail = `Late, last log ${ago(now() - lastRunAt)}`; }
-    return card({ id: `job:${r.label}`, kind: "job", name: r.label.replace(/^com\.josh(hillard)?\./, ""), source: "launchd", status, detail, lastRunAt, cadence: cad?.text ?? null });
+    return card({ id: `job:${r.label}`, kind: "job", name: r.label.replace(/^com\.josh(hillard)?\./, ""), source: "launchd", status, detail, lastRunAt, cadence: cad?.text ?? null, cadenceSec: cadenceSec(plist), paused: !!r.paused });
   }));
 }
 

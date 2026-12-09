@@ -58,3 +58,19 @@ test("on macOS a .app folder is revealed, never launched, whatever its case or t
     assert.equal(calls[3].length, 1);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("reveal forces open -R, even for a viewed file type or a plain folder", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "canopy-openpath-"));
+  try {
+    const md = path.join(dir, "note.md");
+    fs.writeFileSync(md, "x");
+    const calls = [];
+    const spawn = (cmd, args) => { calls.push([cmd, args]); const c = new EventEmitter(); c.unref = () => {}; setImmediate(() => c.emit("spawn")); return c; };
+    assert.equal((await openPath(pathToFileURL(md).href, { spawn, plat: mac })).opened, "file");
+    assert.equal((await openPath(pathToFileURL(md).href, { spawn, plat: mac, reveal: true })).opened, "revealed");
+    assert.equal((await openPath(pathToFileURL(dir).href, { spawn, plat: mac, reveal: true })).opened, "revealed");
+    assert.deepEqual(calls[0][1], [md]);
+    assert.deepEqual(calls[1], ["open", ["-R", md]]);
+    assert.deepEqual(calls[2][1][0], "-R");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

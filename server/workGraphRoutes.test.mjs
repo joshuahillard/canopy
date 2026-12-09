@@ -1,10 +1,12 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { json } from "./http.mjs";
 import { createWorkGraph } from "./workGraphRoutes.mjs";
+import { noteFile } from "./workGraphActions.mjs";
 
 const roots = [];
 const mk = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "wg-route-")); roots.push(d); return d; };
@@ -12,9 +14,10 @@ after(() => { for (const d of roots) fs.rmSync(d, { recursive: true, force: true
 
 const NOW = new Date(2026, 5, 15, 12, 0, 0).getTime();
 
-async function call(wg, method, target) {
+async function call(wg, method, target, body) {
   const res = { head: null, body: "", writeHead(c, h) { this.head = { c, h }; }, end(b) { this.body = b; } };
-  const handled = await wg.handle({ method }, res, new URL(target, "http://x"), { json });
+  const readBody = (req, r, cb) => cb(body ?? {});
+  const handled = await wg.handle({ method }, res, new URL(target, "http://x"), { json, readBody });
   return { handled, code: res.head?.c, body: res.body ? JSON.parse(res.body) : null };
 }
 
@@ -77,4 +80,89 @@ test("the env override wins and a read error is a short 500 without paths", asyn
     assert.ok(!bad.body.error.includes(path.dirname(vault)));
     assert.ok(bad.body.error.includes(path.basename(vault)));
   } finally { delete process.env.CANOPY_WORKGRAPH_VAULT; }
+});
+
+const dayName = (n) => { const d = new Date(2026, 5, 15 + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const hashTree = (dir) => {
+  const h = crypto.createHash("sha256");
+  const rec = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) { const f = path.join(d, e.name); if (e.isDirectory()) rec(f); else h.update(f).update(fs.readFileSync(f)); } };
+  rec(dir);
+  return h.digest("hex");
+};
+
+function snoozeRig() {
+  const vault = vaultWithData();
+  const snoozeFile = path.join(mk(), "workgraph-snooze.json");
+  let t = NOW;
+  const wg = createWorkGraph({ vaultPath: () => vault, now: () => t, snoozeFile });
+  return { vault, snoozeFile, wg, setNow: (v) => { t = v; } };
+}
+
+test("snooze: GET starts empty, POST sets and clears, the vault is never written", async () => {
+  const { vault, snoozeFile, wg } = snoozeRig();
+  const before = hashTree(vault);
+  assert.deepEqual((await call(wg, "GET", "/api/workgraph/snooze")).body, { snoozed: {} });
+  const set = await call(wg, "POST", "/api/workgraph/snooze", { path: "A.md", until: dayName(5) });
+  assert.equal(set.code, 200);
+  assert.deepEqual(set.body, { snoozed: { "A.md": dayName(5) } });
+  assert.deepEqual(JSON.parse(fs.readFileSync(snoozeFile, "utf8")), { "A.md": dayName(5) });
+  assert.deepEqual((await call(wg, "GET", "/api/workgraph/graph")).body.snoozed, { "A.md": dayName(5) });
+  assert.deepEqual((await call(wg, "POST", "/api/workgraph/snooze", { path: "A.md", until: null })).body, { snoozed: {} });
+  assert.deepEqual(JSON.parse(fs.readFileSync(snoozeFile, "utf8")), {});
+  assert.equal(hashTree(vault), before);
+});
+
+test("snooze: unknown path, bad date, past date and more than 90 days out are 400; exactly 90 is fine", async () => {
+  const { wg } = snoozeRig();
+  const bad = async (b) => (await call(wg, "POST", "/api/workgraph/snooze", b)).code;
+  assert.equal(await bad({ path: "Nope.md", until: dayName(1) }), 400);
+  assert.equal(await bad({ path: "../A.md", until: dayName(1) }), 400);
+  assert.equal(await bad({ path: "A.md", until: "tomorrow" }), 400);
+  assert.equal(await bad({ path: "A.md" }), 400);
+  assert.equal(await bad({ path: "A.md", until: dayName(-1) }), 400);
+  assert.equal(await bad({ path: "A.md", until: dayName(91) }), 400);
+  assert.equal(await bad({ path: "A.md", until: dayName(90) }), 200);
+  assert.equal((await call(wg, "PUT", "/api/workgraph/snooze")).code, 405);
+});
+
+test("snooze: expired entries are pruned on read and the file is rewritten", async () => {
+  const { snoozeFile, wg, setNow } = snoozeRig();
+  await call(wg, "POST", "/api/workgraph/snooze", { path: "A.md", until: dayName(2) });
+  await call(wg, "POST", "/api/workgraph/snooze", { path: "B.md", until: dayName(10) });
+  setNow(new Date(2026, 5, 17, 12).getTime());
+  assert.deepEqual((await call(wg, "GET", "/api/workgraph/snooze")).body.snoozed, { "A.md": dayName(2), "B.md": dayName(10) });
+  setNow(new Date(2026, 5, 18, 12).getTime());
+  assert.deepEqual((await call(wg, "GET", "/api/workgraph/snooze")).body.snoozed, { "B.md": dayName(10) });
+  assert.deepEqual(JSON.parse(fs.readFileSync(snoozeFile, "utf8")), { "B.md": dayName(10) });
+});
+
+test("attention: unsnoozed items only, reusing the cached build inside 30 seconds", async () => {
+  const { vault, wg, setNow } = snoozeRig();
+  const ask = (n) => fs.writeFileSync(path.join(vault, `${n}.md`), `---\nnode_kind: output\ntitle: ${n}\ntype: task\n---\nSECRET BODY\n`);
+  ask("Ask1");
+  ask("Ask2");
+  const get = async () => (await call(wg, "GET", "/api/workgraph/attention")).body;
+  assert.deepEqual(await get(), { count: 2, items: [
+    { path: "Ask1.md", title: "Ask1", kind: "output", reason: "open ask, no ticket" },
+    { path: "Ask2.md", title: "Ask2", kind: "output", reason: "open ask, no ticket" },
+  ] });
+  await call(wg, "POST", "/api/workgraph/snooze", { path: "Ask1.md", until: dayName(3) });
+  assert.deepEqual((await get()).items.map((x) => x.path), ["Ask2.md"]);
+  ask("Ask3");
+  const t = new Date(Date.now() + 120_000);
+  fs.utimesSync(path.join(vault, "Ask3.md"), t, t);
+  assert.equal((await get()).count, 1, "inside the window the last build is reused");
+  setNow(NOW + 31_000);
+  assert.equal((await get()).count, 2);
+  assert.ok(!JSON.stringify(await get()).includes("SECRET"));
+});
+
+test("noteFile rejects ..  and paths outside the scan, and a symlink", () => {
+  const vault = vaultWithData();
+  const outside = mk();
+  fs.writeFileSync(path.join(outside, "X.md"), "---\nnode_kind: output\n---\n");
+  fs.symlinkSync(path.join(outside, "X.md"), path.join(vault, "Link.md"));
+  assert.equal(noteFile(vault, "A.md"), path.join(vault, "A.md"));
+  for (const bad of ["../x.md", "a/../A.md", "Nope.md", "", null, "/etc/passwd"]) assert.throws(() => noteFile(vault, bad), { status: 400 }, String(bad));
+  assert.throws(() => noteFile(vault, "Link.md"), { status: 400 });
 });

@@ -181,6 +181,47 @@ test("file links open only for a caller on the Canopy PC, from this site", async
   assert.equal(opened.length, 1);
 });
 
+test("work graph reveal and snooze POSTs follow the open-path guard; reveal only accepts scanned notes", async () => {
+  const vault = fs.mkdtempSync(path.join(os.tmpdir(), "sec-vault-"));
+  fs.writeFileSync(path.join(vault, "Note.md"), "---\nnode_kind: output\ntitle: Note\n---\nbody\n");
+  const spawned = [];
+  const openSpawn = (cmd, args) => {
+    spawned.push([cmd, args]);
+    const child = new EventEmitter();
+    child.unref = () => {};
+    setImmediate(() => child.emit("spawn"));
+    return child;
+  };
+  const post = (port, url, extra, b) => req(port, "POST", url, { headers: { "content-type": "application/json", ...extra }, body: JSON.stringify(b) });
+  try {
+    for (const [url, b] of [["/api/workgraph/reveal", { path: "Note.md" }], ["/api/workgraph/snooze", { path: "Note.md", until: null }]]) {
+      await withServer({ isLocal: () => false, openSpawn }, async ({ port, access }) => {
+        const r = await post(port, url, { "x-canopy-token": access, origin: `http://127.0.0.1:${port}` }, b);
+        assert.equal(r.status, url.endsWith("reveal") ? 403 : 200, `${url} non-local`);
+      });
+      await withServer({ openSpawn }, async ({ port, dir }) => {
+        fs.writeFileSync(path.join(dir, "..", "vault.json"), JSON.stringify({ path: vault }));
+        assert.equal((await post(port, url, { origin: "http://evil.example" }, b)).status, 403, `${url} evil origin`);
+        assert.equal((await post(port, url, { "x-forwarded-for": "100.71.252.5" }, b)).status, 401, `${url} proxied`);
+        const ok = await post(port, url, { origin: `http://127.0.0.1:${port}` }, b);
+        assert.equal(ok.status, 200, ok.text);
+        if (url.endsWith("reveal")) assert.deepEqual(JSON.parse(ok.text), { opened: "revealed" });
+      });
+    }
+    assert.equal(spawned.length, 1);
+    assert.ok(JSON.stringify(spawned[0]).includes("Note.md"));
+    if (process.platform === "darwin") assert.deepEqual(spawned[0], ["open", ["-R", path.join(vault, "Note.md")]]);
+
+    await withServer({ openSpawn }, async ({ port, dir }) => {
+      fs.writeFileSync(path.join(dir, "..", "vault.json"), JSON.stringify({ path: vault }));
+      const local = { origin: `http://127.0.0.1:${port}` };
+      for (const p of ["Nope.md", "../Note.md", "a/../Note.md", "/etc/hosts", ""]) assert.equal((await post(port, "/api/workgraph/reveal", local, { path: p })).status, 400, p);
+      assert.equal((await post(port, "/api/workgraph/snooze", local, { path: "Nope.md", until: null })).status, 400);
+    });
+    assert.equal(spawned.length, 1, "a refused path never spawns");
+  } finally { fs.rmSync(vault, { recursive: true, force: true }); }
+});
+
 test("another device gets its own HttpOnly device cookie, kept once set", async () => {
   await withServer({ isLocal: () => false }, async ({ port, access }) => {
     const headers = { "x-canopy-token": access, origin: `http://127.0.0.1:${port}`, "content-type": "application/json" };

@@ -46,6 +46,17 @@ test("scanVault skips folders and notes without node_kind, resolves links by pat
   const name = (i) => scan.notes[i].path;
   const edges = scan.links.map(([a, b]) => [name(a), name(b)].sort().join(" | ")).sort();
   assert.deepEqual(edges, ["Hub/Acme.md | Out/Plan.md", "Hub/Roadmap.md | Out/Plan.md"]);
+  assert.ok(scan.links.every((l) => l.length === 2 && name(l[0]) === "Out/Plan.md"));
+});
+
+test("links carry direction and a trailing 1 when both notes name each other", () => {
+  const vault = mk();
+  put(vault, "A.md", note("output", "A", "", "[[B]] [[C]]"));
+  put(vault, "B.md", note("output", "B", "", "[[A]]"));
+  put(vault, "C.md", note("output", "C"));
+  const scan = scanVault(vault);
+  const ix = (p) => scan.notes.findIndex((n) => n.path === p);
+  assert.deepEqual(scan.links, [[ix("A.md"), ix("B.md"), 1], [ix("A.md"), ix("C.md")]]);
 });
 
 test("scanVault is cached until a file mtime moves", () => {
@@ -129,4 +140,86 @@ test("receipts of past days are read once; today's folder is re-read when its mt
   fs.utimesSync(path.join(rec, dayName(0)), t, t);
   buildGraph({ vault, now: NOW });
   assert.equal(stats.receiptReads, reads + 2);
+});
+
+test("payload adds vault, dayNodes and flowRows without any text fields", () => {
+  const vault = fixture();
+  const rec = path.join(vault, "Operations/Work Memory/receipts");
+  const plan = path.join(vault, "Out/Plan.md");
+  receipt(rec, dayName(2), "a", { session_id: "abcdefghij", recorded_at: at(2), evidence: { files_touched: [plan], commit_refs_observed: ["abc1234"] } });
+  receipt(rec, dayName(1), "b", { session_id: "zyxwvutsrq", recorded_at: at(1), intent: "OPS-5", evidence: {} });
+  const g = buildGraph({ vault, now: NOW });
+  const idx = g.nodes.findIndex((n) => n[0] === "Out/Plan.md");
+  assert.equal(g.vault, path.basename(vault));
+  assert.deepEqual(g.dayNodes, { [dayName(2)]: [idx] });
+  assert.deepEqual(g.flowRows, [["zyxwvuts", dayName(1), "repo", 3, 0], ["abcdefgh", dayName(2), "repo", 5, 1]]);
+  assert.ok(!JSON.stringify(g).includes("SECRET"));
+});
+
+function attnVault() {
+  const vault = mk();
+  const out = (name, extra, body = "SECRET BODY") => put(vault, `Out/${name}.md`, note("output", name, extra, body));
+  out("T8", `ticket: OPS-1\nstatus: active\nupdated: ${dayName(8)}\n`);
+  out("T7", `ticket: OPS-2\nstatus: active\nupdated: ${dayName(7)}\n`);
+  out("TBusy", `linear: OPS-3\nstatus: open\nlast_updated: ${dayName(20)}\n`);
+  out("TDone", `ticket: OPS-4\nstatus: done\nupdated: ${dayName(20)}\n`);
+  out("TNoDate", "ticket: OPS-5\nstatus: active\n");
+  out("Title OPS-6", `status: needs-review\ndate: ${dayName(9)}\n`);
+  out("Ask", "type: task\nstatus: logged\n");
+  out("OpenOnHub", "status: open\n");
+  put(vault, "Ops/OpenOp.md", note("operation", "OpenOp", "status: open\n", "SECRET BODY"));
+  put(vault, "Ops/LinkedOp.md", note("operation", "LinkedOp", "status: open\n", "[[T7]] SECRET BODY"));
+  put(vault, "Hub/Hubby.md", note("hub", "Hubby", "status: open\ntype: task\n"));
+  const cust = (name, synced, extra = "") => {
+    put(vault, `10 Hub/Customers/${name}.md`, note("customer", name, `source_ref: '[[Data Lake/20-curated/customers/${name}]]'\n${extra}`));
+    if (synced) put(vault, `Data Lake/20-curated/customers/${name}.md`, `---\ntype: customer\nlast_synced: ${synced}\n---\nSECRET BODY\n`);
+  };
+  cust("C31", dayName(31));
+  cust("C30", dayName(30));
+  cust("CNone", null);
+  cust("CUpd", null, `updated: ${dayName(40)}\n`);
+  cust("CFresh", dayName(1), `updated: ${dayName(90)}\n`);
+  const rec = path.join(vault, "Operations/Work Memory/receipts");
+  receipt(rec, dayName(2), "busy", { recorded_at: at(2), evidence: { files_touched: [path.join(vault, "Out/TBusy.md")] } });
+  return vault;
+}
+
+test("scanVault keeps status, type, updated, ticketKey, sourceRef and the curated last_synced", () => {
+  const scan = scanVault(attnVault());
+  const n = (p) => scan.notes.find((x) => x.path === p);
+  assert.deepEqual(
+    (({ status, type, updated, ticketKey }) => ({ status, type, updated, ticketKey }))(n("Out/Ask.md")),
+    { status: "logged", type: "task", updated: "", ticketKey: "" },
+  );
+  assert.equal(n("Out/T8.md").ticketKey, "OPS-1");
+  assert.equal(n("Out/TBusy.md").ticketKey, "OPS-3");
+  assert.equal(n("Out/TBusy.md").updated, dayName(20));
+  assert.equal(n("Out/Title OPS-6.md").ticketKey, "OPS-6");
+  assert.equal(n("Out/Title OPS-6.md").updated, dayName(9));
+  assert.equal(n("10 Hub/Customers/C31.md").sourceRef, "Data Lake/20-curated/customers/C31");
+  assert.equal(n("10 Hub/Customers/C31.md").lastSynced, dayName(31));
+  assert.equal(n("10 Hub/Customers/CNone.md").lastSynced, "");
+});
+
+test("attention: each reason and the 7 and 30 day boundaries", () => {
+  const vault = attnVault();
+  const g = buildGraph({ vault, now: NOW });
+  const by = Object.fromEntries(Object.entries(g.attn).map(([i, a]) => [g.nodes[i][0], a]));
+  assert.deepEqual(Object.keys(by).sort(), ["10 Hub/Customers/C31.md", "10 Hub/Customers/CUpd.md", "Ops/OpenOp.md", "Out/Ask.md", "Out/OpenOnHub.md", "Out/T8.md", "Out/Title OPS-6.md"]);
+  assert.deepEqual(by["Out/T8.md"], { r: 1, since: dayName(8), why: "ticket quiet 8d" });
+  assert.equal(by["Out/Title OPS-6.md"].r, 1);
+  assert.equal(by["Out/Ask.md"].r, 2);
+  assert.equal(by["Out/OpenOnHub.md"].r, 2);
+  assert.equal(by["Ops/OpenOp.md"].r, 2);
+  assert.deepEqual(by["10 Hub/Customers/C31.md"], { r: 4, since: dayName(31), why: "customer data 31d old" });
+  assert.equal(by["10 Hub/Customers/CUpd.md"].r, 4);
+  assert.equal(by["10 Hub/Customers/CUpd.md"].since, dayName(40));
+  for (const quiet of ["Out/T7.md", "Out/TBusy.md", "Out/TDone.md", "Out/TNoDate.md", "Ops/LinkedOp.md", "Hub/Hubby.md", "10 Hub/Customers/C30.md", "10 Hub/Customers/CNone.md", "10 Hub/Customers/CFresh.md"]) assert.equal(by[quiet], undefined, quiet);
+});
+
+test("attention carries no note text and snoozed passes through", () => {
+  const g = buildGraph({ vault: attnVault(), now: NOW, snoozed: { "Out/Ask.md": dayName(-3) } });
+  assert.deepEqual(g.snoozed, { "Out/Ask.md": dayName(-3) });
+  assert.ok(!JSON.stringify(g).includes("SECRET"));
+  assert.ok(Object.values(g.attn).every((a) => /^\d{4}-\d{2}-\d{2}$/.test(a.since) && /^[a-z0-9 ;,]+$/.test(a.why)));
 });

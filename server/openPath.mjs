@@ -20,15 +20,15 @@ export function pathFromHref(href, plat = platform) {
   return p;
 }
 
-/** Opens the path and resolves once the opener has started, so a missing opener is an error, not a crash. */
-export function openPath(href, { spawn, plat = platform }) {
+/** Opens the path and resolves once the opener has started, so a missing opener is an error, not a crash. `reveal` only ever shows it selected in its folder. */
+export function openPath(href, { spawn, plat = platform, reveal = false }) {
   const p = pathFromHref(href, plat);
   let stat;
   try { stat = fs.statSync(p); } catch { throw fail(404, `Not found: ${p}`); }
   const app = stat.isDirectory() && plat.mac && /\.app$/i.test(p.replace(/[\\/]+$/, ""));
-  const view = (stat.isDirectory() && !app) || VIEW.has(path.extname(p).toLowerCase());
+  const view = !reveal && ((stat.isDirectory() && !app) || VIEW.has(path.extname(p).toLowerCase()));
   const [cmd, args, opts] = plat.openPathCommand(p, view);
-  const how = app ? "revealed" : stat.isDirectory() ? "folder" : view ? "file" : "revealed";
+  const how = app || reveal ? "revealed" : stat.isDirectory() ? "folder" : view ? "file" : "revealed";
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { detached: true, stdio: "ignore", ...opts });
     child.once("error", (err) => reject(fail(500, `Could not open it: ${err.message}`)));
