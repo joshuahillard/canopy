@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, Inbox, KanbanSquare, LogOut, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings, ShieldCheck, Trees, Wind, Workflow } from 'lucide-react';
+import { CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, Inbox, KanbanSquare, LogOut, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Server, Settings, ShieldCheck, Trees, Wind, Workflow } from 'lucide-react';
 import { TEAM, openAudit, signOut, useAuditRoute, useTeamMe } from './team';
 import { BodyPortal, IconButton, Segmented } from './ui';
 import { useAutomationList } from './automations/api';
@@ -32,6 +32,7 @@ import { openInbox, useInboxRoute } from './inbox/route';
 import { openAutomations, useAutomationsRoute } from './automationsRoute';
 import { openBreeze, useBreezeRoute } from './breeze/route';
 import { openForest, useForestRoute } from './forest/route';
+import { openInfra, useInfraRoute } from './infra/route';
 import { CanopiesSection, FoldTitle, useFold } from './canopies/CanopiesSection';
 import { hostColor, hostLabel, hostNames, localHost } from './machines';
 import { useMachines } from './useMachines';
@@ -256,10 +257,11 @@ export function Sidebar(p: {
   const auditOn = useAuditRoute();
   const me = useTeamMe();
   const forestOn = useForestRoute() && !boardOpen && !p.settingsOpen;
+  const infraOn = useInfraRoute() && !boardOpen && !p.settingsOpen;
   // One menu item lights at a time: an open page (Settings, Board) wins over the list filter, which wins over Home.
   const boardOn = boardOpen && !p.settingsOpen;
   const inboxOn = useInboxRoute().open && !boardOpen && !p.settingsOpen;
-  const navFilter = boardOpen || inboxOn || autoOn || breezeOn || forestOn || auditOn || p.settingsOpen ? '' : filter;
+  const navFilter = boardOpen || inboxOn || autoOn || breezeOn || forestOn || infraOn || auditOn || p.settingsOpen ? '' : filter;
   const homeOn = p.home && navFilter !== '' && !['archived', STARRED_FILTER].includes(navFilter);
 
   // Folding the nav closes the rail's New project form: the nav goes inert, but the portaled form would not.
@@ -685,6 +687,10 @@ ${projectTip(r)}` : r.title}
           <button type="button" data-nav aria-current={forestOn ? 'page' : undefined} title="Forest" onClick={openForest} className={`${navCls} ${forestOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Trees size={16} />
             {!navCompact && 'Forest'}
+          </button>
+          <button type="button" data-nav aria-current={infraOn ? 'page' : undefined} title="Infrastructure" onClick={openInfra} className={`${navCls} ${infraOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
+            <Server size={16} />
+            {!navCompact && 'Infrastructure'}
           </button>
           </>}
           <button type="button" data-nav aria-current={homeOn ? 'page' : undefined} title="Chats" onClick={() => { setFilter('all'); p.onHome(); }} className={`${navCls} ${homeOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>

@@ -1,0 +1,62 @@
+/* Infrastructure page. Glass comes from .nk-panel (ui/tokens.css); sizes from tokens.css (--infra-*); status colors are the existing state tokens. */
+.ifr-page { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow-y: auto; }
+.ifr-page > * { flex: none; }
+.ifr-page .nk-page-header { margin-bottom: var(--space-r-4); }
+.ifr-board { display: flex; flex-direction: column; gap: var(--space-r-4); min-width: 0; }
+.ifr-quiet { margin: 0; font-size: var(--fs-meta); color: var(--text-2); }
+.ifr-meta { font-size: var(--fs-meta); color: var(--text-2); }
+.ifr-body { margin: 0; font-size: var(--fs-body); color: var(--text-primary); }
+.ifr-detail-text { color: var(--text-2); }
+.ifr-title { margin: 0; font-size: var(--fs-title); font-weight: var(--fw-semibold); color: var(--text-primary); }
+.ifr-sub { margin: var(--space-r-2) 0 0; font-size: var(--fs-body); font-weight: var(--fw-semibold); color: var(--text-primary); }
+.ifr-name { font-size: var(--fs-title); color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ifr-ellip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ifr-page .nk-panel-title { font-size: var(--fs-title); color: var(--text-primary); }
+
+/* Status dot and run cells: the existing state tokens, nothing new. */
+.ifr-dot { width: var(--infra-dot); height: var(--infra-dot); border-radius: 50%; flex: none; display: inline-block; background: var(--idle); }
+.ifr-dot.is-ok { background: var(--done); }
+.ifr-dot.is-running { background: var(--working); box-shadow: 0 0 0 0.25rem var(--working-glow); }
+.ifr-dot.is-late { background: var(--waiting); }
+.ifr-dot.is-failed { background: var(--stale); }
+.ifr-strip { display: inline-flex; gap: var(--space-r-1); align-items: center; flex: none; }
+.ifr-strip .ifr-meta { margin-left: var(--space-r-1); }
+.ifr-cell { width: var(--infra-cell-w); height: var(--infra-cell-h); border-radius: var(--r-chip); background: var(--idle); }
+.ifr-cell.is-ok { background: var(--done); }
+.ifr-cell.is-running { background: var(--working); }
+.ifr-cell.is-late { background: var(--waiting); }
+.ifr-cell.is-failed { background: var(--stale); }
+
+/* Red cards and panels get a hairline tinted with the red token, never a thick edge. */
+.nk-panel.ifr-red { border-color: color-mix(in srgb, var(--stale) 55%, var(--glass-edge)); }
+
+/* Tiles and the right rail. */
+.ifr-split { display: grid; grid-template-columns: minmax(0, 1fr) var(--infra-rail-w); gap: var(--space-r-4); align-items: start; }
+.ifr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--infra-tile-min), 1fr)); gap: var(--space-r-3); min-width: 0; }
+.ifr-tile { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-r-2); padding: var(--space-r-3); text-align: left; color: var(--text-primary); cursor: pointer; min-width: 0;
+  transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+.ifr-tile:hover { transform: translateY(var(--btn-lift)); box-shadow: var(--shadow-btn); }
+.ifr-tile.is-on { outline: 1px solid var(--accent-text); }
+.ifr-tile:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+.ifr-tile-head { display: flex; align-items: center; gap: var(--space-r-2); min-width: 0; max-width: 100%; }
+.ifr-tile-line { display: flex; align-items: center; gap: var(--space-r-2); min-width: 0; max-width: 100%; }
+.ifr-tile .ifr-strip { margin-top: auto; padding-top: var(--space-r-1); }
+.ifr-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.ifr-chip { font-size: var(--fs-chip); color: var(--text-primary); padding: 0 var(--space-r-2); border-radius: var(--r-chip); border: 1px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ifr-rail { position: sticky; top: 0; padding: var(--space-r-4); display: flex; flex-direction: column; gap: var(--space-r-3); min-width: 0; }
+
+/* Detail body in the rail. */
+.ifr-detail { display: flex; flex-direction: column; gap: var(--space-r-3); min-width: 0; }
+.ifr-status { display: flex; align-items: center; gap: var(--space-r-2); }
+.ifr-status-word { font-size: var(--fs-body); font-weight: var(--fw-semibold); color: var(--text-primary); }
+.ifr-fix { display: flex; align-items: center; gap: var(--space-r-2); padding: var(--space-r-2) var(--space-r-2) var(--space-r-2) var(--space-r-3); border-radius: var(--r-control); border: 1px solid var(--border); background: color-mix(in srgb, var(--lift) 4%, transparent); }
+.ifr-code { flex: 1; min-width: 0; font-family: var(--font-mono, monospace); font-size: var(--fs-meta); color: var(--text-primary); user-select: all; overflow-wrap: anywhere; }
+.ifr-runs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-r-2); }
+.ifr-run { display: flex; align-items: center; gap: var(--space-r-2); min-width: 0; }
+.ifr-run-time { font-size: var(--fs-body); color: var(--text-primary); white-space: nowrap; }
+.ifr-run-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Work Memory strip. */
+.ifr-bars { display: flex; align-items: flex-end; gap: var(--space-r-1); height: var(--infra-bar-h); }
+.ifr-bar { flex: 1; min-width: 0; height: 100%; display: flex; align-items: flex-end; }
+.ifr-bar-fill { display: block; width: 100%; border-radius: var(--r-chip); background: color-mix(in srgb, var(--accent-text) 70%, transparent); }

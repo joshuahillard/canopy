@@ -30,6 +30,7 @@
 
  --row-pad-y / --row-h-chat / --row-h-proj / --row-h-bubble  row heights: Chats column tiles, project rows, Working and Needs-you bubble rows (MonoCode session card is py-2 around two text lines, about 52 px; dense rail rows 32 px)
  --row-h-sidebar  sidebar chat rows and buttons (32 px comfortable; not the Chats column tile height)
+ --infra-*        Infrastructure page: tile min width, detail rail width, run strip cell, status dot, Work Memory bar height
 */
 :root {
   --fs-page: 24px; --fs-title: 14px; --fs-row-title: 13px; --fs-body: 13px; --fs-meta: 12.5px; --fs-quiet: 11.5px; --fs-floor: 11.5px; --fs-display: 40px;
@@ -81,3 +82,18 @@
 .nk-compact .nk-btn { padding-inline: 6px; }
 
 .nk-compact { --row-h-sidebar: 28px; }
+
+/* Chart and graph series colors: the validated dataviz categorical order (scripts/validate_palette.js, dark on #222823: all checks pass). Home charts and the Work graph node kinds use them. */
+:root {
+  --cc-1: #3987e5; --cc-2: #d95926; --cc-3: #199e70; --cc-4: #c98500; --cc-5: #d55181; --cc-6: #008300; --cc-7: #9085e9; --cc-8: #e66767;
+  --cc-other: color-mix(in srgb, var(--text-3) 70%, transparent);
+}
+:root[data-theme="light"] {
+  --cc-1: #2a78d6; --cc-2: #eb6834; --cc-3: #1baf7a; --cc-4: #eda100; --cc-5: #e87ba4; --cc-6: #008300; --cc-7: #6250d6; --cc-8: #e34948;
+}
+
+/* Infrastructure page sizes. */
+:root { --infra-tile-min: 248px; --infra-rail-w: 360px; --infra-cell-w: 8px; --infra-cell-h: 16px; --infra-dot: 8px; --infra-bar-h: 56px; }
+
+/* Work graph sizes: stat and name text, focus panel width, drawer and scrubber heights, heatmap cell, space the page chrome takes above the graph. */
+:root { --fs-stat: 20px; --fs-name: 18px; --wg-panel-w: clamp(320px, 16vw, 400px); --wg-scrub-h: 64px; --wg-drawer-h: 176px; --wg-cell: 11px; --wg-chrome: 13rem; --wg-min-h: 30rem; --wg-search-w: 220px; --wg-when-w: 150px; --wg-track-h: 44px; --wg-thumb: 14px; --wg-flow-min: 26rem; }
