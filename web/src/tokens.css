@@ -30,7 +30,7 @@
 
  --row-pad-y / --row-h-chat / --row-h-proj / --row-h-bubble  row heights: Chats column tiles, project rows, Working and Needs-you bubble rows (MonoCode session card is py-2 around two text lines, about 52 px; dense rail rows 32 px)
  --row-h-sidebar  sidebar chat rows and buttons (32 px comfortable; not the Chats column tile height)
- --infra-*        Infrastructure page: tile min width, detail rail width, run strip cell, status dot, Work Memory bar height
+ --infra-*        Infrastructure page: run strip cell, status dot, Work Memory bar height, Systems list width, log tail height, detail max width
 */
 :root {
   --fs-page: 24px; --fs-title: 14px; --fs-row-title: 13px; --fs-body: 13px; --fs-meta: 12.5px; --fs-quiet: 11.5px; --fs-floor: 11.5px; --fs-display: 40px;
@@ -93,7 +93,10 @@
 }
 
 /* Infrastructure page sizes. */
-:root { --infra-tile-min: 248px; --infra-rail-w: 360px; --infra-cell-w: 8px; --infra-cell-h: 16px; --infra-dot: 8px; --infra-bar-h: 56px; }
+:root { --infra-cell-w: 8px; --infra-cell-h: 16px; --infra-dot: 8px; --infra-bar-h: 56px; --infra-list-w: clamp(320px, 30vw, 520px); --infra-log-h: 240px; --infra-detail-max: 880px; }
 
 /* Work graph sizes: stat and name text, focus panel width, drawer and scrubber heights, heatmap cell, space the page chrome takes above the graph. */
-:root { --fs-stat: 20px; --fs-name: 18px; --wg-panel-w: clamp(320px, 16vw, 400px); --wg-scrub-h: 64px; --wg-drawer-h: 176px; --wg-cell: 11px; --wg-chrome: 13rem; --wg-min-h: 30rem; --wg-search-w: 220px; --wg-when-w: 150px; --wg-track-h: 44px; --wg-thumb: 14px; --wg-flow-min: 26rem; }
+:root { --fs-stat: 20px; --fs-name: 18px; --wg-panel-w: clamp(320px, 16vw, 400px); --wg-scrub-h: 64px; --wg-drawer-h: 176px; --wg-cell: 11px; --wg-chrome: 13rem; --wg-min-h: 30rem; --wg-search-w: 220px; --wg-when-w: 150px; --wg-track-h: 44px; --wg-thumb: 14px; --wg-flow-min: 26rem; --wg-chip-h: 28px; --wg-hits-w: 320px; --wg-hint-w: calc(100% - 2 * var(--space-4)); --wg-busy-w: 11rem; --wg-list-h: 16rem; }
+/* Work graph cues and motion (F5). --dur-panel and --dur-settle are shared with the Systems tab (DECISIONS Q7b). */
+:root { --dur-panel: var(--dur-base); --dur-settle: 600ms; --wg-fade-ms: 200ms; --wg-appear-ms: 160ms; --wg-attn-pulse: 2400ms; --wg-glow-24h: 0.5; --wg-glow-7d: 0.22; --wg-stale-a: 0.3; --wg-ring-w: 2px; --wg-panel-slide: 12px; --wg-attn: var(--amber); --wg-lens-w: 22rem; }
+@media (prefers-reduced-motion: reduce) { :root { --dur-panel: 0ms; --dur-settle: 0ms; --wg-fade-ms: 0ms; --wg-appear-ms: 0ms; --wg-attn-pulse: 0ms; } }
