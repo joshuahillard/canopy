@@ -1,13 +1,12 @@
 # A tag runs verify (version in tauri.conf.json and Cargo.toml matches the tag, notes exist, tests pass),
 # builds both platforms into a draft release, then publish checks latest.json and un-drafts it.
-# A push to main only compiles, to save the Rust cache:
-# GitHub lets tag builds read caches saved on the default branch, but not caches saved by other tags.
+# Main pushes no longer build, to keep Actions minutes free.
+# Tag builds read Rust caches saved on main only, so a manual run on main warms the cache.
 name: desktop
 
 on:
   push:
     tags: ['v*']
-    branches: [main]
   workflow_dispatch:
 
 permissions:
