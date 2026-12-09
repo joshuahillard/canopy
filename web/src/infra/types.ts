@@ -4,9 +4,24 @@ export interface Run { at: number; status: string; note?: string }
 export interface Card {
   id: string; kind: Kind; name: string; source: string; status: Status; red: boolean; detail: string; fix?: string;
   lastRunAt: number | null; cadence: string | null; link: string | null; runs: Run[];
+  snoozedUntil?: number | null; paused?: boolean; cadenceSec?: number | null;
 }
+export type ActionKey = 'run' | 'pause' | 'resume' | 'refresh' | 'snooze' | 'unsnooze';
+export interface ActionResult { ok: boolean; action: ActionKey; error?: string; snoozedUntil?: number }
 export interface SourceNote { source: string; ok: boolean; note?: string }
 export interface WmDay { date: string; total: number; commits: number; sessions: number }
+/** /api/infra/card: what the list payload does not carry. Log tails and schedule are for launchd jobs; other kinds get nulls. */
+export interface LogTail { path: string; exists: boolean; lines: string[] }
+export interface CardExtra { id: string; schedule: string | null; nextRunAt: number | null; plistPath: string | null; stdout: LogTail | null; stderr: LogTail | null }
+export const hasLines = (t: LogTail | null | undefined): t is LogTail => !!t && (t.exists || t.lines.length > 0);
+export const logOf = (x: CardExtra | null) => [x?.stdout, x?.stderr].find(hasLines);
+/** /api/infra/day: one Work Memory day, receipts grouped by session. Never carries intent or outcome text. */
+export interface DaySession { session: string; source: string; repo: string | null; receipts: number; commits: number; firstAt: number; lastAt: number }
+export interface DayData { date: string; sessions: DaySession[]; note?: string }
+/** Systems filters, read from the URL (status, src, q). */
+export type StatusFilter = 'all' | 'attention' | 'running' | 'ok';
+export type SrcKey = 'launchd' | 'vercel' | 'lake' | 'dataset' | 'cloud';
+export interface Filters { status: StatusFilter; src: SrcKey | null; q: string }
 export interface Infra { generatedAt: number; cards: Card[]; sources: SourceNote[]; workMemory: WmDay[] }
 
 export const STATUS_LABEL: Record<Status, string> = { ok: 'Ok', running: 'Running', late: 'Late', failed: 'Failed', unknown: 'Unknown', 'not-connected': 'Not connected' };

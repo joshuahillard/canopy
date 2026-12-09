@@ -1,0 +1,12 @@
+/* Infrastructure Systems: card actions. Tokens only. */
+.ifr-actions { display: flex; flex-direction: column; gap: var(--space-r-2); }
+.ifr-act-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-r-2); }
+.ifr-act-ask { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--space-r-2); }
+.ifr-act-result { margin: 0; font-size: var(--fs-meta); color: var(--text-primary); animation: ifr-act-fade 6s linear forwards; }
+.ifr-act-result.is-bad { color: var(--stale); }
+@keyframes ifr-act-fade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+.ifr-act-dialog { width: min(420px, calc(100vw - 24px)); }
+.ifr-act-dialog-body { display: flex; flex-direction: column; gap: var(--space-r-3); padding: var(--space-r-4); }
+.ifr-act-dialog-body .ifr-sub, .ifr-act-dialog-body .ifr-body { margin: 0; }
+.ifr-act-dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-r-2); }
+@media (prefers-reduced-motion: reduce) { .ifr-act-result { animation: none; } }

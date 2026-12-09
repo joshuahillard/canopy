@@ -33,6 +33,7 @@ import { openAutomations, useAutomationsRoute } from './automationsRoute';
 import { openBreeze, useBreezeRoute } from './breeze/route';
 import { openForest, useForestRoute } from './forest/route';
 import { openInfra, useInfraRoute } from './infra/route';
+import { useInfraAttention } from './infra/attention';
 import { CanopiesSection, FoldTitle, useFold } from './canopies/CanopiesSection';
 import { hostColor, hostLabel, hostNames, localHost } from './machines';
 import { useMachines } from './useMachines';
@@ -96,6 +97,7 @@ export function Sidebar(p: {
   const reduce = useReducedMotion();
   const [query, setQuery] = useState('');
   const inboxUnread = useInboxUnread();
+  const infraAttention = useInfraAttention();
   const [chatFilter, setChatFilter] = useState<ChatFilter>(() => { try { return { ...NO_FILTER, ...JSON.parse(localStorage.getItem(CHAT_FILTER_KEY) ?? '{}') }; } catch { return NO_FILTER; } });
   useEffect(() => { localStorage.setItem(CHAT_FILTER_KEY, JSON.stringify(chatFilter)); }, [chatFilter]);
   const [filter, setFilterState] = useState(() => p.listFilter ?? localStorage.getItem(FILTER_KEY) ?? 'all');
@@ -690,7 +692,7 @@ ${projectTip(r)}` : r.title}
           </button>
           <button type="button" data-nav aria-current={infraOn ? 'page' : undefined} title="Infrastructure" onClick={openInfra} className={`${navCls} ${infraOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Server size={16} />
-            {!navCompact && 'Infrastructure'}
+            {!navCompact && <>Infrastructure<Count n={infraAttention.systems + infraAttention.graph} tone="var(--stale)" /></>}
           </button>
           </>}
           <button type="button" data-nav aria-current={homeOn ? 'page' : undefined} title="Chats" onClick={() => { setFilter('all'); p.onHome(); }} className={`${navCls} ${homeOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>

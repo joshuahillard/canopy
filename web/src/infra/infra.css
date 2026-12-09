@@ -2,7 +2,6 @@
 .ifr-page { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow-y: auto; }
 .ifr-page > * { flex: none; }
 .ifr-page .nk-page-header { margin-bottom: var(--space-r-4); }
-.ifr-board { display: flex; flex-direction: column; gap: var(--space-r-4); min-width: 0; }
 .ifr-quiet { margin: 0; font-size: var(--fs-meta); color: var(--text-2); }
 .ifr-meta { font-size: var(--fs-meta); color: var(--text-2); }
 .ifr-body { margin: 0; font-size: var(--fs-body); color: var(--text-primary); }
@@ -30,22 +29,9 @@
 /* Red cards and panels get a hairline tinted with the red token, never a thick edge. */
 .nk-panel.ifr-red { border-color: color-mix(in srgb, var(--stale) 55%, var(--glass-edge)); }
 
-/* Tiles and the right rail. */
-.ifr-split { display: grid; grid-template-columns: minmax(0, 1fr) var(--infra-rail-w); gap: var(--space-r-4); align-items: start; }
-.ifr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--infra-tile-min), 1fr)); gap: var(--space-r-3); min-width: 0; }
-.ifr-tile { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-r-2); padding: var(--space-r-3); text-align: left; color: var(--text-primary); cursor: pointer; min-width: 0;
-  transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
-.ifr-tile:hover { transform: translateY(var(--btn-lift)); box-shadow: var(--shadow-btn); }
-.ifr-tile.is-on { outline: 1px solid var(--accent-text); }
-.ifr-tile:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
-.ifr-tile-head { display: flex; align-items: center; gap: var(--space-r-2); min-width: 0; max-width: 100%; }
-.ifr-tile-line { display: flex; align-items: center; gap: var(--space-r-2); min-width: 0; max-width: 100%; }
-.ifr-tile .ifr-strip { margin-top: auto; padding-top: var(--space-r-1); }
-.ifr-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .ifr-chip { font-size: var(--fs-chip); color: var(--text-primary); padding: 0 var(--space-r-2); border-radius: var(--r-chip); border: 1px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.ifr-rail { position: sticky; top: 0; padding: var(--space-r-4); display: flex; flex-direction: column; gap: var(--space-r-3); min-width: 0; }
 
-/* Detail body in the rail. */
+/* Detail body. */
 .ifr-detail { display: flex; flex-direction: column; gap: var(--space-r-3); min-width: 0; }
 .ifr-status { display: flex; align-items: center; gap: var(--space-r-2); }
 .ifr-status-word { font-size: var(--fs-body); font-weight: var(--fw-semibold); color: var(--text-primary); }
