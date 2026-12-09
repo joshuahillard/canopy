@@ -1,12 +1,13 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { closeBoard } from '../board/route.ts';
+import { notifVariant } from '../notify/variant.ts';
 import { connectorStore, inboxConnectors, loadConnectors } from '../connectors/api.ts';
 
 export type InboxTab = string;
 interface InboxRoute { open: boolean; tab: InboxTab }
 
 // A connector tab in the URL counts once the connector list has loaded; until then it falls back to the previous tab.
-const isTab = (v: string | null): v is InboxTab => v === 'github' || v === 'linear' || !!inboxConnectors(connectorStore().list).find((c) => c.id === v);
+const isTab = (v: string | null): v is InboxTab => (v === 'attention' && notifVariant() === 'a') || v === 'github' || v === 'linear' || !!inboxConnectors(connectorStore().list).find((c) => c.id === v);
 
 export function legacyInboxTab(search: string): InboxTab | null {
   const p = new URLSearchParams(search);
@@ -24,7 +25,7 @@ export function readInboxRoute(search: string, prev: InboxRoute): InboxRoute {
   return { open: !!legacy || view === 'inbox' || (view === 'settings' && prev.open), tab };
 }
 
-const urlFor = (tab: InboxTab) => `?view=inbox&tab=${tab}`;
+const urlFor = (tab: InboxTab) => `?view=inbox&tab=${tab}${notifVariant() ? `&notif=${notifVariant()}` : ''}`;
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
 

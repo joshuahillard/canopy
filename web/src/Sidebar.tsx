@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { CheckCheck, ChevronRight, Folder, Inbox, KanbanSquare, LayoutDashboard, LayoutGrid, LogOut, MessageSquare, MessagesSquare, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pin, Plus, RefreshCw, Search, Server, Settings, ShieldCheck, Trees, Users, Wind, type LucideIcon } from 'lucide-react';
+import { Bell, CheckCheck, ChevronRight, Folder, Inbox, KanbanSquare, LayoutDashboard, LayoutGrid, LogOut, MessageSquare, MessagesSquare, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pin, Plus, RefreshCw, Search, Server, Settings, ShieldCheck, Trees, Users, Wind, type LucideIcon } from 'lucide-react';
 import { TEAM, openAudit, signOut, useTeamMe } from './team';
 import { Button, IconButton } from './ui';
 import { useAutomations } from './automations/api';
@@ -24,6 +24,7 @@ import { engineOf } from './models';
 import { markDeleted, mergeArchived, setRowArchived, useArchivedKeys, useDeletedKeys } from './archive';
 import { openBoard } from './board/route';
 import { openInbox } from './inbox/route';
+import { notifVariant } from './notify/variant';
 import { openAutomations } from './automationsRoute';
 import { openBreeze } from './breeze/route';
 import { openForest } from './forest/route';
@@ -556,7 +557,7 @@ export function Sidebar(p: {
         <div className="aw-nav-scroll min-h-0 flex-1 overflow-y-auto">
           <div className={`aw-nav-stack pt-2 ${navCompact ? 'px-1' : 'px-3'}`}>
             {TEAM ? me?.can.readAudit && item('audit', ShieldCheck, 'Audit', openAudit) : <>
-              {item('inbox', Inbox, 'Inbox', () => openInbox(), { badge: attention.total })}
+              {notifVariant() === 'b' ? item('inbox', Bell, 'Notifications', () => openInbox(), { badge: attention.total }) : item('inbox', Inbox, 'Inbox', () => openInbox(), { badge: attention.total })}
               {item('automations', RefreshCw, 'Seasons', openAutomations, { dot: seasonsNeedLook(automations) })}
               {accountCount !== null && item('customers', Users, 'Customers', () => openCustomers(), { badge: accountCount })}
               {!navCompact && <>
