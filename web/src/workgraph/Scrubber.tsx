@@ -35,13 +35,16 @@ function useReducedMotion(): boolean {
   return reduced;
 }
 
-export interface ScrubberProps { start: string; days: number; hist: number[]; day: number | null; onDay: (d: number | null) => void }
+export interface ScrubberProps { start: string; days: number; hist: number[]; day: number | null; onDay: (d: number | null) => void; onPlayingChange?: (p: boolean) => void }
 
-export function Scrubber({ start, days, hist, day, onDay }: ScrubberProps) {
+export function Scrubber({ start, days, hist, day, onDay, onPlayingChange }: ScrubberProps) {
   const reduced = useReducedMotion();
   const [playing, setPlaying] = useState(false);
   const dayRef = useRef(day);
   dayRef.current = day;
+  const playingCb = useRef(onPlayingChange);
+  playingCb.current = onPlayingChange;
+  useEffect(() => { playingCb.current?.(playing); }, [playing]);
 
   useEffect(() => {
     if (!playing) return;

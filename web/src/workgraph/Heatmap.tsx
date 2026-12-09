@@ -39,7 +39,7 @@ export function heatGrid(heat: HeatDay[]): { cells: (HeatCell | null)[]; months:
   return { cells, months };
 }
 
-export function Heatmap({ heat }: { heat: HeatDay[] }) {
+export function Heatmap({ heat, selected, onDay, enabled }: { heat: HeatDay[]; selected: string | null; onDay: (d: string | null) => void; enabled?: (date: string) => boolean }) {
   const { cells, months } = heatGrid(heat);
   const total = heat.reduce((s, h) => s + h.total, 0);
   return (
@@ -48,8 +48,11 @@ export function Heatmap({ heat }: { heat: HeatDay[] }) {
         <div className="wg-hm-days" aria-hidden><span>Mon</span><span>Wed</span><span>Fri</span></div>
         <div className="wg-hm-main">
           <div className="wg-hm-months" aria-hidden>{months.map((m) => <span key={m.col} style={{ gridColumn: m.col + 1 }}>{m.label}</span>)}</div>
-          <div className="wg-hm-grid" role="img" aria-label={`Activity in the last year, ${plural(total, 'event')}`}>
-            {cells.map((c, i) => (c ? <div key={i} className={`wg-hm-cell wg-l${c.level}`} title={heatTitle(c)} /> : <div key={i} />))}
+          <div className="wg-hm-grid" role="group" aria-label={`Activity in the last year, ${plural(total, 'event')}`}>
+            {cells.map((c, i) => (c ? (
+              <button key={i} type="button" className={`wg-hm-cell wg-l${c.level}`} title={heatTitle(c)} aria-label={heatTitle(c)} aria-pressed={c.date === selected}
+                disabled={enabled ? !enabled(c.date) : false} onClick={() => onDay(c.date === selected ? null : c.date)} />
+            ) : <div key={i} />))}
           </div>
         </div>
       </div>

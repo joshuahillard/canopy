@@ -8,7 +8,7 @@ const bundle = await build({
   bundle: true, write: false, format: 'esm', platform: 'browser',
 });
 const M = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
-const { decode, windowSum, radiusFor, liveNodes, neighborsOf, KIND_VAR, varFor } = M;
+const { decode, windowSum, radiusFor, liveNodes, neighborsOf, KIND_VAR, varFor, touchLevel } = M;
 
 const payload = {
   kinds: ['customer', 'project', 'output', 'hub'],
@@ -86,4 +86,50 @@ test('live by cwd, only unique folders, and only working or waiting', () => {
   assert.deepEqual([...liveNodes([sess({ content_root: '/v/10 Hub/Projects/OPSDESK/', status: 'waiting' })], m)], [1]);
   assert.equal(liveNodes([sess({ cwd: '/v/10 Hub/Customers' })], m).size, 0, 'shared folder names no one');
   assert.equal(liveNodes([sess({ ask: 'fabrikam', status: 'idle' })], m).size, 0);
+});
+
+test('out, inn, mutual links and new payload fields', () => {
+  const m2 = decode({ ...payload, links: [[0, 1], [1, 2, 1], [3, 0, 0]], vault: 'V', dayNodes: { '2026-12-01': [0] }, flowRows: [['abcd1234', '2026-12-01', 'r', 3, 2]] });
+  assert.deepEqual(m2.out[0], [1]);
+  assert.deepEqual(m2.inn[0], [3]);
+  assert.deepEqual([...m2.out[1]].sort(), [2]);
+  assert.deepEqual(m2.out[2], [1]);
+  assert.deepEqual([...m2.inn[1]].sort(), [0, 2]);
+  assert.deepEqual(m2.inn[2], [1]);
+  assert.equal(m2.links.length, 3);
+  assert.equal(m2.degree[1], 2);
+  assert.equal(m2.vault, 'V');
+  assert.deepEqual(m2.dayNodes, { '2026-12-01': [0] });
+  assert.equal(m2.flowRows.length, 1);
+  assert.equal(m.vault, '');
+  assert.deepEqual(m.flowRows, []);
+});
+
+test('lastDay and touchLevel', () => {
+  assert.deepEqual([...m.lastDay], [4, -1, 4, -1, -1]);
+  assert.equal(touchLevel(m, 0, 4), 2);
+  assert.equal(touchLevel(m, 0, 3), 1);
+  assert.equal(touchLevel(m, 2, 2), 0);
+  assert.equal(touchLevel(m, 2, 4), 2);
+  assert.equal(touchLevel(m, 1, 4), 0);
+  const wide = decode({ ...payload, days: 12, act: [[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]] });
+  assert.equal(touchLevel(wide, 0, 11), 0);
+  assert.equal(touchLevel(wide, 0, 6), 1);
+  assert.equal(touchLevel(wide, 1, 11), 1);
+  assert.equal(touchLevel(wide, 1, 10), 2);
+});
+
+test('attn, snoozed and attnList order', () => {
+  assert.equal(m.attn.size, 0);
+  assert.deepEqual(m.attnList, []);
+  const a = { r: 1, since: '2026-11-01', why: 'x' };
+  const m3 = decode({
+    ...payload,
+    attn: { 0: { ...a, since: '2026-11-20' }, 1: a, 2: a, 3: a, 4: { ...a, since: '2026-10-01' }, 99: a, x: a },
+    snoozed: { '10 Hub/Hub.md': '2026-12-20' },
+  });
+  assert.equal(m3.attn.size, 5);
+  assert.ok(m3.attn.has(3));
+  // 4 is oldest, then 2 (degree 2) and 1 (degree 2) tie by index, 3 is snoozed, 0 is newest.
+  assert.deepEqual(m3.attnList, [4, 1, 2, 0]);
 });
