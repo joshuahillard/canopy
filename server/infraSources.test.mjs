@@ -1,0 +1,213 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { parseLaunchctl, cadenceOf, parseVercelLines, readLaunchd, readDashboards, readLake, readDatasets, readCloud } from "./infraSources.mjs";
+
+// Synthetic data only. No test runs launchctl, vercel, the keychain or a database.
+fs.mkdirSync("/tmp/agent-scratch", { recursive: true });
+const tmp = fs.mkdtempSync("/tmp/agent-scratch/infra-sources-");
+process.on("exit", () => fs.rmSync(tmp, { recursive: true, force: true }));
+
+const NOW = Date.parse("2026-12-09T12:00:00Z");
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+const logAt = (name, ageMs) => {
+  const f = path.join(tmp, name);
+  fs.writeFileSync(f, "x");
+  const t = new Date(NOW - ageMs);
+  fs.utimesSync(f, t, t);
+  return f;
+};
+
+const launchd = (rows, plists) => readLaunchd({
+  mac: true, now: () => NOW,
+  run: async () => `PID\tStatus\tLabel\n${rows.join("\n")}\n`,
+  readPlist: async (f) => { const p = plists[path.basename(f, ".plist")]; if (!p) throw new Error("no plist"); return p; },
+  stat: (p) => (fs.existsSync(p) ? fs.statSync(p) : null),
+});
+const byName = (cards, n) => cards.find((c) => c.name === n);
+
+test("parseLaunchctl reads pid, exit and label", () => {
+  assert.deepEqual(parseLaunchctl("PID\tStatus\tLabel\n-\t1\tcom.josh.a\n123\t0\tcom.apple.b\n"), [
+    { pid: null, exit: 1, label: "com.josh.a" }, { pid: 123, exit: 0, label: "com.apple.b" },
+  ]);
+});
+
+test("cadenceOf: interval, one weekday, weekday list, daily, none", () => {
+  assert.equal(cadenceOf({ StartInterval: 900 }).seconds, 900);
+  assert.equal(cadenceOf({ StartCalendarInterval: { Weekday: 1, Hour: 6 } }).seconds, 7 * 86400);
+  assert.equal(cadenceOf({ StartCalendarInterval: [1, 2, 3].map((Weekday) => ({ Weekday })) }).seconds, 3 * 86400);
+  assert.equal(cadenceOf({ StartCalendarInterval: { Hour: 6 } }).seconds, 86400);
+  assert.equal(cadenceOf({ KeepAlive: true, RunAtLoad: true }), null);
+});
+
+test("launchd: non-mac gives one gap card, other labels are ignored", async () => {
+  const gap = await readLaunchd({ mac: false });
+  assert.equal(gap.length, 1);
+  assert.equal(gap[0].kind, "gap");
+  const cards = await launchd(["-\t0\tcom.apple.x", "-\t0\tcom.josh.keep"], { "com.josh.keep": { StandardOutPath: logAt("keep.log", HOUR) } });
+  assert.deepEqual(cards.map((c) => c.name), ["keep"]);
+});
+
+test("launchd: exit 1 is failed and red; pid is running; no log is unknown Never run", async () => {
+  const cards = await launchd(["-\t1\tcom.josh.bad", "77\t0\tcom.josh.live", "-\t0\tcom.josh.new"], {
+    "com.josh.bad": { StandardOutPath: logAt("bad.log", HOUR) },
+    "com.josh.live": { StandardOutPath: logAt("live.log", HOUR) },
+    "com.josh.new": { StandardOutPath: path.join(tmp, "absent.log") },
+  });
+  assert.equal(byName(cards, "bad").status, "failed");
+  assert.equal(byName(cards, "bad").red, true);
+  assert.equal(byName(cards, "live").status, "running");
+  assert.equal(byName(cards, "live").red, false);
+  assert.equal(byName(cards, "new").status, "unknown");
+  assert.equal(byName(cards, "new").detail, "Never run");
+  assert.equal(byName(cards, "new").lastRunAt, null);
+});
+
+test("launchd: late by cadence, using the newest of the two logs", async () => {
+  const cards = await launchd(["-\t0\tcom.josh.slow", "-\t0\tcom.josh.fine", "-\t0\tcom.josh.weekly", "-\t0\tcom.josh.daemon"], {
+    "com.josh.slow": { StartInterval: 3600, StandardOutPath: logAt("slow.log", 3 * HOUR) },
+    "com.josh.fine": { StartInterval: 3600, StandardOutPath: logAt("fine-old.log", 9 * HOUR), StandardErrorPath: logAt("fine-new.log", HOUR) },
+    "com.josh.weekly": { StartCalendarInterval: { Weekday: 1 }, StandardOutPath: logAt("weekly.log", 10 * DAY) },
+    "com.josh.daemon": { KeepAlive: true, StandardOutPath: logAt("daemon.log", 30 * DAY) },
+  });
+  assert.equal(byName(cards, "slow").status, "late");
+  assert.equal(byName(cards, "fine").status, "ok");
+  assert.equal(byName(cards, "fine").lastRunAt, NOW - HOUR);
+  assert.equal(byName(cards, "weekly").status, "ok");
+  assert.equal(byName(cards, "daemon").status, "ok");
+  assert.equal(byName(cards, "daemon").cadence, null);
+});
+
+const inner = (event, o) => JSON.stringify({ event, actorId: "secret-actor", requestId: "secret-req", ...o });
+const line = (event, o) => JSON.stringify({ timestamp: 1, message: inner(event, o), logs: [{ message: inner(event, o) }] });
+const iso = (h) => new Date(NOW - h * HOUR).toISOString();
+const DASH = { scope: "acme", project: "web", link: "https://example.com/acme/web/logs", events: [{ event: "ce_ops_snapshot", name: "CE Ops" }, { event: "fde_calendar_snapshot", name: "FDE Calendar" }, { event: "delivery_horizon_snapshot", name: "Delivery Horizon" }] };
+const DS = { label: "Acme datasets", keychainService: "svc", keychainAccount: "acct-url", table: "acme_records" };
+const dash = (outFor) => readDashboards({ config: DASH, run: async (cmd, args) => outFor(args[args.indexOf("--query") + 1]) });
+
+test("dashboards: UPDATED ok, FAILED red, MI_UNAVAILABLE red, nothing in 24 h late", async () => {
+  const cards = await dash((event) => ({
+    ce_ops_snapshot: `Fetching logs...\n${line(event, { at: iso(2), phase: "complete", outcomeCode: "UPDATED", durationMs: 900 })}\n`,
+    fde_calendar_snapshot: `${line(event, { at: iso(1), phase: "complete", outcomeCode: "FAILED" })}\n`,
+    delivery_horizon_snapshot: "",
+  }[event]));
+  assert.deepEqual(cards.map((c) => c.name), ["CE Ops", "FDE Calendar", "Delivery Horizon"]);
+  assert.equal(cards[0].status, "ok");
+  assert.equal(cards[1].status, "failed");
+  assert.equal(cards[1].red, true);
+  assert.equal(cards[2].status, "late");
+  assert.equal(cards[2].lastRunAt, null);
+  const mi = await dash((e) => `${line(e, { at: iso(1), phase: "complete", outcomeCode: "MI_UNAVAILABLE" })}\n`);
+  assert.equal(mi[0].status, "failed");
+  assert.equal(mi[0].red, true);
+  assert.equal(mi[0].link, "https://example.com/acme/web/logs");
+});
+
+test("vercel lines: skip start phase and noise, dedupe, cap 14, newest first, drop actor and request ids", () => {
+  const rows = [
+    "Fetching logs for web",
+    line("ce_ops_snapshot", { at: iso(30), phase: "start", outcomeCode: "STARTED" }),
+    line("other_event", { at: iso(0.5), phase: "complete", outcomeCode: "OK" }),
+    ...Array.from({ length: 20 }, (_, i) => line("ce_ops_snapshot", { at: iso(i + 1), phase: "complete", outcomeCode: "OK", durationMs: 5 })),
+    line("ce_ops_snapshot", { at: iso(1), phase: "complete", outcomeCode: "OK", durationMs: 5 }),
+  ].join("\n");
+  const runs = parseVercelLines(rows, "ce_ops_snapshot");
+  assert.equal(runs.length, 14);
+  assert.ok(runs.every((r, i) => i === 0 || runs[i - 1].at > r.at));
+  assert.equal(runs[0].at, NOW - HOUR);
+  assert.doesNotMatch(JSON.stringify(runs), /secret-actor|secret-req/);
+});
+
+const freshness = (sources) => {
+  const file = path.join(tmp, "freshness.json");
+  fs.writeFileSync(file, JSON.stringify({ sources }));
+  return readLake({ file });
+};
+
+test("lake: HEALTHY ok, PARTIAL late, STALE red, other unknown", async () => {
+  const src = (state) => ({ label: `L ${state}`, state, reason: `why ${state}`, last_evidence_at: "2026-12-09T10:00:00Z", target: "8 hours", target_seconds: 28800 });
+  const cards = await freshness({ a: src("HEALTHY"), b: src("PARTIAL"), c: src("STALE"), d: src("WHATEVER") });
+  assert.deepEqual(cards.map((c) => c.status), ["ok", "late", "failed", "unknown"]);
+  assert.equal(cards[2].red, true);
+  assert.equal(cards[0].detail, "why HEALTHY");
+  assert.equal(cards[0].lastRunAt, Date.parse("2026-12-09T10:00:00Z"));
+  assert.equal(cards[0].kind, "lake");
+});
+
+const URL_SECRET = "postgres://user:hunter2@db.example.com:5432/mi";
+const fakePg = (rows, { fail } = {}) => {
+  const log = { ended: 0 };
+  return { log, connect: async () => ({ query: async () => { if (fail) throw new Error(fail); return { rows }; }, end: async () => { log.ended++; } }) };
+};
+
+test("datasets: no URL gives a not-connected card with the exact fix", async () => {
+  const cards = await readDatasets({ config: DS, keychain: { get: async () => null }, connect: async () => { throw new Error("must not connect"); }, now: () => NOW });
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0].status, "not-connected");
+  assert.equal(cards[0].detail, "Not connected");
+  assert.equal(cards[0].fix, "security add-generic-password -U -s svc -a acct-url -w");
+});
+
+test("datasets: fresh is ok, stale is red, runs newest first", async () => {
+  const snaps = (name, ages) => ages.map((d) => ({ dataset: name, as_of: new Date(NOW - d * DAY), rows: 10 }));
+  const pg = fakePg([...snaps("fresh", [0.5, 1.5, 2.5]), ...snaps("old", [9, 10, 11])]);
+  const cards = await readDatasets({ config: DS, keychain: { get: async () => URL_SECRET }, connect: pg.connect, now: () => NOW });
+  assert.equal(byName(cards, "fresh").status, "ok");
+  assert.equal(byName(cards, "old").status, "failed");
+  assert.equal(byName(cards, "old").red, true);
+  assert.equal(byName(cards, "fresh").runs.length, 3);
+  assert.equal(byName(cards, "fresh").runs[0].at, NOW - 0.5 * DAY);
+  assert.equal(pg.log.ended, 1);
+});
+
+test("datasets: a query error that quotes the URL is not echoed", async () => {
+  const pg = fakePg([], { fail: `connect failed for ${URL_SECRET} refused` });
+  const cards = await readDatasets({ config: DS, keychain: { get: async () => URL_SECRET }, connect: pg.connect, now: () => NOW });
+  assert.equal(cards[0].status, "failed");
+  const text = JSON.stringify(cards);
+  assert.doesNotMatch(text, /hunter2|db\.example\.com|postgres:\/\//);
+  assert.equal(pg.log.ended, 1);
+});
+
+test("cloud: runs group per source and repo, latest first, capped, plus the routines gap card", async () => {
+  const runs = [
+    ...Array.from({ length: 16 }, (_, i) => ({ id: `a${i}`, name: "nightly", source: "github", status: i === 0 ? "failed" : "success", startedAt: NOW - i * HOUR, url: `u${i}`, repo: "acme/tools" })),
+    { id: "b", name: "codex job", source: "codex", status: "running", startedAt: NOW - 5 * HOUR, url: null },
+  ];
+  const cards = await readCloud({ cloudAgents: { list: async () => ({ runs, sources: [{ source: "github", label: "GitHub Actions" }] }) } });
+  const nightly = byName(cards, "GitHub Actions · tools");
+  assert.equal(nightly.runs.length, 14);
+  assert.equal(nightly.status, "failed");
+  assert.equal(nightly.red, true);
+  assert.equal(nightly.link, "u0");
+  assert.equal(byName(cards, "codex").status, "running");
+  assert.equal(nightly.detail, "Latest run failed: nightly");
+  const gap = cards.at(-1);
+  assert.equal(gap.kind, "gap");
+  assert.equal(gap.name, "claude.ai routines");
+  assert.equal(gap.status, "unknown");
+  assert.equal(gap.detail, "No local read path; routines that push no commits do not show here.");
+});
+
+test("no config: dashboards, lake and datasets return nothing", async () => {
+  assert.deepEqual(await readDashboards({ run: async () => { throw new Error("must not run"); } }), []);
+  assert.deepEqual(await readLake({}), []);
+  assert.deepEqual(await readDatasets({ keychain: { get: async () => { throw new Error("must not read"); } } }), []);
+});
+
+test("dashboards: the vercel call uses the configured scope and project", async () => {
+  let seen;
+  await readDashboards({ config: DASH, run: async (cmd, args) => { seen = args; return ""; } });
+  assert.deepEqual(seen.slice(seen.indexOf("--scope"), seen.indexOf("--scope") + 4), ["--scope", "acme", "--project", "web"]);
+});
+
+test("datasets: a table name that is not an identifier gives a failed card and no query", async () => {
+  const pg = fakePg([]);
+  const cards = await readDatasets({ config: { ...DS, table: "t; drop table x" }, keychain: { get: async () => URL_SECRET }, connect: pg.connect, now: () => NOW });
+  assert.equal(cards[0].status, "failed");
+  assert.equal(cards[0].name, "Acme datasets");
+  assert.equal(pg.log.ended, 0);
+});

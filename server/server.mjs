@@ -18,6 +18,8 @@ import { createCloudAgents } from "./cloudAgents.mjs";
 import { createRemoteAgents } from "./remoteAgents.mjs";
 import { createCanopies } from "./canopies.mjs";
 import { createBreeze } from "./breeze.mjs";
+import { createInfraRoutes } from "./infraRoutes.mjs";
+import { createWorkGraph } from "./workGraphRoutes.mjs";
 import { upgradeTerminal } from "./terminal.mjs";
 import { createTitler, runClaude } from "./titles.mjs";
 import { createTopicClassifier } from "./topicClassifier.mjs";
@@ -487,6 +489,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   });
 
   const fsBrowse = createFsBrowse();
+  const infra = createInfraRoutes({ cloudAgents, historyFile: path.join(dataDir, "..", "infra-history.jsonl"), configFile: path.join(dataDir, "..", "infra.json") });
+  const workGraph = createWorkGraph({ vaultPath: () => readJson(path.join(dataDir, "..", "vault.json"), null)?.path ?? null });
   // Feature modules that answer a whole /api/<prefix>; each refuses a cross-site write first.
   const prefixRoutes = [
     ["/api/connectors", (req, res, url) => connectorsOf().handle(req, res, url, { json, readBody, device: deviceOf(req, res) })],
@@ -494,6 +498,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     ["/api/canopies", (req, res, url) => canopies.handle(req, res, url, { json, readBody })],
     ["/api/forest", (req, res, url) => forestLink.handle(req, res, url, { json, readBody })],
     ["/api/breeze", (req, res, url) => breeze.handle(req, res, url, { json, readBody, device: deviceOf(req, res), sessions })],
+    ["/api/infra", (req, res, url) => infra.handle(req, res, url, { json })],
+    ["/api/workgraph", (req, res, url) => workGraph.handle(req, res, url, { json })],
     ["/api/automation", (req, res, url) => automations.handle(req, res, url, { json, readBody, device: deviceOf(req, res), local: isLocal(req.socket.remoteAddress ?? "") && !proxied(req) })],
   ];
 
