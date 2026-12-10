@@ -25,7 +25,7 @@ const defaultJobExtra = async (label, opts) => (await import("./infraSources.mjs
 const defaultReceipts = async (dir, opts) => (await import("./workGraphData.mjs")).readReceipts(dir, opts);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-export function createInfraRoutes({ cloudAgents, sources = {}, now = Date.now, historyFile, configFile, receiptDays = defaultReceiptDays, receipts = defaultReceipts, jobExtra = defaultJobExtra, jobExtraOpts = {}, dashboardWaitMs = 5000, runner, snoozeFile = configFile ? path.join(path.dirname(configFile), "infra-snooze.json") : platform.dataPath("infra-snooze.json"), mac = platform.mac } = {}) {
+export function createInfraRoutes({ cloudAgents, sources = {}, now = Date.now, historyFile, configFile, receiptDays = defaultReceiptDays, receipts = defaultReceipts, jobExtra = defaultJobExtra, jobExtraOpts = {}, dashboardWaitMs = 5000, runner, vaultPath, snoozeFile = configFile ? path.join(path.dirname(configFile), "infra-snooze.json") : platform.dataPath("infra-snooze.json"), mac = platform.mac } = {}) {
   runner ??= process.env.CANOPY_INFRA_FAKE_RUNNER === "1" ? fakeRunner() : async (...a) => (await import("./infraSources.mjs")).defaultRun(...a);
   let config = null, configAt = 0;
   const getConfig = async () => {
@@ -34,6 +34,12 @@ export function createInfraRoutes({ cloudAgents, sources = {}, now = Date.now, h
     try { config = JSON.parse(await fs.promises.readFile(configFile, "utf8")) ?? {}; } catch { config = {}; }
     return config;
   };
+  // An override wins; otherwise the receipts in the vault set in Settings, the same folder the Work graph reads.
+  const receiptsDir = async () => {
+    const vault = process.env.CANOPY_WORKGRAPH_VAULT || vaultPath?.();
+    return process.env.CANOPY_WORK_MEMORY_DIR ?? (await getConfig()).receiptsDir ?? (vault ? path.join(vault, "Operations", "Work Memory", "receipts") : null);
+  };
+
   const run = { ...defaultSources({ cloudAgents }, getConfig), ...sources };
   const pendingDashboards = async () => (await import("./infraSources.mjs")).pendingDashboards((await getConfig()).dashboards);
   const state = new Map();
@@ -122,7 +128,7 @@ export function createInfraRoutes({ cloudAgents, sources = {}, now = Date.now, h
 
   async function day(res, date, json) {
     if (!DATE.test(date) || Number.isNaN(Date.parse(`${date}T12:00:00`))) return json(res, 400, { error: "date must be YYYY-MM-DD" });
-    const dir = process.env.CANOPY_WORK_MEMORY_DIR ?? (await getConfig()).receiptsDir;
+    const dir = await receiptsDir();
     if (!dir || !fs.existsSync(dir)) return json(res, 200, { date, sessions: [], note: "No Work Memory folder to read" });
     const groups = new Map();
     for (const r of await receipts(dir, { sinceDay: date })) {
@@ -170,7 +176,7 @@ export function createInfraRoutes({ cloudAgents, sources = {}, now = Date.now, h
     const [results, wm] = await Promise.all([
       Promise.all(NAMES.map((n) => read(n, run[n], n === "dashboards" ? { firstWaitMs: dashboardWaitMs, pending: pendingDashboards } : {}))),
       read("workmemory", async () => {
-        const dir = process.env.CANOPY_WORK_MEMORY_DIR ?? (await getConfig()).receiptsDir;
+        const dir = await receiptsDir();
         return dir ? receiptDays(dir, { days: 30 }) : [];
       }, { onFail: () => [] }),
     ]);

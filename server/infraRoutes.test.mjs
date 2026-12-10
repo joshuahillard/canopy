@@ -139,6 +139,14 @@ test("config file: read once per 30 s, missing file is no config", async () => {
   assert.deepEqual((await ask(mkRoutes())).workMemory, [{ date: "/tmp/agent-scratch/rcpts" }]);
 });
 
+test("workMemory falls back to the Settings vault's receipts when no override is set", async () => {
+  delete process.env.CANOPY_WORK_MEMORY_DIR;
+  const routes = createInfraRoutes({ cloudAgents: { list: async () => ({ runs: [], sources: [] }) }, configFile: path.join(scratch, "no-infra.json"), vaultPath: () => "/v", receiptDays: async (dir) => [{ date: dir }], now: () => 1 });
+  let out;
+  await routes.handle({ method: "GET" }, {}, new URL("http://x/api/infra"), { json: (_r, _c, b) => { out = b; } });
+  assert.deepEqual(out.workMemory, [{ date: path.join("/v", "Operations", "Work Memory", "receipts") }]);
+});
+
 // Piece S: /api/infra/card and /api/infra/day.
 function ask(routes, pathAndQuery, method = "GET") {
   let out;

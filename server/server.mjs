@@ -489,8 +489,9 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   });
 
   const fsBrowse = createFsBrowse();
-  const infra = createInfraRoutes({ cloudAgents, historyFile: path.join(dataDir, "..", "infra-history.jsonl"), configFile: path.join(dataDir, "..", "infra.json"), snoozeFile: path.join(dataDir, "..", "infra-snooze.json") });
-  const workGraph = createWorkGraph({ vaultPath: () => readJson(path.join(dataDir, "..", "vault.json"), null)?.path ?? null, snoozeFile: path.join(dataDir, "..", "workgraph-snooze.json") });
+  const vaultPath = () => readJson(path.join(dataDir, "..", "vault.json"), null)?.path ?? null;
+  const infra = createInfraRoutes({ cloudAgents, vaultPath, historyFile: path.join(dataDir, "..", "infra-history.jsonl"), configFile: path.join(dataDir, "..", "infra.json"), snoozeFile: path.join(dataDir, "..", "infra-snooze.json") });
+  const workGraph = createWorkGraph({ vaultPath, snoozeFile: path.join(dataDir, "..", "workgraph-snooze.json") });
   // Feature modules that answer a whole /api/<prefix>; each refuses a cross-site write first.
   const prefixRoutes = [
     ["/api/connectors", (req, res, url) => connectorsOf().handle(req, res, url, { json, readBody, device: deviceOf(req, res) })],
