@@ -120,6 +120,14 @@ test('Work Memory bar opens that day', async ({ page }) => {
   await expect(page.getByText('acme/tools')).toBeVisible();
 });
 
+test('Forest opened from Infrastructure stays open', async ({ page }) => {
+  await open(page);
+  await page.locator('button[data-nav][title="Forest"]').click();
+  await expect(page.locator('button[data-nav][title="Forest"]')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('button[data-nav][title="Infrastructure"]')).not.toHaveAttribute('aria-current', 'page');
+  expect(new URL(page.url()).searchParams.get('view')).toBe('forest');
+});
+
 test('the Work graph tab loads the graph and drops the Systems params', async ({ page }) => {
   await open(page, '&status=attention');
   await page.unroute('**/api/workgraph/graph'); // the graph view needs the full server payload, not the related-notes stub

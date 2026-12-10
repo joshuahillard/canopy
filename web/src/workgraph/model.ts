@@ -77,6 +77,13 @@ const folderOf = (path: string) => {
   return i < 0 ? '' : path.slice(0, i);
 };
 
+/** Flagged and not snoozed, oldest since first, then highest degree first. */
+export function attnListOf({ attn, nodes, degree }: Pick<GraphModel, 'attn' | 'nodes' | 'degree'>, snoozed: Record<string, string> = {}): number[] {
+  return [...attn.keys()]
+    .filter((i) => !(nodes[i].path in snoozed))
+    .sort((a, b) => (attn.get(a)!.since < attn.get(b)!.since ? -1 : attn.get(a)!.since > attn.get(b)!.since ? 1 : degree[b] - degree[a] || a - b));
+}
+
 export function decode(payload: GraphPayload): GraphModel {
   const n = payload.nodes.length;
   const days = payload.days;
@@ -123,10 +130,7 @@ export function decode(payload: GraphPayload): GraphModel {
     const i = Number(key);
     if (Number.isInteger(i) && i >= 0 && i < n) attn.set(i, info);
   }
-  const snoozed = payload.snoozed ?? {};
-  const attnList = [...attn.keys()]
-    .filter((i) => !(nodes[i].path in snoozed))
-    .sort((a, b) => (attn.get(a)!.since < attn.get(b)!.since ? -1 : attn.get(a)!.since > attn.get(b)!.since ? 1 : degree[b] - degree[a] || a - b));
+  const attnList = attnListOf({ attn, nodes, degree }, payload.snoozed);
   const n14 = Float32Array.from({ length: n }, (_, i) => payload.n14?.[i] ?? 0);
   return { kinds: payload.kinds, nodes, links, days, start: payload.start, offsets, targets, degree, prefix, n14, aliases: payload.aliases ?? {},
     vault: payload.vault ?? '', out, inn, dayNodes: payload.dayNodes ?? {}, flowRows: payload.flowRows ?? [], lastDay, attn, attnList };

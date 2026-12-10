@@ -78,7 +78,7 @@ export function WorkGraphCanvas(props: WorkGraphCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const propsRef = useRef(props);
   propsRef.current = props;
-  const api = useRef<{ dirty: () => void; refocus: () => void; remask: () => void; fit: () => void; centerOn: (i: number) => void; dayChanged: (prev: number | null, cur: number | null) => void } | null>(null);
+  const api = useRef<{ dirty: () => void; refocus: () => void; remask: () => void; reattn: () => void; fit: () => void; centerOn: (i: number) => void; dayChanged: (prev: number | null, cur: number | null) => void } | null>(null);
   const viewApplied = useRef(false);
   const lastKey = useRef(props.fitKey);
   const lastNonce = useRef(props.center?.nonce);
@@ -161,7 +161,7 @@ export function WorkGraphCanvas(props: WorkGraphCanvasProps) {
       if (!raf) raf = requestAnimationFrame(frame);
     };
     const doFit = () => { fit(); dirty(); };
-    api.current = { dirty, refocus: () => { setFocusSet(); syncDim(); dirty(); }, dayChanged, remask: () => { buildEdges(); dirty(); }, fit: doFit, centerOn };
+    api.current = { dirty, refocus: () => { setFocusSet(); syncDim(); dirty(); }, dayChanged, remask: () => { buildEdges(); dirty(); }, reattn: () => { attnMask.fill(0); for (const i of propsRef.current.model.attnList) attnMask[i] = 1; dirty(); }, fit: doFit, centerOn };
     if (props.controls) props.controls.current = {
       fit: doFit,
       centerOn,
@@ -429,12 +429,13 @@ export function WorkGraphCanvas(props: WorkGraphCanvasProps) {
       // Attention rings share one pulse phase; the selection ring is a steady outline on the focus node.
       let attnVis = 0;
       const pulseOn = tk.pulse > 0 && !reduced;
-      if (model.attnList.length) {
+      const attnList = propsRef.current.model.attnList;
+      if (attnList.length) {
         ctx.lineWidth = tk.ringW / view.k;
         ctx.strokeStyle = palette.attn;
         ctx.globalAlpha = pulseOn ? 0.45 + 0.55 * (0.5 + 0.5 * Math.sin((2 * Math.PI * (t0 % tk.pulse)) / tk.pulse)) : 0.9;
         ctx.beginPath();
-        for (const i of model.attnList) {
+        for (const i of attnList) {
           if (bucket[i] === OFF) continue;
           attnVis++;
           const x = pts[i].x ?? 0, y = pts[i].y ?? 0, rr = rad[i] + 2 / view.k;
@@ -513,7 +514,7 @@ export function WorkGraphCanvas(props: WorkGraphCanvasProps) {
       if (hover !== null) add(hover);
       live.forEach(add);
       const must = picked.length;
-      for (const i of model.attnList) add(i);
+      for (const i of propsRef.current.model.attnList) add(i);
       if (focus !== null) for (const t of neighborsOf(model, focus)) add(t);
       let top = 0;
       for (const i of byDegree) if (bucket[i] !== OFF && top++ < TOP_HUBS) add(i);
@@ -707,7 +708,9 @@ export function WorkGraphCanvas(props: WorkGraphCanvasProps) {
       api.current = null;
       sim.stop();
     };
-  }, [props.model]);
+  }, [props.model.nodes]); // eslint-disable-line react-hooks/exhaustive-deps -- a snooze swaps only attnList, which must not restart the layout
+
+  useEffect(() => { api.current?.reattn(); }, [props.model.attnList]);
 
   useEffect(() => { api.current?.remask(); }, [props.mask]);
 

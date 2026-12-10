@@ -8,7 +8,7 @@ const bundle = await build({
   bundle: true, write: false, format: 'esm', platform: 'browser',
 });
 const M = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
-const { decode, windowSum, radiusFor, liveNodes, neighborsOf, KIND_VAR, varFor, touchLevel } = M;
+const { decode, attnListOf, windowSum, radiusFor, liveNodes, neighborsOf, KIND_VAR, varFor, touchLevel } = M;
 
 const payload = {
   kinds: ['customer', 'project', 'output', 'hub'],
@@ -132,4 +132,7 @@ test('attn, snoozed and attnList order', () => {
   assert.ok(m3.attn.has(3));
   // 4 is oldest, then 2 (degree 2) and 1 (degree 2) tie by index, 3 is snoozed, 0 is newest.
   assert.deepEqual(m3.attnList, [4, 1, 2, 0]);
+  // A refetch after a snooze recomputes the list from the same model without decoding again.
+  assert.deepEqual(attnListOf(m3, {}), [4, 1, 2, 3, 0]);
+  assert.deepEqual(attnListOf(m3, { '10 Hub/Hub.md': '2026-12-20', [m3.nodes[4].path]: '2026-12-20' }), [1, 2, 0]);
 });

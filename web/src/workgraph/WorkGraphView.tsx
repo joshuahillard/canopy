@@ -17,7 +17,7 @@ import { HeatLegend, Heatmap, fmtDay, type HeatDay } from './Heatmap';
 import { NotePanel, panelRows } from './NotePanel';
 import { Scrubber, histogram } from './Scrubber';
 import { WorkGraphCanvas, type GraphControls } from './WorkGraphCanvas';
-import { decode, liveNodes, varFor, type GraphModel, type GraphPayload } from './model';
+import { attnListOf, decode, liveNodes, varFor, type GraphModel, type GraphPayload } from './model';
 import { kindCounts, lensMask, searchNotes, useGraphNav, visibleMask, type Depth } from './nav';
 
 const POLL_MS = 60_000;
@@ -48,7 +48,10 @@ function useGraph(): [State, () => void, () => void] {
         else if ('error' in body) fail(body.error);
         else setState((s) => {
           const sig = signature(body);
-          return { kind: 'ready', payload: body, sig, model: s.kind === 'ready' && s.sig === sig ? s.model : decode(body) };
+          if (s.kind !== 'ready' || s.sig !== sig) return { kind: 'ready', payload: body, sig, model: decode(body) };
+          // Same layout: only a snooze can change, and it changes the attention list alone.
+          const attnList = attnListOf(s.model, body.snoozed);
+          return { kind: 'ready', payload: body, sig, model: attnList.join() === s.model.attnList.join() ? s.model : { ...s.model, attnList } };
         });
       } catch (e) {
         if (!off) fail(e instanceof Error ? e.message : 'Could not read the work graph');

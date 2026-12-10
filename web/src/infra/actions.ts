@@ -15,7 +15,7 @@ export function actionsFor(c: Card): CardAction[] {
     return [
       A('run', 'Run now', 'inline', true),
       c.paused ? A('resume', 'Resume', 'dialog', true) : A('pause', 'Pause', 'dialog', true),
-      A('log', 'Open log'), A('reveal', 'Reveal plist'), A('copy', 'Copy command'), FIX, ...snooze,
+      A('log', 'Open log'), A('reveal', 'Reveal plist'), ...(c.fix ? [A('copy', 'Copy command')] : []), FIX, ...snooze,
     ];
   }
   // Windows Task Scheduler jobs are read only here: no run, pause or log actions yet.

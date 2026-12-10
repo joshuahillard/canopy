@@ -13,8 +13,10 @@ const c = (kind, status, over = {}) => ({ id: `${kind}:x`, kind, name: 'thing', 
 const keys = (card) => actionsFor(card).map((a) => a.key);
 
 test('job actions', () => {
-  assert.deepEqual(keys(c('job', 'ok')), ['run', 'pause', 'log', 'reveal', 'copy', 'fix']);
-  assert.deepEqual(keys(c('job', 'failed')), ['run', 'pause', 'log', 'reveal', 'copy', 'fix', 'snooze']);
+  assert.deepEqual(keys(c('job', 'ok')), ['run', 'pause', 'log', 'reveal', 'fix']);
+  assert.deepEqual(keys(c('job', 'failed')), ['run', 'pause', 'log', 'reveal', 'fix', 'snooze']);
+  // Copy command only when the card carries a command, so it never copies an empty string.
+  assert.deepEqual(keys(c('job', 'ok', { fix: 'launchctl list x' })), ['run', 'pause', 'log', 'reveal', 'copy', 'fix']);
   assert.deepEqual(keys(c('job', 'ok', { paused: true })).slice(0, 2), ['run', 'resume']);
   const snoozed = c('job', 'failed', { snoozedUntil: Date.now() + 60_000 });
   assert.equal(keys(snoozed).at(-1), 'unsnooze');

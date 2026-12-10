@@ -125,7 +125,8 @@ export function useGraphNav(m: GraphModel): GraphNav {
   // Visited notes, so the breadcrumb and back/forward flags survive without copying URL state.
   const visits = useRef<{ model: GraphModel; stack: (number | null)[]; pos: number }>({ model: m, stack: [], pos: -1 });
   const v = visits.current;
-  if (v.model !== m) { v.model = m; v.stack = []; v.pos = -1; }
+  if (v.model.nodes !== m.nodes) { v.stack = []; v.pos = -1; }
+  v.model = m;
   if (v.stack[v.pos] !== nav.note) {
     if (v.pos > 0 && v.stack[v.pos - 1] === nav.note) v.pos--;
     else if (v.pos + 1 < v.stack.length && v.stack[v.pos + 1] === nav.note) v.pos++;
