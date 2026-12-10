@@ -41,6 +41,8 @@ export function cadenceOf(plist) {
   }
   const cal = plist.StartCalendarInterval;
   if (!cal) return null;
+  // A Minute with no Hour fires every hour, the same rule cadenceSec uses.
+  if ([cal].flat().some((c) => c.Hour === undefined && c.Minute !== undefined)) return { seconds: 3600, text: "hourly" };
   const days = new Set([cal].flat().map((c) => c.Weekday).filter((d) => d !== undefined));
   if (days.size === 1) return { seconds: 7 * 86_400, text: "weekly" };
   if (days.size > 1) return { seconds: 3 * 86_400, text: "weekdays" };
