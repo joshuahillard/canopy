@@ -1,12 +1,14 @@
 name: ci
+# PRs and main run on Linux only, to keep Actions minutes free.
+# macOS and Windows e2e run on release tags, next to the desktop build.
 on:
   pull_request:
   push:
     branches: [main]
+    tags: ['v*']
 jobs:
   gate:
-    # Same runner and node as the release verify job in desktop.yml; the server tests expect a home folder with Documents.
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     defaults:
       run:
         shell: bash
@@ -20,6 +22,8 @@ jobs:
         if: hashFiles('**/*.py') != ''
         with:
           python-version: "3.12"
+      # The server tests expect a home folder with Documents.
+      - run: mkdir -p ~/Documents
       - name: Install root deps
         if: hashFiles('package-lock.json') != ''
         run: npm ci
@@ -43,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: ${{ fromJSON(startsWith(github.ref, 'refs/tags/') && '["macos-latest","windows-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -57,7 +61,7 @@ jobs:
       - run: npm ci
       - run: npm ci --prefix web
       - run: npm --prefix web run build
-      - run: web/node_modules/.bin/playwright install chromium
+      - run: web/node_modules/.bin/playwright install ${{ runner.os == 'Linux' && '--with-deps ' || '' }}chromium
       - run: web/node_modules/.bin/playwright test --reporter=line
       - if: failure()
         uses: actions/upload-artifact@v4
