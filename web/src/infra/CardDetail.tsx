@@ -59,8 +59,8 @@ export function CardDetail({ card, now }: { card: Card; now: number }) {
       <h3 className="ifr-sub">{runs.length === 0 ? 'Runs' : runs.length === 1 ? 'Last run' : `Last ${runs.length} runs`}</h3>
       {runs.length ? (
         <ul className="ifr-runs">
-          {runs.map((r) => (
-            <li key={r.at} className="ifr-run">
+          {runs.map((r, i) => (
+            <li key={`${r.at}:${r.status}:${i}`} className="ifr-run">
               <Dot status={r.status} />
               <span className="ifr-run-time">{exact(r.at)}</span>
               <span className="ifr-meta ifr-run-note">{r.note ?? STATUS_LABEL[statusOf(r.status)]}</span>

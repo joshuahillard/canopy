@@ -59,6 +59,7 @@ export function subtitle(cards: Card[]): string {
 
 /** The rule that put a card in its state, in words. */
 export function ruleOf(c: Card): string {
+  if (c.paused) return 'Paused: the job will not run on its schedule until resumed.';
   const k = c.kind;
   switch (c.status) {
     case 'failed': return k === 'job' ? 'Red: the last run exited with a non-zero code.'

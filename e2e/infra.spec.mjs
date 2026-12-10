@@ -93,6 +93,26 @@ test('list and pane: keys move, detail shows schedule, log and notes, Open log p
   await checks(page);
 });
 
+test('paused jobs keep their explanation and repeated run timestamps reconcile on refresh', async ({ page }) => {
+  await open(page, '&card=job:backup-failed');
+  const card = fixture.cards.find((c) => c.id === 'job:backup-failed');
+  const original = { ...card };
+  Object.assign(card, { status: 'unknown', red: false, paused: true, detail: 'Paused', runs: [
+    { at: 1000, status: 'ok' }, { at: 1000, status: 'running' }, { at: 2000, status: 'ok' },
+  ] });
+  await page.reload();
+  const pane = page.getByRole('complementary', { name: 'com.example.backup-failed details' });
+  await expect(pane).toContainText('Paused: the job will not run on its schedule until resumed.');
+  await expect(pane).not.toContainText('Never run:');
+  await expect(pane.locator('.ifr-run')).toHaveCount(3);
+  card.runs.push({ at: 2000, status: 'unknown' });
+  await pane.getByRole('button', { name: 'Resume' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Resume' }).click();
+  await expect(pane.locator('.ifr-run')).toHaveCount(4);
+  await expect(pane.getByRole('heading', { name: 'Last 4 runs', exact: true })).toBeVisible();
+  fixture.cards[fixture.cards.indexOf(card)] = original;
+});
+
 test('Work Memory bar opens that day', async ({ page }) => {
   await open(page);
   await page.locator('.ifr-bar').last().click();
