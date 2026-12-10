@@ -87,6 +87,9 @@ test('list and pane: keys move, detail shows schedule, log and notes, Open log p
   await pane.getByRole('button', { name: 'Open log' }).click();
   await expect.poll(() => opened.length).toBe(1);
   expect(opened[0].href).toContain('backup.log');
+  await pane.getByRole('button', { name: 'Open log' }).focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => opened.length).toBe(2);
   await page.locator('body').click({ position: { x: 5, y: 5 } });
   await page.keyboard.press('j');
   await expect(page.locator('[role=option][aria-selected=true]')).not.toHaveAttribute('data-card', 'job:backup-failed');

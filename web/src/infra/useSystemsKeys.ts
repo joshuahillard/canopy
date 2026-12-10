@@ -9,6 +9,8 @@ export interface SystemsKeys {
 }
 
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.matches('input, textarea') || t.isContentEditable);
+// A focused button or link owns Enter, so the list only opens on Enter from elsewhere.
+const control = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest('button, a[href], select, summary, [role=button], [role=link], [role=menuitem], [role=radio], [role=tab]');
 
 /** Systems keyboard: arrows (and j/k where the list is a listbox) move, Enter opens, / searches, Esc backs out. Quiet while typing or a dialog is open. */
 export function useSystemsKeys(props: SystemsKeys) {
@@ -25,7 +27,7 @@ export function useSystemsKeys(props: SystemsKeys) {
       if (document.querySelector('[role=dialog]')) return;
       const d = e.key === 'ArrowDown' || e.key === 'j' ? 1 : e.key === 'ArrowUp' || e.key === 'k' ? -1 : 0;
       if (d) { const id = moveSel(ids, selected, d); if (id) { e.preventDefault(); onMove(id); } }
-      else if (e.key === 'Enter') { if (selected) { e.preventDefault(); onOpen(selected); } }
+      else if (e.key === 'Enter') { if (selected && !control(e.target)) { e.preventDefault(); onOpen(selected); } }
       else if (e.key === '/') { e.preventDefault(); searchRef.current?.focus(); }
       else if (e.key === 'Escape') onEscape();
     };
