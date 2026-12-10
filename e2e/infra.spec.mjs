@@ -123,6 +123,14 @@ test('Work Memory bar opens that day', async ({ page }) => {
   await expect(page.getByText('acme/tools')).toBeVisible();
 });
 
+test('Work Memory day opens even when filters match no system', async ({ page }) => {
+  await open(page);
+  await page.getByRole('searchbox', { name: 'Search systems' }).fill('zzzz');
+  await expect(page.getByText('No systems match')).toBeVisible();
+  await page.locator('.ifr-bar').last().click();
+  await expect(page.getByRole('complementary', { name: 'Work Memory day' })).toContainText('acme/tools');
+});
+
 test('Forest opened from Infrastructure stays open', async ({ page }) => {
   await open(page);
   await page.locator('button[data-nav][title="Forest"]').click();

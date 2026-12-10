@@ -90,6 +90,11 @@ export function SystemsA({ data, now }: { data: Infra; now: number }) {
             <div className="ifr-a-body">{day ? <DaySessions day={day} onClose={clearDay} /> : <CardDetail card={card} now={now} />}</div>
           </aside>
         )}
+        {!card && day && (
+          <aside className="nk-panel glass ifr-pane" aria-label="Work Memory day">
+            <div className="ifr-a-body"><DaySessions day={day} onClose={clearDay} /></div>
+          </aside>
+        )}
       </div>
     </div>
   );
