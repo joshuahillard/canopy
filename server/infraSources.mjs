@@ -33,6 +33,8 @@ export function parseLaunchctl(text) {
     .map(([pid, exit, label]) => ({ pid: pid === "-" ? null : Number(pid), exit: Number(exit) || 0, label }));
 }
 
+const hourly = (c) => c.Hour === undefined && c.Weekday === undefined && c.Day === undefined;
+
 /** Expected gap between runs from a plist: { seconds, text }, or null when the job has no schedule. */
 export function cadenceOf(plist) {
   if (plist.StartInterval) {
@@ -41,8 +43,8 @@ export function cadenceOf(plist) {
   }
   const cal = plist.StartCalendarInterval;
   if (!cal) return null;
-  // A Minute with no Hour fires every hour, the same rule cadenceSec uses.
-  if ([cal].flat().some((c) => c.Hour === undefined && c.Minute !== undefined)) return { seconds: 3600, text: "hourly" };
+  // A Minute with no Hour, day or weekday fires every hour, the same rule cadenceSec uses.
+  if ([cal].flat().some((c) => hourly(c) && c.Minute !== undefined)) return { seconds: 3600, text: "hourly" };
   const days = new Set([cal].flat().map((c) => c.Weekday).filter((d) => d !== undefined));
   if (days.size === 1) return { seconds: 7 * 86_400, text: "weekly" };
   if (days.size > 1) return { seconds: 3 * 86_400, text: "weekdays" };
@@ -54,7 +56,7 @@ export function cadenceSec(plist) {
   if (plist.StartInterval) return plist.StartInterval;
   const entries = [plist.StartCalendarInterval].flat().filter(Boolean);
   if (!entries.length) return null;
-  if (entries.some((c) => c.Hour === undefined)) return 3600;
+  if (entries.some(hourly)) return 3600;
   const days = new Set(entries.map((c) => c.Weekday).filter((d) => d !== undefined));
   return days.size === 0 ? 86_400 : days.size === 1 ? 604_800 : null;
 }

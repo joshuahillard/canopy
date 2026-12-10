@@ -56,6 +56,7 @@ test("cadenceOf: interval, one weekday, weekday list, daily, none", () => {
   assert.equal(cadenceOf({ StartCalendarInterval: [1, 2, 3].map((Weekday) => ({ Weekday })) }).seconds, 3 * 86400);
   assert.equal(cadenceOf({ StartCalendarInterval: { Hour: 6 } }).seconds, 86400);
   assert.deepEqual(cadenceOf({ StartCalendarInterval: { Minute: 0 } }), { seconds: 3600, text: "hourly" });
+  assert.deepEqual(cadenceOf({ StartCalendarInterval: { Weekday: 1, Minute: 0 } }), { seconds: 7 * 86400, text: "weekly" });
   assert.equal(cadenceOf({ KeepAlive: true, RunAtLoad: true }), null);
 });
 

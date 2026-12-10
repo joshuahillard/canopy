@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createInfraActions, fakeRunner } from "./infraActions.mjs";
 
+fs.mkdirSync("/tmp/agent-scratch", { recursive: true });
 const scratch = fs.mkdtempSync(path.join("/tmp/agent-scratch", "infra-actions-"));
 process.on("exit", () => fs.rmSync(scratch, { recursive: true, force: true }));
 

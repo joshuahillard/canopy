@@ -131,6 +131,8 @@ function Ready({ payload, model, refetch }: { payload: WorkGraphPayload; model: 
     [model],
   );
   const results = useMemo(() => searchNotes(model, nav.q, SEARCH_N), [model, nav.q]);
+  // A poll can shrink the hits under the same query, so the highlight never points past the list.
+  const hitOn = Math.min(hit, Math.max(results.length - 1, 0));
   const note = nav.note;
   const rows = useMemo(() => { if (note == null) return []; const r = panelRows(model, note); return [...r.links, ...r.backlinks]; }, [model, note]);
   const systemsId = note != null && cards ? infraCardFor(model.nodes[note], cards) : null;
@@ -155,7 +157,7 @@ function Ready({ payload, model, refetch }: { payload: WorkGraphPayload; model: 
       e.preventDefault();
       if (results.length) setHit((h) => (h + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length);
     } else if (e.key === 'Enter') {
-      if (results.length) jump(results[Math.min(hit, results.length - 1)]);
+      if (results.length) jump(results[hitOn]);
     } else if (e.key === 'Escape') { g.setQ(''); e.currentTarget.blur(); }
   };
 
@@ -228,13 +230,13 @@ function Ready({ payload, model, refetch }: { payload: WorkGraphPayload; model: 
           <Search size={16} aria-hidden />
           <input
             ref={searchRef} className="st-input" type="search" placeholder="Search notes" aria-label="Search notes" autoComplete="off"
-            role="combobox" aria-expanded={searching && results.length > 0} aria-controls="wg-hits" aria-activedescendant={searching && results.length ? `wg-hit-${hit}` : undefined}
+            role="combobox" aria-expanded={searching && results.length > 0} aria-controls="wg-hits" aria-activedescendant={searching && results.length ? `wg-hit-${hitOn}` : undefined}
             value={nav.q} onChange={(e) => g.setQ(e.target.value)} onKeyDown={onSearchKey} onFocus={() => setSearching(true)} onBlur={() => setSearching(false)}
           />
           {searching && results.length > 0 && (
             <ul id="wg-hits" role="listbox" aria-label="Matching notes" className="wg-hits cg-glass-sm" onMouseDown={(e) => e.preventDefault()}>
               {results.map((i, r) => (
-                <li key={i} id={`wg-hit-${r}`} role="option" aria-selected={r === hit} className={`wg-hit ${r === hit ? 'is-on' : ''}`} onMouseEnter={() => setHit(r)} onClick={() => jump(i)}>
+                <li key={i} id={`wg-hit-${r}`} role="option" aria-selected={r === hitOn} className={`wg-hit ${r === hitOn ? 'is-on' : ''}`} onMouseEnter={() => setHit(r)} onClick={() => jump(i)}>
                   <i style={{ background: `var(${varFor(model.nodes[i].kind)})` }} aria-hidden />
                   <span className="wg-row-t">{model.nodes[i].title}</span>
                   <span className="wg-row-m">{model.nodes[i].kind}</span>

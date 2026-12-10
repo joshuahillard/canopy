@@ -43,7 +43,7 @@ export function CardDetail({ card, now }: { card: Card; now: number }) {
   // A new run brings a new log tail and next run time, so the extra is read again when lastRunAt moves.
   useEffect(() => {
     let live = true;
-    void fetch(`api/infra/card?id=${encodeURIComponent(card.id)}`).then((r) => (r.ok ? r.json() : null)).then((x: CardExtra | null) => { if (live) setExtra(x); }, () => {});
+    void fetch(`api/infra/card?id=${encodeURIComponent(card.id)}`).then((r) => (r.ok ? r.json() : null)).then((x: CardExtra | null) => { if (live) setExtra(x); }, () => { if (live) setExtra(null); });
     void loadNodes().then((nodes) => { if (live) setNotes(relatedNotes(card, nodes)); });
     return () => { live = false; };
   }, [card.id, card.lastRunAt]); // eslint-disable-line react-hooks/exhaustive-deps
