@@ -8,7 +8,7 @@ import { closeForest } from '../forest/route';
 
 /**
  * Infrastructure page URL state, one writer for both tabs. The URL is ?view=infra plus the page params:
- * tab=graph, nav (the Work graph variant switch, kept across tabs), Systems params status src q card day, Work graph params prefixed g.
+ * tab=graph, Systems params status src q card day, Work graph params prefixed g.
  * Settings opens over the page.
  */
 export type InfraTab = 'systems' | 'graph';
@@ -54,10 +54,10 @@ export function setInfraParams(patch: Record<string, string | null>, { push }: {
   for (const [k, v] of Object.entries(patch)) { if (v == null || v === '') p.delete(k); else p.set(k, v); }
   commit(p, push);
 }
-/** Switch tab inside the page: keeps nav and the target tab's params, drops the other tab's. */
+/** Switch tab inside the page: keeps the target tab's params, drops the other tab's. */
 export function setInfraTab(tab: InfraTab) {
   const p = new URLSearchParams();
-  for (const [k, v] of params) if (k === 'nav' || (tab === 'graph' ? k.startsWith('g') : SYSTEMS_KEYS.has(k))) p.set(k, v);
+  for (const [k, v] of params) if (tab === 'graph' ? k.startsWith('g') : SYSTEMS_KEYS.has(k)) p.set(k, v);
   if (tab === 'graph') p.set('tab', 'graph');
   commit(p, true);
 }

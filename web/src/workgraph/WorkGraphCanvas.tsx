@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type SimulationNodeDatum } from 'd3-force';
 import { varFor, windowSum, radiusFor, neighborsOf, touchLevel, type GraphModel } from './model';
-import type { NavVariant } from './nav';
 
 export interface WorkGraphCanvasProps {
   model: GraphModel;
@@ -12,8 +11,6 @@ export interface WorkGraphCanvasProps {
   onFocus: (i: number | null) => void;
   /** Filled with zoom controls for the toolbar buttons. */
   controls?: { current: GraphControls | null };
-  /** 'b' clusters kinds at layout time. Layout runs once per model and variant. */
-  variant: NavVariant;
   /** 0 = not drawn and not hittable. null = everything visible. */
   mask: Uint8Array | null;
   /** When it changes, fit to the visible nodes. */
@@ -113,7 +110,6 @@ export function WorkGraphCanvas(props: WorkGraphCanvasProps) {
     let settling = false, pendingSettle = false;
     let touchDay = -2;
     let viewTimer = 0;
-    const variant = props.variant;
     const vis = (i: number) => { const m = propsRef.current.mask; return !m || m[i] !== 0; };
     let palette = readPalette(model);
     let sprites: HTMLCanvasElement[] = palette.kinds.map(makeSprite);
@@ -128,7 +124,7 @@ export function WorkGraphCanvas(props: WorkGraphCanvasProps) {
       const r = 12 * Math.sqrt(index + 1);
       return { index, x: Math.cos(a) * r, y: Math.sin(a) * r };
     });
-    // Variant b pulls each kind toward an anchor on a ring (hubs sit in the middle) so kinds cluster.
+    // Each kind is pulled toward an anchor on a ring (hubs sit in the middle) so kinds cluster.
     const ringKinds = model.kinds.map((_, i) => i).filter((i) => model.kinds[i] !== 'hub');
     const ringR = 9 * Math.sqrt(n + 1);
     const anchor = model.nodes.map((nd) => {
@@ -142,13 +138,13 @@ export function WorkGraphCanvas(props: WorkGraphCanvasProps) {
       .force('charge', forceManyBody<Pt>().strength(-40).distanceMax(400))
       .force('center', forceCenter(0, 0))
       .force('collide', forceCollide<Pt>((d) => radiusFor(model.n14[d.index]) + 1))
+      .force('kx', forceX<Pt>((d) => anchor[d.index][0]).strength(0.06))
+      .force('ky', forceY<Pt>((d) => anchor[d.index][1]).strength(0.06))
       .stop();
-    if (variant === 'b') sim.force('kx', forceX<Pt>((d) => anchor[d.index][0]).strength(0.06)).force('ky', forceY<Pt>((d) => anchor[d.index][1]).strength(0.06));
     const sx = Float32Array.from(pts, (p) => p.x ?? 0), sy = Float32Array.from(pts, (p) => p.y ?? 0);
     sim.tick(TICKS);
     const lx = Float32Array.from(pts, (p) => p.x ?? 0), ly = Float32Array.from(pts, (p) => p.y ?? 0);
-    // A local variant a view opens already on its neighborhood, so it skips the settle.
-    pendingSettle = settling = !(variant === 'a' && props.mask !== null);
+    pendingSettle = settling = true;
 
     const rad = new Float32Array(n);
     const bucket = new Uint8Array(n);
@@ -519,12 +515,9 @@ export function WorkGraphCanvas(props: WorkGraphCanvasProps) {
       const must = picked.length;
       for (const i of model.attnList) add(i);
       if (focus !== null) for (const t of neighborsOf(model, focus)) add(t);
-      if (variant === 'a') for (const i of byDegree) add(i);
-      else {
-        let top = 0;
-        for (const i of byDegree) if (bucket[i] !== OFF && top++ < TOP_HUBS) add(i);
-        if (view.k >= ZOOM_LABELS) for (const i of byDegree) if (LABEL_KINDS.has(model.nodes[i].kind)) add(i);
-      }
+      let top = 0;
+      for (const i of byDegree) if (bucket[i] !== OFF && top++ < TOP_HUBS) add(i);
+      if (view.k >= ZOOM_LABELS) for (const i of byDegree) if (LABEL_KINDS.has(model.nodes[i].kind)) add(i);
       const used: number[][] = [];
       for (const [pi, i] of picked.entries()) {
         const sx = (pts[i].x ?? 0) * view.k + view.x + rad[i] * view.k + 4;
@@ -714,7 +707,7 @@ export function WorkGraphCanvas(props: WorkGraphCanvasProps) {
       api.current = null;
       sim.stop();
     };
-  }, [props.model, props.variant]);
+  }, [props.model]);
 
   useEffect(() => { api.current?.remask(); }, [props.mask]);
 

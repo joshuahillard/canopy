@@ -2,9 +2,8 @@ import { useMemo, useRef } from 'react';
 import { setInfraParams, useInfraParams } from '../infra/route';
 import { neighborsOf, type GraphModel } from './model';
 
-export type NavVariant = 'a' | 'b';
 export type Depth = 1 | 2 | 3;
-export interface NavState { variant: NavVariant; note: number | null; local: boolean; depth: Depth; hide: Set<string>; day: string | null; q: string; zoom: [number, number, number] | null;
+export interface NavState { note: number | null; local: boolean; depth: Depth; hide: Set<string>; day: string | null; q: string; zoom: [number, number, number] | null;
   /** Needs-attention lens (glens=attn). */
   attn: boolean }
 export interface GraphNav {
@@ -22,15 +21,6 @@ export interface GraphNav {
   toggleAttn(): void;
 }
 
-/** Hottest note: most activity in the last 14 days, then most links. */
-export function hottest(m: GraphModel): number {
-  let best = -1;
-  for (let i = 0; i < m.nodes.length; i++) {
-    if (best < 0 || m.n14[i] > m.n14[best] || (m.n14[i] === m.n14[best] && m.degree[i] > m.degree[best])) best = i;
-  }
-  return best;
-}
-
 const pathIndexes = new WeakMap<GraphModel, Map<string, number>>();
 function indexOfPath(m: GraphModel, path: string): number | undefined {
   let ix = pathIndexes.get(m);
@@ -39,18 +29,16 @@ function indexOfPath(m: GraphModel, path: string): number | undefined {
 }
 
 export function readNav(p: URLSearchParams, m: GraphModel): NavState {
-  const variant: NavVariant = p.get('nav') === 'a' ? 'a' : 'b';
   const gnote = p.get('gnote');
-  let note = gnote ? indexOfPath(m, gnote) ?? null : null;
-  if (note == null && variant === 'a' && m.nodes.length) note = hottest(m);
+  const note = gnote ? indexOfPath(m, gnote) ?? null : null;
   const gd = p.get('gdepth');
   const dn = Number(gd);
   const depth: Depth = dn === 2 || dn === 3 ? dn : 1;
-  const local = gd == null || gd === '' ? variant === 'a' : gd !== '0' && (dn === 1 || dn === 2 || dn === 3);
+  const local = gd != null && gd !== '' && gd !== '0' && (dn === 1 || dn === 2 || dn === 3);
   const z = (p.get('gz') ?? '').split(',').map(Number);
   const zoom = z.length === 3 && z.every(Number.isFinite) ? (z as [number, number, number]) : null;
   return {
-    variant, note, local, depth,
+    note, local, depth,
     hide: new Set((p.get('ghide') ?? '').split(',').filter(Boolean)),
     day: p.get('gday') || null, q: p.get('gq') ?? '', zoom,
     attn: p.get('glens') === 'attn',

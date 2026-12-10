@@ -21,7 +21,7 @@ const { writeFileSync, rmSync } = await import('node:fs');
 writeFileSync(file, bundle.outputFiles[0].text);
 const N = await import(pathToFileURL(file).href);
 rmSync(file);
-const { decode, readNav, neighborhood, visibleMask, hottest, obsidianUri, searchNotes, lensMask } = N;
+const { decode, readNav, neighborhood, visibleMask, obsidianUri, searchNotes, lensMask } = N;
 
 // Chain 0-1-2-3-4, plus 5 linked to 2. Node 6 is isolated.
 const m = decode({
@@ -33,17 +33,11 @@ const m = decode({
 });
 const P = (s) => new URLSearchParams(s);
 
-test('hottest', () => {
-  assert.equal(hottest(m), 2, 'n14 tie broken by degree (3 vs 2)');
-});
-
-test('readNav defaults per variant', () => {
+test('readNav defaults', () => {
   const b = readNav(P(''), m);
-  assert.deepEqual([b.variant, b.note, b.local, b.depth, b.day, b.q, b.zoom], ['b', null, false, 1, null, '', null]);
-  const a = readNav(P('nav=a'), m);
-  assert.deepEqual([a.variant, a.note, a.local, a.depth], ['a', 2, true, 1]);
-  assert.equal(readNav(P('nav=a&gdepth=0'), m).local, false);
-  const d = readNav(P('nav=a&gnote=a/Beta.md&gdepth=3'), m);
+  assert.deepEqual([b.note, b.local, b.depth, b.day, b.q, b.zoom], [null, false, 1, null, '', null]);
+  assert.equal(readNav(P('gdepth=0'), m).local, false);
+  const d = readNav(P('gnote=a/Beta.md&gdepth=3'), m);
   assert.deepEqual([d.note, d.local, d.depth], [1, true, 3]);
   assert.equal(readNav(P('gdepth=2'), m).local, true);
 });
@@ -72,7 +66,6 @@ test('visibleMask combines hide, day and local and keeps the selected note', () 
   assert.deepEqual([...visibleMask(m, readNav(P('gday=1999-01-01'), m))], [0, 0, 0, 0, 0, 0, 0]);
   assert.deepEqual([...visibleMask(m, readNav(P('gnote=b/Gamma.md&gdepth=1'), m))], [0, 1, 1, 1, 0, 1, 0]);
   assert.deepEqual([...visibleMask(m, readNav(P('gnote=b/Gamma.md&gdepth=1&ghide=hub'), m))], [0, 1, 1, 1, 0, 0, 0], 'selected stays though hidden');
-  assert.deepEqual([...visibleMask(m, readNav(P('nav=a&gday=2026-12-01&ghide=customer'), m))], [0, 0, 1, 0, 0, 0, 0], 'variant a default note, day and hide');
 });
 
 test('obsidianUri encodes vault and path without .md', () => {

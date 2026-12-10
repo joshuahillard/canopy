@@ -100,13 +100,12 @@ test('Work Memory bar opens that day', async ({ page }) => {
   await expect(page.getByText('acme/tools')).toBeVisible();
 });
 
-test('the Work graph tab loads the graph and keeps the graph nav param', async ({ page }) => {
-  await open(page, '&nav=b&status=attention');
+test('the Work graph tab loads the graph and drops the Systems params', async ({ page }) => {
+  await open(page, '&status=attention');
   await page.unroute('**/api/workgraph/graph'); // the graph view needs the full server payload, not the related-notes stub
   await page.getByRole('radio', { name: 'Work graph' }).click();
   await expect(page.locator('.wg-root')).toBeVisible();
   expect(param(page, 'tab')).toBe('graph');
-  expect(param(page, 'nav')).toBe('b');
   expect(param(page, 'status')).toBeNull();
   await page.goBack();
   expect(param(page, 'status')).toBe('attention');

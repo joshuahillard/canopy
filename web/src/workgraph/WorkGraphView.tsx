@@ -184,15 +184,15 @@ function Ready({ payload, model, refetch }: { payload: WorkGraphPayload; model: 
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener(COMMAND_EVENT, onCmd); };
   });
 
-  const fitKey = [nav.variant, nav.local, nav.depth, nav.local ? note : '', [...nav.hide].sort().join(','), nav.day].join('|');
-  const showHint = nav.variant === 'b' && note == null && !nav.attn;
+  const fitKey = [nav.local, nav.depth, nav.local ? note : '', [...nav.hide].sort().join(','), nav.day].join('|');
+  const showHint = note == null && !nav.attn;
 
   return (
     <div className={`wg-root ${note != null ? 'has-focus' : ''} ${drawer ? '' : 'drawer-off'}`}>
       <div className="wg-canvas">
         <WorkGraphCanvas
           model={model} day={day} live={live} focus={note} onFocus={g.select} controls={controls}
-          variant={nav.variant} mask={mask} fitKey={fitKey} center={center} onOpen={open}
+          mask={mask} fitKey={fitKey} center={center} onOpen={open}
           initialView={nav.zoom} onView={g.setZoom} attnOnly={nav.attn} playing={playing}
         />
       </div>

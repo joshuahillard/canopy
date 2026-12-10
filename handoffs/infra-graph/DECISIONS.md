@@ -121,3 +121,5 @@ DECIDED: URL params on one writer in route.ts, `setInfraParams(patch, { push })`
 - Q7 supersede (F4, 2026-12-09): Josh's 18:27 ask ("not a lot of actionable things ... motion/capabilities are lacking") supersedes Q7's read-only line for Systems. Card actions are allowed locally: Run now, Pause/Resume (launchctl), Open log, Reveal plist, Copy command, Fix with agent (canopy:new-chat), Open in Vercel, lake Refresh, Snooze. Mutating actions need an in-app confirm. The runner is injectable; scratch servers and tests set CANOPY_INFRA_FAKE_RUNNER=1. lakeDir (the Data Lake folder) comes from the local infra.json, never the repo.
 
 - Q7 nav (F4, after Josh picked Systems A): Systems has one layout and no longer reads `nav`. route.ts still carries `nav` across tab switches because the Work graph reads it (web/src/workgraph/nav.ts). F5 owns removing it once the graph variant is picked.
+
+DECIDED (Josh, 2026-12-09): Work graph navigation is variant B "Overview with a lens". Variant A, its hottest-note default and the shared `nav` URL param are removed.
