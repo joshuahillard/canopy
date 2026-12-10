@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from '../../node_modules/esbuild/lib/main.js';
 
 const bundle = await build({
@@ -22,7 +22,7 @@ const dir = fileURLToPath(new URL('.', import.meta.url));
 const file = `${dir}.view-test-bundle.mjs`;
 const { writeFileSync, rmSync } = await import('node:fs');
 writeFileSync(file, bundle.outputFiles[0].text);
-const M = await import(file);
+const M = await import(pathToFileURL(file).href);
 rmSync(file);
 const { decode, heatGrid, heatTitle, levelOf, flowGraph, histogram, nextDay, dayLabel, focusLists, activeDays, panelRows, rowsFor, kindCounts, askPrompt, ageLabel, untilDate } = M;
 

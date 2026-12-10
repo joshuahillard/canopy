@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from '../../node_modules/esbuild/lib/main.js';
 
 const bundle = await build({
@@ -19,7 +19,7 @@ const dir = fileURLToPath(new URL('.', import.meta.url));
 const file = `${dir}.nav-test-bundle.mjs`;
 const { writeFileSync, rmSync } = await import('node:fs');
 writeFileSync(file, bundle.outputFiles[0].text);
-const N = await import(file);
+const N = await import(pathToFileURL(file).href);
 rmSync(file);
 const { decode, readNav, neighborhood, visibleMask, hottest, obsidianUri, searchNotes, lensMask } = N;
 
