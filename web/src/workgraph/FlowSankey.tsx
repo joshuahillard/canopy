@@ -34,6 +34,11 @@ export function flowGraph(f: Flow): { nodes: FlowNode[]; links: FlowLink[] } | n
     { source: 1, target: 2, value: f.ticketToShipped },
     { source: 1, target: 4, value: nodes[4].count },
   ].filter((l) => l.value > 0);
+  // Sessions that shipped with no ask or ticket still need a link into Shipped, or the chart would be empty.
+  if (!links.length && f.shipped > 0) {
+    nodes.push({ name: 'Untracked', count: f.shipped, color: 'var(--cc-other)', seg: 'shipped' });
+    links.push({ source: nodes.length - 1, target: 2, value: f.shipped });
+  }
   return links.length ? { nodes, links } : null;
 }
 

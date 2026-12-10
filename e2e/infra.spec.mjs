@@ -166,6 +166,29 @@ test('Work graph with a note open: / and Escape drive search, Show in Systems is
   expect(param(page, 'gnote')).toBe(note);
 });
 
+test('a Work graph poll with new activity keeps the saved zoom', async ({ page }) => {
+  await page.clock.install();
+  await open(page);
+  await page.unroute('**/api/workgraph/graph');
+  const graph = { kinds: ['hub', 'output'], nodes: [['Hub/Roadmap.md', 0, 'Roadmap'], ['Out/Plan.md', 1, 'Plan']], links: [[0, 1]],
+    start: '2026-12-01', days: 10, act: [], n14: [0, 0], heat: [], commits: {}, generated: '2026-12-10',
+    flow: { asks: 0, tickets: 0, shipped: 0, askToTicket: 0, ticketToShipped: 0 } };
+  let polls = 0;
+  await page.route('**/api/workgraph/graph', (route) => { polls++; return route.fulfill({ json: graph }); });
+  await page.goto(`${base}/?view=infra&tab=graph&gz=2,40,30`);
+  await expect(page.locator('.wg-root canvas')).toBeVisible();
+  await page.clock.runFor(2_000);
+  Object.assign(graph, { act: [[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3]], n14: [0, 3] });
+  const before = polls;
+  await page.clock.runFor(60_000);
+  await expect.poll(() => polls).toBeGreaterThan(before);
+  await page.clock.runFor(2_000);
+  // fit() does not write gz, so zoom once: the saved k of 2 becomes 2.8, a refit view would not.
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await page.clock.runFor(1_000);
+  expect(Number(param(page, 'gz').split(',')[0])).toBeCloseTo(2.8, 5);
+});
+
 test('actions: Run now confirms inline, Pause confirms in a dialog, Snooze picks hours, all post to the action route', async ({ page }) => {
   await open(page, '&card=job:backup-failed');
   const pane = page.getByRole('complementary', { name: 'com.example.backup-failed details' });

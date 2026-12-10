@@ -54,6 +54,8 @@ test('flowGraph derives the sinks and drops empty links', () => {
   assert.equal(g.links.length, 4);
   assert.equal(flowGraph({ asks: 0, tickets: 0, shipped: 0, askToTicket: 0, askToShipped: 0, ticketToShipped: 0 }), null);
   assert.equal(flowGraph({ asks: 3, tickets: 0, shipped: 0, askToTicket: 0, askToShipped: 0, ticketToShipped: 0 }).links.length, 1);
+  const shippedOnly = flowGraph({ asks: 0, tickets: 0, shipped: 2, askToTicket: 0, askToShipped: 0, ticketToShipped: 0 });
+  assert.deepEqual(shippedOnly.links, [{ source: 5, target: 2, value: 2 }]);
 });
 
 test('scrubber helpers', () => {

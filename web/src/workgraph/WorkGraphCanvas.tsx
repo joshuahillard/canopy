@@ -79,7 +79,6 @@ export function WorkGraphCanvas(props: WorkGraphCanvasProps) {
   const propsRef = useRef(props);
   propsRef.current = props;
   const api = useRef<{ dirty: () => void; refocus: () => void; remask: () => void; reattn: () => void; fit: () => void; centerOn: (i: number) => void; dayChanged: (prev: number | null, cur: number | null) => void } | null>(null);
-  const viewApplied = useRef(false);
   const lastKey = useRef(props.fitKey);
   const lastNonce = useRef(props.center?.nonce);
   const prevDay = useRef(props.day);
@@ -545,8 +544,8 @@ export function WorkGraphCanvas(props: WorkGraphCanvasProps) {
       canvas.style.height = `${h}px`;
       if (needFit) {
         const iv = propsRef.current.initialView;
-        if (iv && !viewApplied.current && w && h) { [view.k, view.x, view.y] = iv; needFit = false; buildEdges(); } else fit();
-        viewApplied.current = true;
+        // The saved view also survives a rebuild when a poll brings new data.
+        if (iv && w && h) { [view.k, view.x, view.y] = iv; needFit = false; buildEdges(); } else fit();
       }
       if (pendingSettle && w && h && !needFit) { pendingSettle = false; startSettle(); }
       dirty();
