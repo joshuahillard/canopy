@@ -80,7 +80,7 @@ export function createInfraRoutes({ cloudAgents, sources = {}, now = Date.now, h
     if (s.inflight) return s.inflight;
     s.inflight = (async () => {
       try {
-        let value = await fn();
+        const value = await fn();
         if (NAMES.includes(name)) await noteHistory(value);
         s.value = value; s.ok = true; s.note = "";
       } catch (err) {

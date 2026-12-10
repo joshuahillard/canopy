@@ -7,8 +7,8 @@ import { readJson } from "./jsonFile.mjs";
 const SKIP = ["Data Lake/00-raw", "90 Archive", ".obsidian", "_System/run-state"];
 const TICKET = /\b[A-Z]{2,8}-\d+\b/;
 const DAY_MS = 86_400_000;
-export const STALE_TICKET_DAYS = 7;
-export const STALE_CUSTOMER_DAYS = 30;
+const STALE_TICKET_DAYS = 7;
+const STALE_CUSTOMER_DAYS = 30;
 const CURATED_CUSTOMERS = "Data Lake/20-curated/customers/";
 export const stats = { noteReads: 0, receiptReads: 0 };
 

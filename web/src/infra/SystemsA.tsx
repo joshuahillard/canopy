@@ -32,7 +32,7 @@ function Row({ c, on, now }: { c: Card; on: boolean; now: number }) {
   );
 }
 
-/** Variant A: a scrolling list of systems grouped by source on the left, the selected system in a large pane on the right. */
+/** A scrolling list of systems grouped by source on the left, the selected system in a large pane on the right. */
 export function SystemsA({ data, now }: { data: Infra; now: number }) {
   const params = useInfraParams();
   const filters = useMemo(() => readFilters(params), [params]);

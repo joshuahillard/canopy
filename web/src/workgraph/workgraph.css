@@ -34,7 +34,7 @@
 .wg-hit i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .wg-hit.is-on { background: var(--glass-fill-hover); }
 
-/* Starting hint (variant b): quiet glass over the canvas band, above the drawer. */
+/* Starting hint: quiet glass over the canvas band, above the drawer. */
 .wg-hint { position: absolute; left: var(--space-4); width: max-content; max-width: var(--wg-hint-w); bottom: calc(var(--space-4) + var(--wg-scrub-h) + var(--space-3) + var(--wg-drawer-h) + var(--space-3)); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-2) var(--space-3); border-radius: var(--r-card); }
 .wg-hint.is-low { bottom: calc(var(--space-4) + var(--wg-scrub-h) + var(--space-3) + var(--control-h-lg) + var(--space-3)); }
 .wg-hint p { margin: 0; font-size: var(--fs-meta); color: var(--text-primary); }
