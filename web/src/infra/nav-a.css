@@ -1,0 +1,31 @@
+/* Infrastructure Systems. Tokens only. The page is a flex column; this root takes what is left below the header. */
+.ifr-page > .ifr-a { flex: 1 1 0; min-height: 28rem; display: flex; flex-direction: column; gap: var(--space-r-3); min-width: 0; }
+.ifr-a > * { flex: none; }
+.ifr-a .ifr-wm { padding: var(--space-r-2) var(--space-r-4); }
+.ifr-a .ifr-wm .nk-panel-head { margin-bottom: var(--space-r-2); }
+.ifr-a .ifr-bars { height: calc(var(--infra-bar-h) / 2); }
+
+.ifr-a > .ifr-a-split { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: var(--infra-list-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--space-r-4); }
+.ifr-a-list { overflow-y: auto; min-height: 0; padding: 0 var(--space-r-2) var(--space-r-2); }
+.ifr-a-list:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+.ifr-a-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: var(--space-r-3) var(--space-r-2) var(--space-r-1);
+  font-size: var(--fs-body); font-weight: var(--fw-semibold); color: var(--text-primary); background: var(--raised); }
+
+/* Rows read like Settings rows: name and last run on the first line, the run strip under it. */
+.ifr-a-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "dot name when" ". strip qa" ". bar bar"; align-items: center; column-gap: var(--space-r-2); row-gap: var(--space-r-1);
+  padding: var(--space-r-2); cursor: pointer; border-radius: var(--r-control); }
+.ifr-a-row > .ifr-dot { grid-area: dot; }
+.ifr-a-row > .ifr-name { grid-area: name; }
+.ifr-a-row > .ifr-a-tail { grid-area: when; display: flex; align-items: center; gap: var(--space-r-2); min-width: 0; }
+.ifr-a-row > .ifr-qa { grid-area: qa; }
+.ifr-a-row > .ifr-od { grid-area: bar; }
+.ifr-a-row > .ifr-strip { grid-area: strip; justify-self: start; }
+.ifr-a-row:hover { background: color-mix(in srgb, var(--lift) 6%, transparent); }
+.ifr-a-row.is-on { background: color-mix(in srgb, var(--accent-text) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-text) 55%, transparent); }
+.ifr-a-empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-r-3); padding: var(--space-r-4) var(--space-r-2); }
+
+.ifr-pane { display: flex; flex-direction: column; gap: var(--space-r-3); min-height: 0; min-width: 0; padding: var(--space-r-4); overflow: hidden; }
+.ifr-a-pane-head { display: flex; align-items: center; gap: var(--space-r-3); min-width: 0; flex: none; }
+.ifr-a-pane-head .ifr-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ifr-a-pane-head button:last-child { margin-left: auto; }
+.ifr-a-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; max-width: var(--infra-detail-max); }

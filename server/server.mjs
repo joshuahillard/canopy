@@ -18,6 +18,8 @@ import { createCloudAgents } from "./cloudAgents.mjs";
 import { createRemoteAgents } from "./remoteAgents.mjs";
 import { createCanopies } from "./canopies.mjs";
 import { createBreeze } from "./breeze.mjs";
+import { createInfraRoutes } from "./infraRoutes.mjs";
+import { createWorkGraph } from "./workGraphRoutes.mjs";
 import { upgradeTerminal } from "./terminal.mjs";
 import { createTitler, runClaude } from "./titles.mjs";
 import { createTopicClassifier } from "./topicClassifier.mjs";
@@ -487,6 +489,9 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   });
 
   const fsBrowse = createFsBrowse();
+  const vaultPath = () => readJson(path.join(dataDir, "..", "vault.json"), null)?.path ?? null;
+  const infra = createInfraRoutes({ cloudAgents, vaultPath, historyFile: path.join(dataDir, "..", "infra-history.jsonl"), configFile: path.join(dataDir, "..", "infra.json"), snoozeFile: path.join(dataDir, "..", "infra-snooze.json") });
+  const workGraph = createWorkGraph({ vaultPath, snoozeFile: path.join(dataDir, "..", "workgraph-snooze.json") });
   // Feature modules that answer a whole /api/<prefix>; each refuses a cross-site write first.
   const prefixRoutes = [
     ["/api/connectors", (req, res, url) => connectorsOf().handle(req, res, url, { json, readBody, device: deviceOf(req, res) })],
@@ -494,6 +499,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     ["/api/canopies", (req, res, url) => canopies.handle(req, res, url, { json, readBody })],
     ["/api/forest", (req, res, url) => forestLink.handle(req, res, url, { json, readBody })],
     ["/api/breeze", (req, res, url) => breeze.handle(req, res, url, { json, readBody, device: deviceOf(req, res), sessions })],
+    ["/api/infra", (req, res, url) => infra.handle(req, res, url, { json, readBody, local: isLocal(req.socket.remoteAddress ?? "") && !proxied(req) })],
+    ["/api/workgraph", (req, res, url) => workGraph.handle(req, res, url, { json, readBody })],
     ["/api/automation", (req, res, url) => automations.handle(req, res, url, { json, readBody, device: deviceOf(req, res), local: isLocal(req.socket.remoteAddress ?? "") && !proxied(req) })],
   ];
 
@@ -606,6 +613,12 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     if (pathname === "/api/open-path" && req.method === "POST") {
       if (!isLocal(remote) || proxied(req)) return json(res, 403, { error: "File links open on the PC that runs Canopy." });
       return readBody(req, res, (b) => Promise.resolve().then(() => openPath(b.href, { spawn: openSpawn })).then((r) => json(res, 200, r), (err) => json(res, err.status ?? 500, { error: err.message })));
+    }
+
+    // Show a work-graph note in its folder, on the PC that runs Canopy. The note must be in the vault scan.
+    if (pathname === "/api/workgraph/reveal" && req.method === "POST") {
+      if (!isLocal(remote) || proxied(req)) return json(res, 403, { error: "File links open on the PC that runs Canopy." });
+      return readBody(req, res, (b) => Promise.resolve().then(() => openPath(pathToFileURL(workGraph.noteFileOf(b.path)).href, { spawn: openSpawn, reveal: true })).then((r) => json(res, 200, { opened: r.opened }), (err) => json(res, err.status ?? 500, { error: err.message })));
     }
 
     // The system folder window opens on the PC that runs Canopy, so only a caller on that PC may open it.

@@ -4,6 +4,7 @@ export const Home = lazy(() => import('./Home').then((m) => ({ default: m.Home }
 export const NewChatPage = lazy(() => import('./NewSession').then((m) => ({ default: m.NewChatPage })));
 export const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })));
 export const ForestPage = lazy(() => import('./forest/ForestPage').then((m) => ({ default: m.ForestPage })));
+export const InfraPage = lazy(() => import('./infra/InfraPage').then((m) => ({ default: m.InfraPage })));
 export const BreezePage = lazy(() => import('./breeze/BreezePage').then((m) => ({ default: m.BreezePage })));
 export const AutomationsPage = lazy(() => import('./automations/AutomationsPage').then((m) => ({ default: m.AutomationsPage })));
 export const InboxPage = lazy(() => import('./inbox/InboxView').then((m) => ({ default: m.InboxPage })));

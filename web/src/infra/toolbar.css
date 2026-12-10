@@ -1,0 +1,10 @@
+/* Infrastructure Systems: toolbar. Tokens only. */
+.ifr-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.ifr-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.ifr-fchip { font-size: var(--fs-meta); padding: var(--space-half) var(--space-2); border-radius: 999px; border: 1px solid var(--border-strong); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.ifr-fchip:hover { background: var(--hover); color: var(--text-primary); }
+.ifr-fchip[aria-pressed="true"] { border-color: var(--accent-fill); color: var(--text-primary); background: color-mix(in srgb, var(--accent-fill) 18%, transparent); }
+.ifr-fchip:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+.ifr-search { position: relative; flex: 1 1 200px; max-width: 320px; margin-left: auto; }
+.ifr-search .st-input { color: var(--text-primary); padding-right: var(--space-5); }
+.ifr-kbd { position: absolute; right: var(--space-2); top: 50%; transform: translateY(-50%); font-size: var(--fs-floor); color: var(--text-3); border: 1px solid var(--border-strong); border-radius: var(--radius-s); padding: 0 var(--space-1); pointer-events: none; }

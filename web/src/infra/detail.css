@@ -1,0 +1,22 @@
+/* Infrastructure Systems: detail. Tokens only. */
+.ifr-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--space-r-2) var(--space-r-4); margin: 0; }
+.ifr-fact { min-width: 0; }
+.ifr-fact dd { margin: 0; overflow-wrap: anywhere; }
+.ifr-log-head { display: flex; align-items: center; gap: var(--space-r-2); flex-wrap: wrap; }
+.ifr-log-head .ifr-sub { margin: 0; margin-right: auto; }
+.ifr-log { margin: 0; padding: var(--space-r-3); max-height: var(--infra-log-h); overflow: auto; border-radius: var(--r-control); border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--lift) 4%, transparent); font-family: var(--font-mono, monospace); font-size: var(--fs-meta); color: var(--text-primary); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ifr-log:focus-visible, .ifr-note:focus-visible, .ifr-bar:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+.ifr-notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ifr-note { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--border); text-align: left; cursor: pointer; justify-content: space-between; color: var(--text-primary); }
+.ifr-note:hover { background: color-mix(in srgb, var(--lift) 6%, transparent); }
+.ifr-note .ifr-meta { flex: 0 1 50%; text-align: right; }
+.ifr-session { justify-content: flex-start; }
+.ifr-session .ifr-meta { margin-left: auto; }
+.ifr-day .nk-panel-actions { display: flex; align-items: center; gap: var(--space-r-2); }
+
+/* Work Memory bars are buttons; the selected day is accent-tinted. */
+.ifr-bar { background: none; border: 0; padding: 0; cursor: pointer; border-radius: var(--r-chip); }
+.ifr-bar:hover .ifr-bar-fill { background: var(--accent-text); }
+.ifr-bar.is-on { background: color-mix(in srgb, var(--accent-text) 18%, transparent); }
+.ifr-bar.is-on .ifr-bar-fill { background: var(--accent-text); }

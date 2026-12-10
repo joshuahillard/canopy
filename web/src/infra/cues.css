@@ -1,0 +1,23 @@
+/* Systems cues: status edge and tint, since text, overdue bar, chips, quick action. Status colors are the existing state tokens. */
+.ifr-a-row { --cue-edge: 3px; --cue-bar-h: 3px; position: relative; }
+.cue-failed, .cue-late { --cue: var(--stale); background-image: linear-gradient(color-mix(in srgb, var(--cue) 8%, transparent), color-mix(in srgb, var(--cue) 8%, transparent)); }
+.cue-late { --cue: var(--waiting); }
+.cue-failed::before, .cue-late::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--cue-edge); background: var(--cue); border-radius: var(--r-control) 0 0 var(--r-control); pointer-events: none; }
+.ifr-a-row.is-on.cue-failed, .ifr-a-row.is-on.cue-late { background-image: none; }
+
+.ifr-od { display: block; position: relative; overflow: hidden; height: var(--cue-bar-h); border-radius: var(--r-chip); background: color-mix(in srgb, var(--lift) 8%, transparent); }
+.ifr-od-fill { display: block; height: 100%; border-radius: inherit; }
+.ifr-od-fill.is-green { background: var(--done); }
+.ifr-od-fill.is-amber { background: var(--waiting); }
+.ifr-od-fill.is-red { background: var(--stale); }
+.ifr-od.is-running::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text) 55%, transparent), transparent); transform: translateX(-100%); animation: ifr-sheen var(--wg-attn-pulse) ease-in-out infinite; }
+@keyframes ifr-sheen { to { transform: translateX(100%); } }
+
+.ifr-qa { display: inline-flex; align-items: center; gap: var(--space-r-2); justify-self: end; }
+.ifr-qa .nk-btn { height: var(--control-h); margin: 0; font-size: var(--fs-meta); }
+.ifr-qa.is-confirm { grid-column: 2 / -1; justify-self: stretch; justify-content: flex-end; }
+.ifr-a-row:has(.ifr-qa.is-confirm) > .ifr-strip { display: none; }
+
+.is-flash { animation: ifr-flash var(--dur-settle) var(--ease-out); }
+@keyframes ifr-flash { from { background-color: color-mix(in srgb, var(--accent-text) 30%, transparent); } to { background-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .ifr-od.is-running::after, .is-flash { animation: none; } }

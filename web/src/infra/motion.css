@@ -1,0 +1,3 @@
+/* Systems motion: rows settle with the shared leaf presets in motion.ts; this file holds what CSS does better. */
+.ifr-a-row { transition: background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .ifr-a-row { transition: none; } }

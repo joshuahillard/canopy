@@ -49,6 +49,7 @@ import { closeCanopy, keepCanopyUrl, useCanopyRoute, useProjectRoute } from './c
 import { ProjectPage } from './projects/ProjectPage';
 import { closeBreeze, keepBreezeUrl, openBreeze, useBreezeRoute } from './breeze/route';
 import { closeForest, keepForestUrl, openForest, useForestRoute } from './forest/route';
+import { closeInfra, keepInfraUrl, openInfra, useInfraRoute } from './infra/route';
 import { PhoneBar, type PhonePage } from './phone/PhoneBar';
 import { mergeArchived, useArchivedKeys, useDeletedKeys } from './archive';
 import { linkItem } from './breeze/api';
@@ -76,13 +77,13 @@ import {
 } from './appRoute';
 import { FILTER_KEY } from './sidebarRows';
 import { TeamAudit } from './TeamAudit';
-import { Home, NewChatPage, Settings, ForestPage, BreezePage, AutomationsPage, InboxPage, Board, pageFallback, chatFallback } from './appPages';
+import { Home, NewChatPage, Settings, ForestPage, InfraPage, BreezePage, AutomationsPage, InboxPage, Board, pageFallback, chatFallback } from './appPages';
 
 const MOCK = new URLSearchParams(location.search).get('mock') === '1';
 // ?setup=1 forces setup; e2e browsers skip it otherwise so scratch servers are not blocked.
 const FORCE_SETUP = new URLSearchParams(location.search).get('setup') === '1';
 
-const LOCAL_ONLY = new Set(['board', 'health', 'github', 'linear', 'automations', 'breeze', 'forest', 'panel']);
+const LOCAL_ONLY = new Set(['board', 'health', 'github', 'linear', 'automations', 'breeze', 'forest', 'infra', 'panel']);
 
 function App() {
   useBuildReload();
@@ -195,17 +196,19 @@ function App() {
   const breezeOpen = useBreezeRoute();
   const auditOpen = useAuditRoute();
   const forestOpen = useForestRoute();
+  const infraOpen = useInfraRoute();
   const canopyId = useCanopyRoute();
   const [canopyList] = useCanopies();
   const projectFolder = useProjectRoute();
   const openCanopyRow = canopyId && !projectFolder ? canopyList?.canopies.find((c) => c.id === canopyId) ?? null : null;
-  useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen || forestOpen) closeCanopy(); }, [board.open, inbox.open, autoOpen, breezeOpen, forestOpen]);
-  const [layout, setLayout] = usePageLayout(savedLayout, setSavedLayout, board.open || inbox.open || !!autoOpen || breezeOpen || forestOpen); // Settings is an overlay, not a page
+  useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen || forestOpen || infraOpen) closeCanopy(); }, [board.open, inbox.open, autoOpen, breezeOpen, forestOpen, infraOpen]);
+  const [layout, setLayout] = usePageLayout(savedLayout, setSavedLayout, board.open || inbox.open || !!autoOpen || breezeOpen || forestOpen || infraOpen); // Settings is an overlay, not a page
   useEffect(() => { if (board.open || inbox.open) closeAutomations(); }, [board.open, inbox.open]);
   useEffect(() => { if (board.open || inbox.open || autoOpen || canopyId) closeBreeze(); }, [board.open, inbox.open, autoOpen, canopyId]);
-  useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen || canopyId) closeForest(); }, [board.open, inbox.open, autoOpen, breezeOpen, canopyId]);
+  useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen || infraOpen || canopyId) closeForest(); }, [board.open, inbox.open, autoOpen, breezeOpen, infraOpen, canopyId]);
+  useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen || forestOpen || canopyId) closeInfra(); }, [board.open, inbox.open, autoOpen, breezeOpen, forestOpen, canopyId]);
   // A page opened from the nav replaces the new-chat screen; it is the default on a bare load and otherwise wins over pages.
-  useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen || forestOpen || canopyId || auditOpen) setNewChatPage(null); }, [board.open, inbox.open, autoOpen, breezeOpen, forestOpen, canopyId, auditOpen]);
+  useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen || forestOpen || infraOpen || canopyId || auditOpen) setNewChatPage(null); }, [board.open, inbox.open, autoOpen, breezeOpen, forestOpen, infraOpen, canopyId, auditOpen]);
   const machines = useMachines();
   const [forceSetup, setForceSetup] = useState(FORCE_SETUP);
   useEffect(() => {
@@ -267,11 +270,11 @@ function App() {
     setLinkChat(null);
     navGen.current++;
     if (applyingHistory.current) return;
-    if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeInbox(); closeAutomations(); closeBreeze(); closeForest(); closeCanopy(); closeAudit(); } // board lane
+    if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeInbox(); closeAutomations(); closeBreeze(); closeForest(); closeInfra(); closeCanopy(); closeAudit(); } // board lane
     const next: Route = { ...routeRef.current, ...patch };
     routeRef.current = next;
     syncUrl(next, true);
-    if (!next.settingsOpen) { keepBoardUrl(); keepInboxUrl(); keepAutomationsUrl(); keepBreezeUrl(); keepForestUrl(); keepCanopyUrl(); } // board lane
+    if (!next.settingsOpen) { keepBoardUrl(); keepInboxUrl(); keepAutomationsUrl(); keepBreezeUrl(); keepForestUrl(); keepInfraUrl(); keepCanopyUrl(); } // board lane
   }, []);
 
   const home = active === 'home';
@@ -381,7 +384,7 @@ function App() {
   // While Follow workers holds the screen, the Canopy toggle leaves it instead.
   const leaveFollowRef = useRef<(() => void) | null>(null);
   const togglePanel = useCallback(() => leaveFollowRef.current ? leaveFollowRef.current() : (narrowRef.current ? setSheetWanted : setPanelOpen)((o) => !o), []);
-  const openNewChat = useCallback(() => { closeBoard(); closeInbox(); closeAutomations(); closeBreeze(); closeForest(); closeCanopy(); closeAudit(); setNewChatPage({}); }, []);
+  const openNewChat = useCallback(() => { closeBoard(); closeInbox(); closeAutomations(); closeBreeze(); closeForest(); closeInfra(); closeCanopy(); closeAudit(); setNewChatPage({}); }, []);
   const openSettings = useCallback(() => {
     setPalette(false);
     setSettingsOpen(true);
@@ -462,7 +465,7 @@ function App() {
     if (!info?.claudeSessionId) return null;
     return Object.values(state.sessions).find((s) => s.session_id === info.claudeSessionId && s.host === info.host) ?? null;
   }, [chatKey, state, lives]);
-  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !inbox.open && !autoOpen && !breezeOpen && !forestOpen && !canopyId && !auditOpen && !settingsOpen;
+  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !inbox.open && !autoOpen && !breezeOpen && !forestOpen && !infraOpen && !canopyId && !auditOpen && !settingsOpen;
   chatShownRef.current = chatRoute && !home;
   const narrow = shellGeometry(layout, vw, true, listDrawerOpen).panelOverlay;
   narrowRef.current = narrow;
@@ -487,6 +490,7 @@ function App() {
     { id: 'automations', label: 'Open automations', run: openAutomations },
     { id: 'breeze', label: 'Open Breeze', run: openBreeze },
     { id: 'forest', label: 'Open Forest', run: openForest },
+    { id: 'infra', label: 'Open Infrastructure', run: openInfra },
     { id: 'settings', label: 'Settings', keys: formatKeys(keys['app.settings']), run: openSettings },
     { id: 'panel', label: panelLabel, keys: formatKeys(keys['app.toggleCanopy']), run: togglePanel },
     { id: 'nav', label: navLabel, run: () => (phone ? setPhoneNav((o) => !o) : setLayout({ navOpen: !layout.navOpen, ...(layout.navOpen ? {} : { navPinned: vw < BP_NAV }) })) },
@@ -528,13 +532,13 @@ function App() {
   useEffect(() => {
     const key = rowKeyOf(active, lives, state.sessions);
     const row = home ? undefined : mergeLive(state, lives, titles).find((r) => r.key === key);
-    const archivedHome = home && listFilter === 'archived' && !board.open && !inbox.open && !autoOpen && !breezeOpen && !forestOpen && !canopyId && !auditOpen && !projectFolder && !newChat;
+    const archivedHome = home && listFilter === 'archived' && !board.open && !inbox.open && !autoOpen && !breezeOpen && !forestOpen && !infraOpen && !canopyId && !auditOpen && !projectFolder && !newChat;
     document.title = windowTitle({ settingsOpen, boardOpen: board.open, inboxOpen: inbox.open, home, archived: archivedHome, automationsOpen: !!autoOpen, canopyName: openCanopyRow?.name, chatLabel: home ? '' : chatLabel(row, state.sessions[key]?.ask) });
-  }, [active, home, listFilter, settingsOpen, state, lives, titles, board.open, inbox.open, autoOpen, breezeOpen, forestOpen, canopyId, auditOpen, projectFolder, newChat, openCanopyRow?.name]);
+  }, [active, home, listFilter, settingsOpen, state, lives, titles, board.open, inbox.open, autoOpen, breezeOpen, forestOpen, infraOpen, canopyId, auditOpen, projectFolder, newChat, openCanopyRow?.name]);
 
   const newChatInitialHost = hostNames().includes(listFilter) ? listFilter : undefined;
 
-  useEffect(() => setPhoneNav(false), [phone, active, newChat, board.open, inbox.open, autoOpen, breezeOpen, forestOpen, canopyId, projectFolder, settingsOpen]);
+  useEffect(() => setPhoneNav(false), [phone, active, newChat, board.open, inbox.open, autoOpen, breezeOpen, forestOpen, infraOpen, canopyId, projectFolder, settingsOpen]);
   // A pick in the drawer closes it even when it is the page already showing.
   useEffect(() => {
     if (!phoneNav) return;
@@ -546,7 +550,7 @@ function App() {
   const phoneWaiting = useMemo(() => (phone ? mergeLive(state, lives, titles)
     .filter((r) => r.status === 'waiting' && !r.headless && !mergeArchived(r.key, r.archived, archivedKeys) && !deletedKeys[r.key]).length : 0), [phone, state, lives, titles, archivedKeys, deletedKeys]);
   const phonePage: PhonePage = newChat ? 'new' : board.open ? 'board' : inbox.open ? 'inbox'
-    : home && !autoOpen && !breezeOpen && !forestOpen && !canopyId && !projectFolder ? 'dashboard' : null;
+    : home && !autoOpen && !breezeOpen && !forestOpen && !infraOpen && !canopyId && !projectFolder ? 'dashboard' : null;
 
   const centerMin = geom.follow ? FOLLOW_CHAT : centerColumnMin(vw);
 
@@ -636,6 +640,10 @@ function App() {
                 <button type="button" className="mt-3 rounded-[var(--radius-s)] border border-border px-3 py-1.5 text-[13px] text-text hover:bg-hover" onClick={() => { closeCanopy(); goHome(); }}>Back to chats</button>
               </div>
             ) : pageFallback
+          ) : infraOpen ? (
+            <Suspense fallback={pageFallback}>
+              <InfraPage />
+            </Suspense>
           ) : forestOpen ? (
             <Suspense fallback={pageFallback}>
               <ForestPage />

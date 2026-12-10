@@ -1,13 +1,6 @@
 // Styles for ./CustomChart.tsx and ./CustomChartBuilder.tsx. Home injects this next to dashCss.
-// Series colors are the validated dataviz categorical order (scripts/validate_palette.js, dark on #222823: all checks pass).
+// Series colors --cc-1..8 live in web/src/tokens.css.
 export const customCss = `
-:root {
-  --cc-1: #3987e5; --cc-2: #d95926; --cc-3: #199e70; --cc-4: #c98500; --cc-5: #d55181; --cc-6: #008300; --cc-7: #9085e9; --cc-8: #e66767;
-  --cc-other: color-mix(in srgb, var(--text-3) 70%, transparent);
-}
-:root[data-theme="light"] {
-  --cc-1: #2a78d6; --cc-2: #eb6834; --cc-3: #1baf7a; --cc-4: #eda100; --cc-5: #e87ba4; --cc-6: #008300; --cc-7: #6250d6; --cc-8: #e34948;
-}
 .cc-sub { margin: -4px 0 10px; font-size: var(--fs-meta); line-height: 16px; color: var(--text-3); }
 .cc-plot { position: relative; min-width: 0; }
 .cc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
