@@ -169,6 +169,7 @@ function attnVault() {
   out("TNoDate", "ticket: OPS-5\nstatus: active\n");
   out("Title OPS-6", `status: needs-review\ndate: ${dayName(9)}\n`);
   out("Ask", "type: task\nstatus: logged\n");
+  out("AskDone", "type: task\nstatus: done\n");
   out("OpenOnHub", "status: open\n");
   put(vault, "Ops/OpenOp.md", note("operation", "OpenOp", "status: open\n", "SECRET BODY"));
   put(vault, "Ops/LinkedOp.md", note("operation", "LinkedOp", "status: open\n", "[[T7]] SECRET BODY"));
@@ -217,7 +218,7 @@ test("attention: each reason and the 7 and 30 day boundaries", () => {
   assert.deepEqual(by["10 Hub/Customers/C31.md"], { r: 4, since: dayName(31), why: "customer data 31d old" });
   assert.equal(by["10 Hub/Customers/CUpd.md"].r, 4);
   assert.equal(by["10 Hub/Customers/CUpd.md"].since, dayName(40));
-  for (const quiet of ["Out/T7.md", "Out/TBusy.md", "Out/TDone.md", "Out/TNoDate.md", "Ops/LinkedOp.md", "Hub/Hubby.md", "10 Hub/Customers/C30.md", "10 Hub/Customers/CNone.md", "10 Hub/Customers/CFresh.md"]) assert.equal(by[quiet], undefined, quiet);
+  for (const quiet of ["Out/AskDone.md", "Out/T7.md", "Out/TBusy.md", "Out/TDone.md", "Out/TNoDate.md", "Ops/LinkedOp.md", "Hub/Hubby.md", "10 Hub/Customers/C30.md", "10 Hub/Customers/CNone.md", "10 Hub/Customers/CFresh.md"]) assert.equal(by[quiet], undefined, quiet);
 });
 
 test("attention carries no note text and snoozed passes through", () => {

@@ -236,6 +236,8 @@ test("cloud: runs group per source and repo, latest first, capped, plus the rout
   assert.equal(nightly.detail, "Latest run failed: nightly");
   const gap = cards.at(-1);
   assert.equal(gap.kind, "gap");
+  const down = await readCloud({ cloudAgents: { list: async () => ({ runs: [], sources: [{ source: "codex", label: "Codex cloud", reachable: false, note: "signed out" }, { source: "github", label: "GitHub Actions", reachable: true, note: "0 runs" }] }) } });
+  assert.deepEqual(down.filter((c) => c.kind === "cloud").map((c) => [c.name, c.status, c.detail]), [["Codex cloud", "failed", "Could not read Codex cloud: signed out"]]);
   assert.equal(gap.name, "claude.ai routines");
   assert.equal(gap.status, "unknown");
   assert.equal(gap.detail, "No local read path; routines that push no commits do not show here.");

@@ -33,13 +33,14 @@ const Fact = ({ k, v }: { k: string; v: string }) => <div className="ifr-fact"><
 export function CardDetail({ card, now }: { card: Card; now: number }) {
   const [extra, setExtra] = useState<CardExtra | null>(null);
   const [notes, setNotes] = useState<{ path: string; title: string }[] | null>(null);
+  useEffect(() => { setExtra(null); setNotes(null); }, [card.id]);
+  // A new run brings a new log tail and next run time, so the extra is read again when lastRunAt moves.
   useEffect(() => {
     let live = true;
-    setExtra(null); setNotes(null);
     void fetch(`api/infra/card?id=${encodeURIComponent(card.id)}`).then((r) => (r.ok ? r.json() : null)).then((x: CardExtra | null) => { if (live) setExtra(x); }, () => {});
     void loadNodes().then((nodes) => { if (live) setNotes(relatedNotes(card, nodes)); });
     return () => { live = false; };
-  }, [card.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [card.id, card.lastRunAt]); // eslint-disable-line react-hooks/exhaustive-deps
   const s = statusOf(card.status);
   const runs = runCells(card).reverse();
   return (

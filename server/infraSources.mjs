@@ -299,6 +299,8 @@ export async function readCloud({ cloudAgents }) {
       detail: `${status === "failed" ? "Latest run failed" : status === "running" ? "Running" : status === "ok" ? "Latest run succeeded" : "Status unknown"}: ${rs[0].name}`,
     });
   });
+  // A source that could not be read keeps a card, so a sign-in or network failure does not just hide its runs.
+  for (const s of sources) if (s.reachable === false) cards.push(card({ id: `cloud:${s.source}:error`, kind: "cloud", name: s.label ?? s.source, source: s.source, status: "failed", detail: `Could not read ${s.label ?? s.source}: ${s.note}` }));
   cards.push(card({ id: "gap:claude-routines", kind: "gap", name: "claude.ai routines", source: "claude.ai", status: "unknown", detail: "No local read path; routines that push no commits do not show here." }));
   return cards;
 }

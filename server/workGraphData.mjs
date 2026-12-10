@@ -230,6 +230,7 @@ function mapFile(file, index) {
 
 const noon = (day) => Date.parse(`${day}T12:00:00`);
 const OPEN = new Set(["open", "active", "needs-review"]);
+const DONE = new Set(["done", "closed", "complete", "completed", "cancelled", "canceled", "resolved"]);
 
 /**
  * Attention bits per node idx: 1 ticket-quiet, 2 ask-no-ticket, 4 customer-stale. Needs `now` and n14, so it stays out of the cached scan.
@@ -250,7 +251,7 @@ function attention(scan, n14, now) {
     const since = [];
     const upd = age(x.updated);
     if (x.ticketKey && OPEN.has(x.status) && n14[i] === 0 && upd != null && upd > STALE_TICKET_DAYS) { r |= 1; why.push(`ticket quiet ${upd}d`); since.push(x.updated); }
-    if ((x.kind === "output" || x.kind === "operation") && (x.type === "task" || x.type === "ask" || x.status === "open") && !x.ticketKey && !out[i].some((j) => ticketLike[j])) { r |= 2; why.push("open ask, no ticket"); since.push(x.updated || today); }
+    if ((x.kind === "output" || x.kind === "operation") && (x.type === "task" || x.type === "ask" || x.status === "open") && !DONE.has(x.status) && !x.ticketKey && !out[i].some((j) => ticketLike[j])) { r |= 2; why.push("open ask, no ticket"); since.push(x.updated || today); }
     const synced = x.lastSynced || x.updated;
     const old = age(synced);
     if (x.kind === "customer" && old != null && old > STALE_CUSTOMER_DAYS) { r |= 4; why.push(`customer data ${old}d old`); since.push(synced); }
