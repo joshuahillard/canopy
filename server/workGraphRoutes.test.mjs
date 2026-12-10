@@ -161,8 +161,10 @@ test("noteFile rejects ..  and paths outside the scan, and a symlink", () => {
   const vault = vaultWithData();
   const outside = mk();
   fs.writeFileSync(path.join(outside, "X.md"), "---\nnode_kind: output\n---\n");
-  fs.symlinkSync(path.join(outside, "X.md"), path.join(vault, "Link.md"));
+  // Windows without Developer Mode refuses file symlinks; the other checks still run there.
+  let linked = true;
+  try { fs.symlinkSync(path.join(outside, "X.md"), path.join(vault, "Link.md")); } catch { linked = false; }
   assert.equal(noteFile(vault, "A.md"), path.join(vault, "A.md"));
   for (const bad of ["../x.md", "a/../A.md", "Nope.md", "", null, "/etc/passwd"]) assert.throws(() => noteFile(vault, bad), { status: 400 }, String(bad));
-  assert.throws(() => noteFile(vault, "Link.md"), { status: 400 });
+  if (linked) assert.throws(() => noteFile(vault, "Link.md"), { status: 400 });
 });

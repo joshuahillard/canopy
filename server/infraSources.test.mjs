@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { parseLaunchctl, cadenceOf, parseVercelLines, readLaunchd, readDashboards, readLake, readDatasets, readCloud } from "./infraSources.mjs";
+import { parseLaunchctl, cadenceOf, parseVercelLines, readLaunchd, readDashboards, pendingDashboards, readLake, readDatasets, readCloud } from "./infraSources.mjs";
 
 // Synthetic data only. No test runs launchctl, vercel, the keychain or a database.
 fs.mkdirSync("/tmp/agent-scratch", { recursive: true });
@@ -198,10 +198,32 @@ test("no config: dashboards, lake and datasets return nothing", async () => {
   assert.deepEqual(await readDatasets({ keychain: { get: async () => { throw new Error("must not read"); } } }), []);
 });
 
-test("dashboards: the vercel call uses the configured scope and project", async () => {
+test("dashboards: the vercel call uses the configured scope and project and a limit of 20", async () => {
   let seen;
   await readDashboards({ config: DASH, run: async (cmd, args) => { seen = args; return ""; } });
   assert.deepEqual(seen.slice(seen.indexOf("--scope"), seen.indexOf("--scope") + 4), ["--scope", "acme", "--project", "web"]);
+  assert.equal(seen[seen.indexOf("--limit") + 1], "20");
+});
+
+test("dashboards: one event that times out gets an unknown card and the others still show", async () => {
+  const cards = await dash((event) => {
+    if (event === "fde_calendar_snapshot") throw new Error("Command timed out after 60000 ms");
+    return `${line(event, { at: iso(1), phase: "complete", outcomeCode: "OK" })}
+`;
+  });
+  assert.deepEqual(cards.map((c) => c.status), ["ok", "unknown", "ok"]);
+  assert.equal(cards[1].id, "dashboard:fde_calendar_snapshot");
+  assert.equal(cards[1].name, "FDE Calendar");
+  assert.equal(cards[1].detail, "Vercel read failed: Command timed out after 60000 ms");
+  assert.equal(cards[1].red, false);
+  assert.equal(cards[1].link, "https://example.com/acme/web/logs");
+});
+
+test("dashboards: pending placeholders give one unknown Loading card per configured event", () => {
+  const cards = pendingDashboards(DASH);
+  assert.deepEqual(cards.map((c) => c.id), DASH.events.map((e) => `dashboard:${e.event}`));
+  assert.ok(cards.every((c) => c.status === "unknown" && c.detail === "Loading from Vercel" && c.kind === "dashboard"));
+  assert.deepEqual(pendingDashboards(undefined), []);
 });
 
 test("datasets: a table name that is not an identifier gives a failed card and no query", async () => {
@@ -256,7 +278,7 @@ test("readJobExtra assembles a job, and null for a missing plist", async () => {
   const readPlist = async (f) => { if (!f.endsWith("com.josh.a.plist")) throw new Error("no"); return { StartInterval: 900, StandardOutPath: out, StandardErrorPath: path.join(home, "e.log") }; };
   const x = await readJobExtra("com.josh.a", { agentsDir: "/agents", readPlist, now: () => NOW, home });
   assert.equal(x.schedule, "Every 15 min");
-  assert.equal(x.plistPath, "/agents/com.josh.a.plist");
+  assert.equal(x.plistPath, path.join("/agents", "com.josh.a.plist"));
   assert.deepEqual(x.stdout.lines, ["a", "b"]);
   assert.deepEqual(x.stderr, { path: path.join(home, "e.log"), exists: false, lines: [] });
   assert.ok(x.nextRunAt >= NOW);

@@ -160,16 +160,25 @@ export function parseVercelLines(out, event) {
   return [...seen.values()].sort((a, b) => b.at - a.at).slice(0, MAX_RUNS);
 }
 
-/** config: { scope, project, link?, events: [{ event, name }] }; without it there is nothing to read. */
+const dashCard = (config, { event, name }, o) => card({ id: `dashboard:${event}`, kind: "dashboard", name, source: "vercel", link: config.link ?? null, ...o });
+
+/** One unknown card per configured event, shown while the first Vercel read is still running. */
+export const pendingDashboards = (config) => (config?.events ?? []).map((e) => dashCard(config, e, { status: "unknown", detail: "Loading from Vercel" }));
+
+/** config: { scope, project, link?, events: [{ event, name }] }; without it there is nothing to read. A failed event gives its own unknown card. */
 export async function readDashboards({ run = defaultRun, config } = {}) {
   if (!config?.events?.length) return [];
-  return Promise.all(config.events.map(async ({ event, name }) => {
-    const out = await run("vercel", ["logs", "--scope", config.scope, "--project", config.project, "--environment", "production", "--since", "24h", "--query", event, "--json", "--non-interactive"], { timeout: 60_000 });
-    const runs = parseVercelLines(out, event);
-    const status = !runs.length ? "late" : runs[0].status;
-    return card({
-      id: `dashboard:${event}`, kind: "dashboard", name, source: "vercel", status, runs, lastRunAt: runs[0]?.at ?? null,
-      detail: runs.length ? `Newest run ${runs[0].note}` : "No run in the last 24 h", link: config.link ?? null,
+  return Promise.all(config.events.map(async (e) => {
+    let out;
+    try {
+      out = await run("vercel", ["logs", "--scope", config.scope, "--project", config.project, "--environment", "production", "--since", "24h", "--limit", "20", "--query", e.event, "--json", "--non-interactive"], { timeout: 60_000 });
+    } catch (err) {
+      return dashCard(config, e, { status: "unknown", detail: `Vercel read failed: ${err?.message ?? err}` });
+    }
+    const runs = parseVercelLines(out, e.event);
+    return dashCard(config, e, {
+      status: runs.length ? runs[0].status : "late", runs, lastRunAt: runs[0]?.at ?? null,
+      detail: runs.length ? `Newest run ${runs[0].note}` : "No run in the last 24 h",
     });
   }));
 }

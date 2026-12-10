@@ -35,6 +35,7 @@ export function createInfraRoutes({ cloudAgents, sources = {}, now = Date.now, h
     return config;
   };
   const run = { ...defaultSources({ cloudAgents }, getConfig), ...sources };
+  const pendingDashboards = async () => (await import("./infraSources.mjs")).pendingDashboards((await getConfig()).dashboards);
   const state = new Map();
   let history = null; // Map id -> [{at,status}] oldest first, loaded on first need
   let historyLoad = null;
@@ -91,7 +92,7 @@ export function createInfraRoutes({ cloudAgents, sources = {}, now = Date.now, h
     return s.inflight;
   }
 
-  async function read(name, fn, { onFail, firstWaitMs } = {}) {
+  async function read(name, fn, { onFail, firstWaitMs, pending } = {}) {
     const s = state.get(name);
     if (s?.loaded) {
       if (now() - s.at >= (TTL[name] ?? DEFAULT_TTL)) refresh(name, fn, onFail);
@@ -103,7 +104,7 @@ export function createInfraRoutes({ cloudAgents, sources = {}, now = Date.now, h
       let timer;
       const timedOut = await Promise.race([p.then(() => false), new Promise((r) => { timer = setTimeout(() => r(true), firstWaitMs); })]);
       clearTimeout(timer);
-      if (timedOut) return { value: [], ok: true, note: "Loading from Vercel" };
+      if (timedOut) return { value: await pending(), ok: true, note: "Loading from Vercel" };
     }
     return state.get(name);
   }
@@ -167,7 +168,7 @@ export function createInfraRoutes({ cloudAgents, sources = {}, now = Date.now, h
     if (url.pathname !== "/api/infra") return false;
     if (req.method !== "GET") return json(res, 405, { error: "GET only" }), true;
     const [results, wm] = await Promise.all([
-      Promise.all(NAMES.map((n) => read(n, run[n], n === "dashboards" ? { firstWaitMs: dashboardWaitMs } : {}))),
+      Promise.all(NAMES.map((n) => read(n, run[n], n === "dashboards" ? { firstWaitMs: dashboardWaitMs, pending: pendingDashboards } : {}))),
       read("workmemory", async () => {
         const dir = process.env.CANOPY_WORK_MEMORY_DIR ?? (await getConfig()).receiptsDir;
         return dir ? receiptDays(dir, { days: 30 }) : [];

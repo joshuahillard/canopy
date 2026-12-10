@@ -18,7 +18,7 @@ function rig(over = {}) {
   };
   const historyFile = path.join(scratch, `h-${Math.random().toString(36).slice(2)}.jsonl`);
   const configFile = path.join(scratch, `c-${Math.random().toString(36).slice(2)}.json`);
-  fs.writeFileSync(configFile, JSON.stringify({ receiptsDir: "/tmp/agent-scratch/none" }));
+  fs.writeFileSync(configFile, JSON.stringify({ receiptsDir: "/tmp/agent-scratch/none", ...over.config }));
   const snoozeFile = path.join(scratch, `z-${Math.random().toString(36).slice(2)}.json`);
   const routes = createInfraRoutes({ sources, now: () => t, historyFile, configFile, snoozeFile, runner: over.runner, mac: true, jobExtra: async (l) => (l === "com.josh.a" ? { plistPath: "/p/a.plist" } : null), receiptDays: over.receiptDays ?? (async () => [{ date: "2026-12-01" }]), dashboardWaitMs: 20 });
   const get = async (method = "GET") => {
@@ -107,11 +107,26 @@ test("workMemory falls back to [] when receiptDays throws", async () => {
   assert.deepEqual(body.sources.find((s) => s.source === "workmemory"), { source: "workmemory", ok: false, note: "no module" });
 });
 
-test("first dashboards request waits at most the cap then returns Loading", async () => {
-  const r = rig({ sources: { dashboards: () => new Promise(() => {}) } });
+const DASH = { scope: "acme", project: "web", events: [{ event: "a_snapshot", name: "A" }, { event: "b_snapshot", name: "B" }] };
+const dashCard = (event, o) => job({ id: `dashboard:${event}`, kind: "dashboard", source: "vercel", ...o });
+
+test("a slow first dashboards read returns one Loading card per event, then the real cards", async () => {
+  let release;
+  const gate = new Promise((res) => { release = res; });
+  const r = rig({ config: { dashboards: DASH }, sources: { dashboards: async () => (await gate, [dashCard("a_snapshot", { status: "ok" }), dashCard("b_snapshot", { status: "ok" })]) } });
   const { body } = await r.get();
   assert.equal(body.sources.find((s) => s.source === "dashboards").note, "Loading from Vercel");
-  assert.equal(body.cards.length, 0);
+  assert.deepEqual(body.cards.map((c) => [c.id, c.status, c.detail]), [["dashboard:a_snapshot", "unknown", "Loading from Vercel"], ["dashboard:b_snapshot", "unknown", "Loading from Vercel"]]);
+  release(); await r.flush();
+  assert.deepEqual((await r.get()).body.cards.map((c) => c.status), ["ok", "ok"]);
+});
+
+test("a dashboards refresh that fails after a good read keeps the good cards", async () => {
+  const r = rig({ config: { dashboards: DASH }, sources: { dashboards: async (n) => { if (n > 1) throw new Error("vercel down"); return [dashCard("a_snapshot", { status: "ok" })]; } } });
+  await r.get(); r.tick(601_000); await r.get(); await r.flush();
+  const { body } = await r.get();
+  assert.deepEqual(body.cards.map((c) => [c.id, c.status]), [["dashboard:a_snapshot", "ok"]]);
+  assert.deepEqual(body.sources.find((s) => s.source === "dashboards"), { source: "dashboards", ok: false, note: "vercel down" });
 });
 
 test("config file: read once per 30 s, missing file is no config", async () => {
@@ -187,7 +202,7 @@ test("a run uses the server plist path and busts the launchd cache", async () =>
   assert.equal(r.calls.launchd, 1);
   const out = await r.post({ id: "job:com.josh.a", action: "pause", plistPath: "/etc/evil" });
   assert.equal(out.body.ok, true);
-  assert.deepEqual(runner.calls[1], ["launchctl", "bootout", `gui/${process.getuid()}`, "/p/a.plist"]);
+  assert.deepEqual(runner.calls[1], ["launchctl", "bootout", `gui/${process.getuid?.()}`, "/p/a.plist"]);
   await r.get();
   assert.equal(r.calls.launchd, 2);
 });
