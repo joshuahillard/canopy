@@ -708,7 +708,7 @@ export function WorkGraphCanvas(props: WorkGraphCanvasProps) {
       api.current = null;
       sim.stop();
     };
-  }, [props.model.nodes]); // eslint-disable-line react-hooks/exhaustive-deps -- a snooze swaps only attnList, which must not restart the layout
+  }, [props.model.nodes]); // eslint-disable-line react-hooks/exhaustive-deps -- a refetch with the same layout keeps nodes, so it must not restart the layout
 
   useEffect(() => { api.current?.reattn(); }, [props.model.attnList]);
 
