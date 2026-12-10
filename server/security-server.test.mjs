@@ -209,7 +209,8 @@ test("work graph reveal and snooze POSTs follow the open-path guard; reveal only
       });
     }
     assert.equal(spawned.length, 1);
-    assert.ok(JSON.stringify(spawned[0]).includes("Note.md"));
+    // Linux has no select-in-folder, so reveal opens the note's folder there.
+    assert.ok(JSON.stringify(spawned[0]).includes(process.platform === "linux" ? path.basename(vault) : "Note.md"));
     if (process.platform === "darwin") assert.deepEqual(spawned[0], ["open", ["-R", path.join(vault, "Note.md")]]);
 
     await withServer({ openSpawn }, async ({ port, dir }) => {
