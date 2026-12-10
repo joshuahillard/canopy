@@ -7,8 +7,14 @@ import { setInfraParams, setInfraTab } from './route';
 import { exact, hasLines, logOf, rel, ruleOf, runCells, statusOf, STATUS_LABEL, type Card, type CardExtra, type LogTail } from './types';
 
 type RawNodes = [path: string, kindIdx: number, title: string][];
-let graphNodes: Promise<RawNodes> | null = null;
-const loadNodes = () => (graphNodes ??= fetch('api/workgraph/graph').then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))).then((g: { nodes?: RawNodes }) => g.nodes ?? []).catch(() => { graphNodes = null; return [] as RawNodes; }));
+// Kept a minute so a vault set or changed in Settings shows up; a reply without nodes (no vault yet) is not kept.
+let graphNodes: { at: number; nodes: Promise<RawNodes> } | null = null;
+const loadNodes = () => {
+  if (graphNodes && Date.now() - graphNodes.at < 60_000) return graphNodes.nodes;
+  const drop = () => { graphNodes = null; return [] as RawNodes; };
+  graphNodes = { at: Date.now(), nodes: fetch('api/workgraph/graph').then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))).then((g: { nodes?: RawNodes }) => g.nodes ?? drop()).catch(drop) };
+  return graphNodes.nodes;
+};
 
 function Logs({ out, err }: { out: LogTail | null; err: LogTail | null }) {
   const [which, setWhich] = useState<'out' | 'err'>('out');

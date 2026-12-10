@@ -166,6 +166,22 @@ test('Work graph with a note open: / and Escape drive search, Show in Systems is
   expect(param(page, 'gnote')).toBe(note);
 });
 
+test('Related notes load once a vault is set after Systems opened without one', async ({ page }) => {
+  await open(page);
+  await page.unroute('**/api/workgraph/graph');
+  let graph = { needsVault: true };
+  await page.route('**/api/workgraph/graph', (route) => route.fulfill({ json: graph }));
+  await page.reload();
+  await page.locator('[data-card="job:backup-failed"]').click();
+  const pane = page.getByRole('complementary', { name: 'com.example.backup-failed details' });
+  await expect(pane).toContainText('Daily at 3:00');
+  await expect(pane).not.toContainText('Backup runbook');
+  graph = { kinds: ['note'], nodes: [['Ops/com.example.backup-failed runbook.md', 0, 'Backup runbook']] };
+  await page.locator('[data-card]:not([data-card="job:backup-failed"])').first().click();
+  await page.locator('[data-card="job:backup-failed"]').click();
+  await expect(pane).toContainText('Backup runbook');
+});
+
 test('a Work graph poll with new activity keeps the saved zoom', async ({ page }) => {
   await page.clock.install();
   await open(page);
