@@ -83,14 +83,13 @@ function walk(root) {
   return files;
 }
 
-/** { notes: [{ path, kind, title, status, type, updated, ticketKey, sourceRef, lastSynced }], links: [[a, b]], kinds, index: Map(path -> idx) }, cached by the file list and max mtime. */
+/** { notes: [{ path, kind, title, status, type, updated, ticketKey, sourceRef, lastSynced }], links: [[a, b]], kinds, index: Map(path -> idx) }, cached by each file's path and mtime. */
 export function scanVault(root) {
   const files = walk(root);
-  let max = 0;
   const mt = new Map();
-  for (const f of files) { const m = fs.statSync(path.join(root, f)).mtimeMs; mt.set(f, m); if (m > max) max = m; }
-  // The path list is in the key because a rename or move keeps the mtime.
-  const sig = `${max}:${crypto.createHash("sha1").update(files.join("\n")).digest("hex")}`;
+  for (const f of files) mt.set(f, fs.statSync(path.join(root, f)).mtimeMs);
+  // Each path with its own mtime: a rename keeps the mtime, and a synced file can land below the newest one.
+  const sig = crypto.createHash("sha1").update(files.map((f) => `${f}\t${mt.get(f)}`).join("\n")).digest("hex");
   const hit = vaultCache.get(root);
   if (hit?.sig === sig) return hit.scan;
 

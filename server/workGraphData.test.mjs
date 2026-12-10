@@ -74,6 +74,15 @@ test("scanVault is cached until a file mtime moves", () => {
   fs.renameSync(f, path.join(vault, "Hub/Roadmap2.md"));
   const c = scanVault(vault);
   assert.ok(c.index.has("Hub/Roadmap2.md") && !c.index.has("Hub/Roadmap.md"), "a rename keeps the mtime but still rescans");
+  const newest = new Date(Date.now() + 120_000), synced = new Date(Date.now() + 30_000);
+  const other = c.notes.find((x) => x.path !== "Hub/Roadmap2.md").path;
+  fs.utimesSync(path.join(vault, other), newest, newest);
+  scanVault(vault);
+  const g = path.join(vault, "Hub/Roadmap2.md");
+  fs.writeFileSync(g, "---\nnode_kind: hub\ntitle: Synced\n---\nbody\n");
+  fs.utimesSync(g, synced, synced);
+  const d = scanVault(vault);
+  assert.equal(d.notes[d.index.get("Hub/Roadmap2.md")].title, "Synced", "an edit below the newest mtime still rescans");
 });
 
 test("buildGraph maps both vault roots to one node and counts n14, act and heat across day boundaries", () => {
