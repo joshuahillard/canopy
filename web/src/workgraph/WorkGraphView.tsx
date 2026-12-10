@@ -31,8 +31,11 @@ type State =
   | { kind: 'error'; message: string }
   | { kind: 'ready'; payload: WorkGraphPayload; model: GraphModel; sig: string };
 
-/** What the canvas layout depends on; a refetch with the same signature keeps the old model so the layout does not restart. */
-const signature = (p: WorkGraphPayload) => `${p.nodes.length}:${p.links.length}:${p.start}:${p.days}:${p.act.length}:${p.n14.reduce((a, b) => a + b, 0)}:${Object.keys(p.attn ?? {}).join(',')}`;
+/** FNV-1a of a string, to compare large payload parts cheaply. */
+const hashOf = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+/** What the canvas layout depends on; a refetch with the same signature keeps the old model so the layout does not restart.
+ * Nodes and links are hashed, so a rename or a retargeted link at the same counts still rebuilds. */
+const signature = (p: WorkGraphPayload) => `${hashOf(JSON.stringify([p.nodes, p.links]))}:${p.start}:${p.days}:${p.act.length}:${p.n14.reduce((a, b) => a + b, 0)}:${Object.keys(p.attn ?? {}).join(',')}`;
 
 function useGraph(): [State, () => void, () => void] {
   const [state, setState] = useState<State>({ kind: 'loading' });

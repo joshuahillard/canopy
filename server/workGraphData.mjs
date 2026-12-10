@@ -1,5 +1,6 @@
 // Work graph data: notes with a node_kind become nodes, [[links]] become edges, receipts become heat and flow.
 // Read only. Never returns note bodies or receipt intent/outcome text.
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { readJson } from "./jsonFile.mjs";
@@ -82,13 +83,14 @@ function walk(root) {
   return files;
 }
 
-/** { notes: [{ path, kind, title, status, type, updated, ticketKey, sourceRef, lastSynced }], links: [[a, b]], kinds, index: Map(path -> idx) }, cached by file count and max mtime. */
+/** { notes: [{ path, kind, title, status, type, updated, ticketKey, sourceRef, lastSynced }], links: [[a, b]], kinds, index: Map(path -> idx) }, cached by the file list and max mtime. */
 export function scanVault(root) {
   const files = walk(root);
   let max = 0;
   const mt = new Map();
   for (const f of files) { const m = fs.statSync(path.join(root, f)).mtimeMs; mt.set(f, m); if (m > max) max = m; }
-  const sig = `${files.length}:${max}`;
+  // The path list is in the key because a rename or move keeps the mtime.
+  const sig = `${max}:${crypto.createHash("sha1").update(files.join("\n")).digest("hex")}`;
   const hit = vaultCache.get(root);
   if (hit?.sig === sig) return hit.scan;
 
