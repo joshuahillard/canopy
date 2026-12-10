@@ -142,6 +142,22 @@ test('the Work graph tab loads the graph and drops the Systems params', async ({
   expect(param(page, 'status')).toBe('attention');
 });
 
+test('Escape in the Work graph search clears the search and keeps the open note', async ({ page }) => {
+  await open(page);
+  await page.unroute('**/api/workgraph/graph');
+  const graph = { kinds: ['hub', 'output'], nodes: [['Hub/Roadmap.md', 0, 'Roadmap'], ['Out/Plan.md', 1, 'Plan']], links: [[0, 1]],
+    start: '2026-12-01', days: 10, act: [], n14: [0, 0], heat: [], commits: {}, generated: '2026-12-10',
+    flow: { asks: 0, tickets: 0, shipped: 0, askToTicket: 0, ticketToShipped: 0 } };
+  await page.route('**/api/workgraph/graph', (route) => route.fulfill({ json: graph }));
+  await page.goto(`${base}/?view=infra&tab=graph&gnote=${encodeURIComponent('Hub/Roadmap.md')}`);
+  const search = page.getByRole('combobox', { name: 'Search notes' });
+  await search.fill('Plan');
+  await search.press('Escape');
+  await expect(search).toHaveValue('');
+  await page.waitForTimeout(200);
+  expect(param(page, 'gnote')).toBe('Hub/Roadmap.md');
+});
+
 test('actions: Run now confirms inline, Pause confirms in a dialog, Snooze picks hours, all post to the action route', async ({ page }) => {
   await open(page, '&card=job:backup-failed');
   const pane = page.getByRole('complementary', { name: 'com.example.backup-failed details' });

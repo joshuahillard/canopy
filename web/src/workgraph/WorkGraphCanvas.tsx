@@ -666,14 +666,12 @@ export function WorkGraphCanvas(props: WorkGraphCanvasProps) {
       if (i !== null) propsRef.current.onOpen(i);
     };
     const onLeave = () => { ptr = null; if (!drag) setHover(null); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && propsRef.current.focus !== null) propsRef.current.onFocus(null); };
     canvas.addEventListener('wheel', onWheel, { passive: false });
     canvas.addEventListener('pointerdown', onDown);
     canvas.addEventListener('pointermove', onMove);
     canvas.addEventListener('pointerup', onUp);
     canvas.addEventListener('pointerleave', onLeave);
     canvas.addEventListener('dblclick', onDbl);
-    window.addEventListener('keydown', onKey);
 
     const ro = new ResizeObserver(resize);
     ro.observe(wrap);
@@ -704,7 +702,6 @@ export function WorkGraphCanvas(props: WorkGraphCanvasProps) {
       canvas.removeEventListener('pointerup', onUp);
       canvas.removeEventListener('pointerleave', onLeave);
       canvas.removeEventListener('dblclick', onDbl);
-      window.removeEventListener('keydown', onKey);
       api.current = null;
       sim.stop();
     };
