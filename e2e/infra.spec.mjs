@@ -142,20 +142,28 @@ test('the Work graph tab loads the graph and drops the Systems params', async ({
   expect(param(page, 'status')).toBe('attention');
 });
 
-test('Escape in the Work graph search clears the search and keeps the open note', async ({ page }) => {
+test('Work graph with a note open: / and Escape drive search, Show in Systems is one Back step', async ({ page }) => {
   await open(page);
   await page.unroute('**/api/workgraph/graph');
-  const graph = { kinds: ['hub', 'output'], nodes: [['Hub/Roadmap.md', 0, 'Roadmap'], ['Out/Plan.md', 1, 'Plan']], links: [[0, 1]],
+  const note = 'Ops/com.example.backup-failed runbook.md';
+  const graph = { kinds: ['hub', 'output'], nodes: [[note, 0, 'Backup runbook'], ['Out/Plan.md', 1, 'Plan']], links: [[0, 1]],
     start: '2026-12-01', days: 10, act: [], n14: [0, 0], heat: [], commits: {}, generated: '2026-12-10',
     flow: { asks: 0, tickets: 0, shipped: 0, askToTicket: 0, ticketToShipped: 0 } };
   await page.route('**/api/workgraph/graph', (route) => route.fulfill({ json: graph }));
-  await page.goto(`${base}/?view=infra&tab=graph&gnote=${encodeURIComponent('Hub/Roadmap.md')}`);
+  await page.goto(`${base}/?view=infra&tab=graph&gnote=${encodeURIComponent(note)}`);
   const search = page.getByRole('combobox', { name: 'Search notes' });
+  await expect(search).toBeVisible();
+  await page.keyboard.press('/');
+  await expect(search).toBeFocused();
   await search.fill('Plan');
   await search.press('Escape');
   await expect(search).toHaveValue('');
   await page.waitForTimeout(200);
-  expect(param(page, 'gnote')).toBe('Hub/Roadmap.md');
+  expect(param(page, 'gnote')).toBe(note);
+  await page.getByRole('button', { name: 'Show in Systems' }).click();
+  expect(param(page, 'card')).toBe('job:backup-failed');
+  await page.goBack();
+  expect(param(page, 'gnote')).toBe(note);
 });
 
 test('actions: Run now confirms inline, Pause confirms in a dialog, Snooze picks hours, all post to the action route', async ({ page }) => {

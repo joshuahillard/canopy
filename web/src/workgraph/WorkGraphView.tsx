@@ -177,11 +177,12 @@ function Ready({ payload, model, refetch }: { payload: WorkGraphPayload; model: 
       else if (k === 'ArrowLeft') { if (g.canBack) g.back(); }
       else if (k === 'ArrowRight') { if (g.canForward) g.forward(); }
       else if (k === 'o') { if (note != null) open(note); }
+      else if (k === '/') { e.preventDefault(); searchRef.current?.focus(); }
       else if (k === 'f') controls.current?.fit();
       else if (k === 'l') g.toggleLocal();
       else if (k === '1' || k === '2' || k === '3') g.setDepth(Number(k) as Depth);
     };
-    // The app's capture-phase shortcuts take / for the chat composer and re-send it as a command.
+    // With no listbox open, the app's capture-phase shortcuts take / for the chat composer and re-send it as a command.
     const onCmd = (e: Event) => { if ((e as CustomEvent<{ id?: string }>).detail?.id === 'session.focusComposer') searchRef.current?.focus(); };
     window.addEventListener('keydown', onKey);
     window.addEventListener(COMMAND_EVENT, onCmd);
@@ -253,7 +254,7 @@ function Ready({ payload, model, refetch }: { payload: WorkGraphPayload; model: 
           actions={actions} onHop={hop} onClose={() => g.select(null)}
           active={active} onActive={setActive}
           systemsLabel={systemsId ? 'Show in Systems' : null}
-          onSystems={systemsId ? () => { setInfraTab('systems'); setInfraParams({ card: systemsId }, { push: true }); } : undefined}
+          onSystems={systemsId ? () => { setInfraTab('systems'); setInfraParams({ card: systemsId }, { push: false }); } : undefined}
         />
       )}
       {nav.attn && <AttentionList model={model} selected={note} actions={actions} onSelect={pick} onClose={g.toggleAttn} />}
