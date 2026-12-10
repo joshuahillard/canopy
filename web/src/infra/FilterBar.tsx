@@ -1,7 +1,7 @@
 import type { RefObject } from 'react';
 import { Segmented } from '../ui';
 import { setInfraParams } from './route';
-import { SRC_KEYS, SRC_LABEL, srcCounts, statusCounts } from './model';
+import { SRC_KEYS, srcCounts, srcLabel, statusCounts } from './model';
 import type { Card, Filters, StatusFilter } from './types';
 
 const STATUS_OPTS: { value: StatusFilter; label: string }[] = [
@@ -18,7 +18,7 @@ export function FilterBar({ cards, filters, searchRef }: { cards: Card[]; filter
       <div className="ifr-chips" role="group" aria-label="Source">
         {SRC_KEYS.map((k) => (
           <button key={k} type="button" className="ifr-fchip" aria-pressed={filters.src === k} onClick={() => setInfraParams({ src: filters.src === k ? null : k }, { push: true })}>
-            {SRC_LABEL[k]} {rc[k]}
+            {srcLabel(k, cards)} {rc[k]}
           </button>
         ))}
       </div>

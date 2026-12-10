@@ -3,7 +3,7 @@ import { ArrowLeft } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Button } from '../ui';
 import { setInfraParams, useInfraParams } from './route';
-import { filterCards, groupBySource, readFilters, SRC_LABEL, srcOf } from './model';
+import { filterCards, groupBySource, readFilters, srcLabel, srcOf } from './model';
 import { useSystemsKeys } from './useSystemsKeys';
 import { FilterBar } from './FilterBar';
 import { CardDetail } from './CardDetail';
@@ -83,7 +83,7 @@ export function SystemsA({ data, now }: { data: Infra; now: number }) {
           <aside className="nk-panel glass ifr-pane" aria-label={`${card.name} details`}>
             <header className="ifr-a-pane-head">
               <h2 className="ifr-title">{card.name}</h2>
-              <span className="ifr-chip">{SRC_LABEL[srcOf(card)]}</span>
+              <span className="ifr-chip">{srcLabel(srcOf(card), [card])}</span>
               {card.cadence && <span className="ifr-meta">{card.cadence}</span>}
               {day && <Button icon={ArrowLeft} onClick={clearDay}>Back to {card.name}</Button>}
             </header>

@@ -8,7 +8,7 @@ const bundle = await build({
   bundle: true, write: false, format: 'esm', platform: 'browser',
 });
 const M = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
-const { readFilters, srcOf, SRC_LABEL, bucketOf, filterCards, statusCounts, srcCounts, groupBySource, moveSel, relatedNotes, infraCardFor } = M;
+const { readFilters, srcOf, srcLabel, SRC_LABEL, bucketOf, filterCards, statusCounts, srcCounts, groupBySource, moveSel, relatedNotes, infraCardFor } = M;
 
 const c = (id, kind, name, status, over = {}) => ({ id, kind, name, source: kind, status, red: false, detail: '', lastRunAt: null, cadence: null, link: null, runs: [], ...over });
 const cards = [
@@ -114,4 +114,12 @@ test('fixPrompt carries the card, the last 40 log lines and the read-first instr
   assert.doesNotMatch(p, /line9\b/);
   assert.match(p, /propose a fix/);
   assert.match(M.fixPrompt(cards[0], null), /Plist: n\/a/);
+});
+
+test('srcLabel names the job group Task Scheduler when the jobs come from Windows', () => {
+  assert.equal(srcLabel('launchd', cards), 'launchd');
+  const win = [c('task:Home Sync', 'job', 'Home Sync', 'ok', { source: 'Task Scheduler' })];
+  assert.equal(srcLabel('launchd', win), 'Task Scheduler');
+  assert.equal(groupBySource(win)[0].title, 'Task Scheduler');
+  assert.equal(srcLabel('vercel', win), SRC_LABEL.vercel);
 });

@@ -3,6 +3,9 @@ import type { Card, CardExtra, Filters, SrcKey, StatusFilter } from './types';
 
 export const SRC_KEYS: SrcKey[] = ['launchd', 'vercel', 'lake', 'dataset', 'cloud'];
 export const SRC_LABEL: Record<SrcKey, string> = { launchd: 'launchd', vercel: 'vercel', lake: 'data lake', dataset: 'dataset', cloud: 'cloud agent' };
+/** Source name for display: Windows jobs come from Task Scheduler and share the launchd key. */
+export const srcLabel = (k: SrcKey, cards: Card[]) =>
+  k === 'launchd' && cards.some((c) => c.kind === 'job' && c.source === 'Task Scheduler') ? 'Task Scheduler' : SRC_LABEL[k];
 export type Bucket = 'attention' | 'running' | 'ok' | 'other';
 const STATUSES: StatusFilter[] = ['all', 'attention', 'running', 'ok'];
 export interface Group { key: string; title: string; cards: Card[] }
@@ -48,7 +51,7 @@ export function srcCounts(cards: Card[], f: Filters): Record<SrcKey, number> {
 }
 
 export const groupBySource = (cards: Card[]): Group[] =>
-  SRC_KEYS.map((k) => ({ key: k, title: SRC_LABEL[k], cards: cards.filter((c) => srcOf(c) === k) })).filter((g) => g.cards.length);
+  SRC_KEYS.map((k) => ({ key: k, title: srcLabel(k, cards), cards: cards.filter((c) => srcOf(c) === k) })).filter((g) => g.cards.length);
 
 /** Next id in the list, clamped at the ends; no current (or an unknown one) lands on the first. */
 export function moveSel(ids: string[], current: string | null, delta: number): string | null {

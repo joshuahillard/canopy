@@ -23,6 +23,14 @@ test('job actions', () => {
   assert.equal(byKey.log.mutating, false);
 });
 
+test('Task Scheduler jobs get only Fix and Snooze, and no Run now quick action', () => {
+  const task = (status, over) => c('job', status, { id: 'task:Home Sync', source: 'Task Scheduler', ...over });
+  assert.deepEqual(keys(task('ok')), ['fix']);
+  assert.deepEqual(keys(task('failed')), ['fix', 'snooze']);
+  assert.deepEqual(keys(task('failed', { snoozedUntil: Date.now() + 60_000 })), ['fix', 'unsnooze']);
+  assert.equal(quickAction(task('ok')), null);
+});
+
 test('other kinds', () => {
   assert.deepEqual(keys(c('dashboard', 'ok')), ['vercel', 'fix']);
   assert.deepEqual(keys(c('lake', 'ok')), ['refresh', 'fix']);

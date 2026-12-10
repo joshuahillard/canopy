@@ -10,14 +10,16 @@ export function actionsFor(c: Card): CardAction[] {
   const attention = c.red || c.status === 'late' || c.status === 'failed';
   const snoozed = isSnoozed(c);
   const src = srcOf(c);
-  if (c.kind === 'job' && src === 'launchd') {
+  const snooze = snoozed ? [A('unsnooze', 'Unsnooze', null, true)] : attention ? [A('snooze', 'Snooze', 'inline', true)] : [];
+  if (c.kind === 'job' && c.source === 'launchd') {
     return [
       A('run', 'Run now', 'inline', true),
       c.paused ? A('resume', 'Resume', 'dialog', true) : A('pause', 'Pause', 'dialog', true),
-      A('log', 'Open log'), A('reveal', 'Reveal plist'), A('copy', 'Copy command'), FIX,
-      ...(snoozed ? [A('unsnooze', 'Unsnooze', null, true)] : attention ? [A('snooze', 'Snooze', 'inline', true)] : []),
+      A('log', 'Open log'), A('reveal', 'Reveal plist'), A('copy', 'Copy command'), FIX, ...snooze,
     ];
   }
+  // Windows Task Scheduler jobs are read only here: no run, pause or log actions yet.
+  if (c.kind === 'job') return [FIX, ...snooze];
   if (src === 'vercel') return [A('vercel', 'Open in Vercel'), FIX];
   if (c.kind === 'lake') return [A('refresh', 'Refresh', 'dialog', true), FIX];
   return [FIX];
@@ -25,7 +27,7 @@ export function actionsFor(c: Card): CardAction[] {
 
 export function quickAction(c: Card): CardAction | null {
   if (c.red || c.status === 'failed') return FIX;
-  return c.kind === 'job' ? A('run', 'Run now', 'inline', true) : null;
+  return c.kind === 'job' && c.source === 'launchd' ? A('run', 'Run now', 'inline', true) : null;
 }
 
 export async function postAction(id: string, action: ActionKey, hours?: number): Promise<ActionResult> {

@@ -12,7 +12,7 @@ const HISTORY_KINDS = new Set(["job", "lake"]);
 const MAX_RUNS = 14;
 
 // Each reader gets the deps it names plus its piece of the runtime config; readCloud shares the server's cloud agents cache.
-const PIECE = { dashboards: (c) => ({ config: c.dashboards }), datasets: (c) => ({ config: c.datasets }), lake: (c) => ({ file: c.lakeFile }) };
+const PIECE = { launchd: (c) => ({ windowsTasks: c.windowsTasks }), dashboards: (c) => ({ config: c.dashboards }), datasets: (c) => ({ config: c.datasets }), lake: (c) => ({ file: c.lakeFile }) };
 const CONFIG_TTL = 30_000;
 const defaultSources = (deps, getConfig) => Object.fromEntries(NAMES.map((n) => [n, async () => {
   const mod = await import("./infraSources.mjs");

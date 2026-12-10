@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { parseLaunchctl, cadenceOf, parseVercelLines, readLaunchd, readDashboards, pendingDashboards, readLake, readDatasets, readCloud } from "./infraSources.mjs";
+import { parseLaunchctl, parseSchtasksCsv, readSchtasks, cadenceOf, parseVercelLines, readLaunchd, readDashboards, pendingDashboards, readLake, readDatasets, readCloud } from "./infraSources.mjs";
 
 // Synthetic data only. No test runs launchctl, vercel, the keychain or a database.
 fs.mkdirSync("/tmp/agent-scratch", { recursive: true });
@@ -29,6 +29,21 @@ const launchd = (rows, plists) => readLaunchd({
 });
 const byName = (cards, n) => cards.find((c) => c.name === n);
 
+// Synthetic schtasks output: the header repeats per folder, Task To Run holds unescaped quotes, a two-trigger task has two rows.
+const SCH_HEAD = '"HostName","TaskName","Next Run Time","Status","Last Run Time","Last Result","Task To Run","Schedule Type","Repeat: Every"';
+const sch = (name, status, last, result, type, repeat) => `"PC","\\${name}","N/A","${status}","${last}","${result}","conhost.exe --headless pwsh -File "C:\\x\\run.ps1"","${type}","${repeat}"`;
+const SCH = [
+  SCH_HEAD,
+  sch("Home Sync", "Ready", "12/9/2026 6:45:01 AM", "0", "One Time Only, Minute ", "0 Hour(s), 30 Minute(s)"),
+  sch("Home Sync", "Ready", "12/9/2026 6:45:01 AM", "0", "Daily ", "Disabled"),
+  sch("Home Daily", "Ready", "12/8/2026 6:18:35 PM", "1", "Daily ", "Disabled"),
+  sch("Home Server", "Running", "12/9/2026 11:29:30 AM", "267009", "At logon time", "N/A"),
+  sch("Home New", "Ready", "11/30/1999 12:00:00 AM", "267011", "On demand only", "N/A"),
+  sch("Home Off", "Disabled", "10/7/2026 11:33:21 AM", "-1073741510", "At logon time", "N/A"),
+  SCH_HEAD,
+  sch("Microsoft\\Windows\\Defrag", "Ready", "12/9/2026 1:00:00 AM", "0", "Weekly", "Disabled"),
+].join("\r\n");
+
 test("parseLaunchctl reads pid, exit and label", () => {
   assert.deepEqual(parseLaunchctl("PID\tStatus\tLabel\n-\t1\tcom.josh.a\n123\t0\tcom.apple.b\n"), [
     { pid: null, exit: 1, label: "com.josh.a" }, { pid: 123, exit: 0, label: "com.apple.b" },
@@ -43,12 +58,46 @@ test("cadenceOf: interval, one weekday, weekday list, daily, none", () => {
   assert.equal(cadenceOf({ KeepAlive: true, RunAtLoad: true }), null);
 });
 
-test("launchd: non-mac gives one gap card, other labels are ignored", async () => {
-  const gap = await readLaunchd({ mac: false });
-  assert.equal(gap.length, 1);
-  assert.equal(gap[0].kind, "gap");
+test("launchd: non-mac with no task prefixes reads nothing, other labels are ignored", async () => {
+  assert.deepEqual(await readLaunchd({ mac: false, run: async () => { throw new Error("must not run"); } }), []);
   const cards = await launchd(["-\t0\tcom.apple.x", "-\t0\tcom.josh.keep"], { "com.josh.keep": { StandardOutPath: logAt("keep.log", HOUR) } });
   assert.deepEqual(cards.map((c) => c.name), ["keep"]);
+});
+
+test("parseSchtasksCsv: one row per task, repeated header skipped, quotes inside a field kept", () => {
+  const rows = parseSchtasksCsv(SCH);
+  assert.deepEqual(rows.map((r) => r.TaskName), ["Home Sync", "Home Daily", "Home Server", "Home New", "Home Off", "Microsoft\\Windows\\Defrag"]);
+  assert.equal(rows[0]["Task To Run"], 'conhost.exe --headless pwsh -File "C:\\x\\run.ps1"');
+  assert.equal(rows[0]["Repeat: Every"], "0 Hour(s), 30 Minute(s)");
+  assert.deepEqual(parseSchtasksCsv(""), []);
+});
+
+test("schtasks: prefixes filter, result 0 ok, other result failed, Running running, never run and disabled unknown", async () => {
+  let argv;
+  const cards = await readSchtasks({ prefixes: ["Home "], now: () => Date.parse("12/9/2026 12:00:00 PM"), run: async (cmd, args) => { argv = [cmd, ...args]; return SCH; } });
+  assert.deepEqual(argv, ["schtasks", "/query", "/fo", "csv", "/v"]);
+  assert.deepEqual(cards.map((c) => [c.name, c.status]), [["Home Sync", "ok"], ["Home Daily", "failed"], ["Home Server", "running"], ["Home New", "unknown"], ["Home Off", "unknown"]]);
+  const sync = byName(cards, "Home Sync");
+  assert.equal(sync.id, "task:Home Sync");
+  assert.equal(sync.kind, "job");
+  assert.equal(sync.source, "Task Scheduler");
+  assert.equal(sync.lastRunAt, Date.parse("12/9/2026 6:45:01 AM"));
+  assert.equal(sync.cadence, "every 30 min");
+  assert.equal(sync.cadenceSec, 1800);
+  assert.equal(byName(cards, "Home Daily").detail, "Last result 0x1");
+  assert.equal(byName(cards, "Home Daily").red, true);
+  assert.equal(byName(cards, "Home Daily").cadence, "Daily");
+  assert.equal(byName(cards, "Home Server").cadence, "At logon time");
+  assert.equal(byName(cards, "Home New").detail, "Never run");
+  assert.equal(byName(cards, "Home New").lastRunAt, null);
+  assert.equal(byName(cards, "Home Off").detail, "Disabled");
+  assert.equal(byName(cards, "Home Off").paused, true);
+});
+
+test("schtasks: no prefixes reads nothing; launchd on Windows reads the configured prefixes", async () => {
+  assert.deepEqual(await readSchtasks({ run: async () => { throw new Error("must not run"); } }), []);
+  const cards = await readLaunchd({ mac: false, windowsTasks: { prefixes: ["Home Server"] }, run: async () => SCH });
+  assert.deepEqual(cards.map((c) => c.id), ["task:Home Server"]);
 });
 
 test("launchd: exit 1 is failed and red; pid is running; no log is unknown Never run", async () => {

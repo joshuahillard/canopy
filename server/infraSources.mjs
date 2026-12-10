@@ -115,12 +115,56 @@ export async function readJobExtra(label, { agentsDir = defaultAgentsDir, readPl
   };
 }
 
+/** Rows of `schtasks /query /fo csv /v`, one per task (its first trigger row), TaskName without the leading backslash.
+ * Fields split on "," because schtasks does not escape the quotes inside Task To Run; the header repeats per folder. */
+export function parseSchtasksCsv(text) {
+  let head = null;
+  const out = new Map();
+  for (const raw of String(text).split("\n")) {
+    const l = raw.trim();
+    if (l.length < 2 || l[0] !== '"' || l.at(-1) !== '"') continue;
+    const f = l.slice(1, -1).split('","');
+    if (f[1] === "TaskName") { head ??= f; continue; }
+    if (!head) continue;
+    const row = Object.fromEntries(head.map((k, i) => [k, f[i] ?? ""]));
+    row.TaskName = row.TaskName.replace(/^\\/, "");
+    if (!out.has(row.TaskName)) out.set(row.TaskName, row);
+  }
+  return [...out.values()];
+}
+
+const NEVER_RAN = "267011"; // SCHED_S_TASK_HAS_NOT_RUN
+
+/** Windows scheduled tasks whose name starts with one of `prefixes`; none configured reads nothing. */
+export async function readSchtasks({ run = defaultRun, now = Date.now, prefixes = [] } = {}) {
+  if (!prefixes.length) return [];
+  const rows = parseSchtasksCsv(await run("schtasks", ["/query", "/fo", "csv", "/v"])).filter((r) => prefixes.some((p) => r.TaskName.startsWith(p)));
+  return rows.map((r) => {
+    const t = Date.parse(r["Last Run Time"]);
+    const lastRunAt = Number.isFinite(t) && new Date(t).getFullYear() > 2000 ? t : null; // 11/30/1999 means never
+    const rep = /^(\d+) Hour\(s\), (\d+) Minute\(s\)/.exec(r["Repeat: Every"] ?? "");
+    const repSec = rep ? Number(rep[1]) * 3600 + Number(rep[2]) * 60 : 0;
+    const type = (r["Schedule Type"] ?? "").trim();
+    const cadence = repSec ? `every ${repSec % 3600 ? `${repSec / 60} min` : `${repSec / 3600} h`}` : type || null;
+    const result = r["Last Result"];
+    let status = "ok", detail = lastRunAt ? `Last run ${ago(now() - lastRunAt)}` : "";
+    if (r.Status === "Running") { status = "running"; detail = "Running"; }
+    else if (r.Status === "Disabled") { status = "unknown"; detail = "Disabled"; }
+    else if (result === NEVER_RAN || lastRunAt === null) { status = "unknown"; detail = "Never run"; }
+    else if (result !== "0") { status = "failed"; detail = `Last result 0x${(Number(result) >>> 0).toString(16).toUpperCase()}`; }
+    return card({
+      id: `task:${r.TaskName}`, kind: "job", name: r.TaskName, source: "Task Scheduler", status, detail, lastRunAt, cadence,
+      cadenceSec: repSec || (type === "Daily" ? 86_400 : type === "Weekly" ? 604_800 : null), paused: r.Status === "Disabled",
+    });
+  });
+}
+
 export async function readLaunchd({
-  run = defaultRun, agentsDir = defaultAgentsDir, stat = defaultStat, now = Date.now, mac = platform.mac,
+  run = defaultRun, agentsDir = defaultAgentsDir, stat = defaultStat, now = Date.now, mac = platform.mac, windowsTasks,
   readPlist = async (file) => JSON.parse(await run("plutil", ["-convert", "json", "-o", "-", file])),
   list = (dir) => { try { return fs.readdirSync(dir); } catch { return []; } },
 } = {}) {
-  if (!mac) return [card({ id: "job:gap", kind: "gap", name: "launchd", source: "launchd", status: "unknown", detail: "launchd needs macOS" })];
+  if (!mac) return readSchtasks({ run, now, prefixes: windowsTasks?.prefixes ?? [] });
   const rows = parseLaunchctl(await run("launchctl", ["list"])).filter((r) => /^com\.josh(hillard)?\./.test(r.label));
   // A plist whose label launchctl no longer lists is a paused job.
   const loaded = new Set(rows.map((r) => r.label));
