@@ -322,3 +322,30 @@ export function ownerOf(
     ?? canopies.find((c) => c.cwd === a.cwd || c.projects?.some((p) => folderOf(p) === a.cwd))?.id
     ?? canopies[0]?.id ?? null;
 }
+
+export interface FailureStreak { count: number; since: string; error: string }
+export const FAILURE_STREAK_MIN = 3;
+
+/**
+ * Consecutive failed runs from the newest (runs come newest first). Active runs at the head, and skipped or
+ * cancelled runs anywhere, are passed over: they neither count nor end the streak. A succeeded run ends it.
+ * Null below FAILURE_STREAK_MIN.
+ */
+export function failureStreak(runs: Run[]): FailureStreak | null {
+  const failed: Run[] = [];
+  for (const run of runs) {
+    const s = runStatus(run);
+    if (s === 'failed') failed.push(run);
+    else if (s === 'succeeded') break;
+  }
+  if (failed.length < FAILURE_STREAK_MIN) return null;
+  const tally = new Map<string, number>();
+  for (const run of failed) {
+    const line = (run.error ?? '').split('\n')[0].trim();
+    tally.set(line, (tally.get(line) ?? 0) + 1);
+  }
+  let error = '';
+  let best = 0;
+  for (const [line, n] of tally) if (n > best) { best = n; error = line; } // Map keeps insertion order, so ties go to the newest
+  return { count: failed.length, since: failed[failed.length - 1].startedAt, error };
+}

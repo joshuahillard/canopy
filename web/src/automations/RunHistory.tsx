@@ -52,7 +52,7 @@ function Row({ run, onOpenChat, onCancel }: { run: Run; onOpenChat: (key: string
   );
 }
 
-export function RunHistory({ automationId, onOpenChat }: { automationId?: string; onOpenChat: (key: string) => void }) {
+export function RunHistory({ automationId, failedOnly, onOpenChat }: { automationId?: string; failedOnly?: boolean; onOpenChat: (key: string) => void }) {
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [error, setError] = useState('');
 
@@ -62,11 +62,11 @@ export function RunHistory({ automationId, onOpenChat }: { automationId?: string
   const load = useCallback(async () => {
     const mine = ++seq.current;
     busy.current = true;
-    const r = await (automationId ? listRuns(automationId) : listAllRuns());
+    const r = await (automationId ? listRuns(automationId) : listAllRuns(failedOnly ? 200 : 50));
     if (seq.current !== mine) return;
     busy.current = false;
     if (r.ok && r.data) { setRuns(r.data.runs); setError(''); } else setError(r.error || 'Could not load the runs.');
-  }, [automationId]);
+  }, [automationId, failedOnly]);
 
   useEffect(() => {
     setRuns(null);
@@ -83,15 +83,19 @@ export function RunHistory({ automationId, onOpenChat }: { automationId?: string
 
   if (error) return <p role="alert" className="text-[length:var(--fs-meta)] text-[var(--stale)]">{error}</p>;
   if (!runs) return <p className="text-[length:var(--fs-meta)] text-text-3">Loading runs...</p>;
-  if (!runs.length) {
-    return <div className="glass rounded-[var(--r-card)] border border-border px-4 py-10 text-center text-[length:var(--fs-body)] text-text-2">{automationId ? 'No runs for this automation yet.' : 'No automation has run yet.'}</div>;
+  const shown = failedOnly ? runs.filter((r) => runStatus(r) === 'failed') : runs;
+  if (!shown.length) {
+    return <div className="glass rounded-[var(--r-card)] border border-border px-4 py-10 text-center text-[length:var(--fs-body)] text-text-2">{failedOnly ? 'No failed runs.' : automationId ? 'No runs for this automation yet.' : 'No automation has run yet.'}</div>;
   }
   return (
+    <>
+    {failedOnly && <h2 className="mb-3 text-[length:var(--fs-title)] text-text">Failed runs</h2>}
     <div className="glass overflow-hidden rounded-[var(--r-card)] border border-border">
       <div className={`${COLUMNS} border-b border-border px-4 py-2 text-[length:var(--fs-meta)] text-text-2`}>
         <span>Trigger</span><span>Started</span><span>Status</span><span className="text-right">Time</span>
       </div>
-      {runs.slice(0, 100).map((r) => <Row key={r.id} run={r} onOpenChat={onOpenChat} onCancel={cancel} />)}
+      {shown.slice(0, 100).map((r) => <Row key={r.id} run={r} onOpenChat={onOpenChat} onCancel={cancel} />)}
     </div>
+    </>
   );
 }

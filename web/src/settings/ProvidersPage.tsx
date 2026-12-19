@@ -21,6 +21,9 @@ import { isInstalled } from './providerAvailability';
 import { limitsStatus, planLabel } from './accountUsage';
 import { ProviderAccountSubtitle } from './ProviderAccountSubtitle';
 import { ProviderAccountUsage } from './ProviderAccountUsage';
+import { AutomationCallout } from './AutomationAccountState';
+import { automationSignedOut } from './connectionsModel';
+import { listRemoteAgents, type RemoteAgents } from '../automations/api';
 
 type Props = { settings: AppSettings; onChange: (p: Partial<AppSettings>) => void };
 type Providers = NonNullable<AppSettings['providers']>;
@@ -49,8 +52,10 @@ const Alert = ({ text, mask }: { text: string; mask: boolean }) => (
 
 const Name = ({ children }: { children: ReactNode }) => <span className="text-[length:var(--fs-body)] font-semibold text-text">{children}</span>;
 
-function AccountRow({ c, a, mask, showRemaining, limits, onChange }: {
-  c: Connector; a: ConnectorAccount; mask: boolean; showRemaining: boolean; limits?: Limits | null; onChange: () => Promise<void>;
+type Remote = RemoteAgents['account'] | null;
+
+function AccountRow({ c, a, mask, showRemaining, limits, remote, onChange }: {
+  c: Connector; a: ConnectorAccount; mask: boolean; showRemaining: boolean; limits?: Limits | null; remote: Remote; onChange: () => Promise<void>;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -69,12 +74,13 @@ function AccountRow({ c, a, mask, showRemaining, limits, onChange }: {
   };
   const plan = limits ? planLabel(limits.plan) : null;
   const problem = err || a.status.error;
-  return (
+  const shown = mask ? maskEmail(label) : label;
+  const row = (
     <div className="pv-row pv-wrap cn-acct" data-testid={`account-${a.id}`}>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           {draft === null ? (
-            <span className="text-[length:var(--fs-body)] text-text">{mask ? maskEmail(label) : label}</span>
+            <span className="text-[length:var(--fs-body)] text-text">{shown}</span>
           ) : (
             <input className="st-input cn-acct-input" aria-label={`${c.name} account name`} autoFocus maxLength={60} value={draft}
               onChange={(e) => setDraft(e.target.value)} onBlur={commit}
@@ -105,19 +111,20 @@ function AccountRow({ c, a, mask, showRemaining, limits, onChange }: {
       </GlassOverlay>
     </div>
   );
+  return automationSignedOut(remote, a) ? <>{row}<AutomationCallout label={shown} si={si} /></> : row;
 }
 
-function UsageRow(props: { c: Connector; a: ConnectorAccount; mask: boolean; showRemaining: boolean; rev: number; onChange: () => Promise<void> }) {
+function UsageRow(props: { c: Connector; a: ConnectorAccount; mask: boolean; showRemaining: boolean; rev: number; remote: Remote; onChange: () => Promise<void> }) {
   const { limits, load } = useLimits(props.a.id);
   const { rev } = props;
   useEffect(() => { if (rev) void load(true); }, [rev]); // eslint-disable-line react-hooks/exhaustive-deps
   return <AccountRow {...props} limits={limits} />;
 }
 
-function AccountCard({ c, mask, showRemaining, rev, onChange }: { c: Connector; mask: boolean; showRemaining: boolean; rev: number; onChange: () => Promise<void> }) {
+function AccountCard({ c, mask, showRemaining, rev, remote, onChange }: { c: Connector; mask: boolean; showRemaining: boolean; rev: number; remote: Remote; onChange: () => Promise<void> }) {
   const [err, setErr] = useState('');
   const { addId, addSi, add } = useAddAccount(c, onChange, setErr);
-  const rows = visibleAccounts(c.accounts).filter((a) => a.id !== addId);
+  const rows = visibleAccounts(c.accounts, (a) => automationSignedOut(remote, a)).filter((a) => a.id !== addId);
   const Row = c.id === 'claude' || c.id === 'codex' ? UsageRow : AccountRow;
   return (
     <div className="pv-prov" data-testid={`accounts-${c.id}`}>
@@ -138,7 +145,7 @@ function AccountCard({ c, mask, showRemaining, rev, onChange }: { c: Connector; 
         )}
       </div>
       {err && <div className="pv-row"><Alert text={err} mask={mask} /></div>}
-      {rows.map((a) => <Row key={a.id} c={c} a={a} mask={mask} showRemaining={showRemaining} rev={rev} onChange={onChange} />)}
+      {rows.map((a) => <Row key={a.id} c={c} a={a} mask={mask} showRemaining={showRemaining} rev={rev} remote={remote} onChange={onChange} />)}
     </div>
   );
 }
@@ -147,14 +154,21 @@ function AccountsGroup({ mask, showRemaining }: { mask: boolean; showRemaining: 
   const { list, reload } = useConnectors();
   const [spin, setSpin] = useState(false);
   const [rev, setRev] = useState(0);
+  const [remote, setRemote] = useState<Remote>(null);
+  const loadRemote = () => listRemoteAgents().then((r) => { if (r.data) setRemote(r.data.account); });
+  useEffect(() => {
+    void loadRemote();
+    const t = setInterval(() => void loadRemote(), 15_000);
+    return () => clearInterval(t);
+  }, []);
   const cards = (list ?? []).filter((c) => CLIS.some((x) => x.id === c.id) && c.status.installed);
-  const refresh = () => { setSpin(true); setRev((n) => n + 1); void reload(true).finally(() => setSpin(false)); };
+  const refresh = () => { setSpin(true); setRev((n) => n + 1); void loadRemote(); void reload(true).finally(() => setSpin(false)); };
   return (
     <Group id="accounts" title="Accounts" hint="Who each agent CLI is signed in as, with plan and usage when the provider shares them. Some providers can hold several separate sign-ins."
       action={<IconButton icon={RotateCw} label="Refresh accounts and usage" disabled={spin} onClick={refresh} />}>
       {cards.length === 0
         ? <div className="pv-row"><p className="pv-sub" style={{ marginTop: 0 }}>{list ? 'No installed agent CLIs were found.' : 'Loading accounts…'}</p></div>
-        : cards.map((c) => <AccountCard key={c.id} c={c} mask={mask} showRemaining={showRemaining} rev={rev} onChange={() => reload(true)} />)}
+        : cards.map((c) => <AccountCard key={c.id} c={c} mask={mask} showRemaining={showRemaining} rev={rev} remote={remote} onChange={() => reload(true)} />)}
     </Group>
   );
 }

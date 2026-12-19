@@ -7,6 +7,7 @@ import { AgentSynopsis } from './canopy/AgentSynopsis';
 import { leafEase, useReducedMotionLive } from './ui/motion';
 import { Vine, VineLeaf, seedOf, useVineLayout } from './canopy/Vine';
 import { usePageVisible } from './LeafDrift';
+import { dispatchWorking } from './liveRun';
 import { Button } from './ui';
 import type { ToolPermission } from './useSession';
 import { groupLabel, stepLabel, type DispatchRow, type Step, type ToolRow } from './chatRows';
@@ -55,8 +56,12 @@ export function WorkingLeaves() {
   </span>;
 }
 
-function Disclosure({ label, children, className, anchor, onHover }: { label: ReactNode; children: ReactNode; className?: string; anchor?: 'rail' | 'step'; onHover?: (on: boolean) => void }) {
-  const [open, setOpen] = useState(false);
+// Dispatch rails remount when a running rail moves under the newest reply, so their open state is kept by agent id, which is unique across chats.
+const openRails = new Set<string>();
+
+function Disclosure({ label, children, className, anchor, onHover, openKey }: { label: ReactNode; children: ReactNode; className?: string; anchor?: 'rail' | 'step'; onHover?: (on: boolean) => void; openKey?: string }) {
+  const [open, setOpenState] = useState(() => !!openKey && openRails.has(openKey));
+  const setOpen = (v: boolean) => { if (openKey) { if (v) openRails.add(openKey); else openRails.delete(openKey); } setOpenState(v); };
   const reduced = useReducedMotionLive();
   const id = useId();
   return <div className={className} data-vine-child={anchor === 'step' || undefined}>
@@ -96,12 +101,12 @@ function Output({ step, index }: { step: Step; index: number }) {
   </div>;
 }
 
-function VineBranch({ steps, result, busy, single }: { steps: Step[]; result?: string; busy: boolean; single?: boolean }) {
+function VineBranch({ steps, result, busy, single, keyBase }: { steps: Step[]; result?: string; busy: boolean; single?: boolean; keyBase?: string }) {
   const seed = useMemo(() => seedOf(JSON.stringify(steps[0]?.input ?? result ?? '')), [steps, result]);
   const running = busy && steps.some(s => s.output === null);
   if (single) return <Branch seed={seed} busy={running} deps={[steps]}><Output step={steps[0]} index={1} /></Branch>;
   return <Branch seed={seed} busy={running} deps={[steps, result]}>
-    {steps.map((step, i) => step.nested ? <DispatchLine key={i} row={step.nested} index={i + 1} busy={busy} anchor="step" /> : <Disclosure key={i} anchor="step" className={stepLabel(step).noun === 'command' ? '[font-family:ui-monospace,monospace]' : undefined}
+    {steps.map((step, i) => step.nested ? <DispatchLine key={i} row={step.nested} index={i + 1} busy={busy} anchor="step" /> : <Disclosure key={i} anchor="step" openKey={keyBase && `${keyBase}:${i}`} className={stepLabel(step).noun === 'command' ? '[font-family:ui-monospace,monospace]' : undefined}
       label={<><VineLeaf index={i + 1} running={busy && step.output === null} failed={step.isError} /><span className="min-w-0 break-words">{busy && step.output === null ? <Shimmer text={stepLabel(step).label}>{stepLabel(step).label}</Shimmer> : stepLabel(step).label}{step.isError ? ' · Failed' : ''}</span></>}>
       <Branch seed={seedOf(`${seed}:${i}`)} busy={busy && step.output === null} deps={[step.output]}><Output step={step} index={i + 1} /></Branch>
     </Disclosure>)}
@@ -130,20 +135,20 @@ function ToolSteps({ steps, busy, index }: { steps: Step[]; busy: boolean; index
   </Disclosure>;
 }
 
-function DispatchLine({ row, index, busy, anchor = 'rail' }: { row: DispatchRow; index: number; busy: boolean; anchor?: 'rail' | 'step' }) {
+function DispatchLine({ row, index, busy, live, anchor = 'rail' }: { row: DispatchRow; index: number; busy: boolean; live?: boolean; anchor?: 'rail' | 'step' }) {
   const highlight = (on: boolean) => window.dispatchEvent(new CustomEvent('canopy:highlight', { detail: { agentId: on ? row.agentId ?? null : null } }));
-  const working = busy && !row.result && row.steps.some(s => s.output === null);
+  const working = dispatchWorking(row, busy, live);
   const label = <>
     <VineLeaf index={index} running={working} failed={row.steps.some(s => s.isError)} />
     <Bot size={12} strokeWidth={1.75} aria-hidden className="shrink-0 text-text-3" />
     <span className="min-w-0 flex-1 break-words" title={`Sent ${row.agentType}: ${row.task}. ${row.reason}`}>{working ? <Shimmer>{`Sent ${row.agentType}: ${row.task}`}</Shimmer> : <>Sent {row.agentType}: {row.task}</>}</span>
     {row.steps.length > 0 && <span className="shrink-0 text-text-3">{row.steps.length} step{row.steps.length === 1 ? '' : 's'}</span>}
   </>;
-  if (!row.steps.length && !row.result) return <div data-rail-anchor={anchor === 'rail' || undefined} data-step-anchor={anchor === 'step' || undefined} data-vine-child={anchor === 'step' || undefined} data-dispatch-agent={row.agentId} className="relative flex min-h-9 w-full items-center gap-2 py-1.5"
+  if (!row.steps.length && !row.result) return <div data-rail-anchor={anchor === 'rail' || undefined} data-step-anchor={anchor === 'step' || undefined} data-vine-child={anchor === 'step' || undefined} data-dispatch-agent={row.agentId} data-working={working || undefined} className="relative flex min-h-9 w-full items-center gap-2 py-1.5"
     onMouseEnter={() => highlight(true)} onMouseLeave={() => highlight(false)}>{label}</div>;
-  return <div data-dispatch-agent={row.agentId}>
-    <Disclosure anchor={anchor} onHover={highlight} label={label}>
-      <VineBranch steps={row.steps} result={row.result} busy={busy} />
+  return <div data-dispatch-agent={row.agentId} data-working={working || undefined}>
+    <Disclosure anchor={anchor} onHover={highlight} label={label} openKey={row.agentId}>
+      <VineBranch steps={row.steps} result={row.result} busy={busy} keyBase={row.agentId} />
       {row.result && row.agentId && <AgentSynopsis agentId={row.agentId} report={row.result} />}
     </Disclosure>
   </div>;
@@ -225,7 +230,7 @@ const permissionsOf = (row: ToolRow) => [
   ...row.steps.flatMap(step => step.permission ? [{ permission: step.permission, label: stepLabel(step).label }] : []),
 ];
 
-export const ToolRun = memo(function ToolRun({ rows, busy, enter, onAnswer }: { rows: ToolRow[]; busy: boolean; enter: boolean; onAnswer: Answer }) {
+export const ToolRun = memo(function ToolRun({ rows, numbers, live, busy, enter, onAnswer }: { rows: ToolRow[]; numbers?: number[]; live?: boolean; busy: boolean; enter: boolean; onAnswer: Answer }) {
   const answerRef = useRef(onAnswer);
   answerRef.current = onAnswer;
   const answer = useCallback<Answer>((...args) => answerRef.current(...args), []);
@@ -235,10 +240,10 @@ export const ToolRun = memo(function ToolRun({ rows, busy, enter, onAnswer }: { 
   return <Settle enter={enter} className="my-4">
     <div ref={container} className="relative ml-[20px] text-[length:var(--text-tool)] leading-[1.5] text-text">
       {layout && <Vine layout={layout} seed={seed} busy={busy} />}
-      {rows.map((row, i) => row.kind === 'tools' ? <ToolSteps key={row.key} steps={row.steps} busy={busy} index={i} /> : <DispatchLine key={row.key} row={row} index={i} busy={busy} />)}
+      {rows.map((row, i) => row.kind === 'tools' ? <ToolSteps key={row.key} steps={row.steps} busy={busy} index={numbers?.[i] ?? i} /> : <DispatchLine key={row.key} row={row} index={numbers?.[i] ?? i} busy={busy} live={live} />)}
       {rows.flatMap(permissionsOf).map(({ permission, label }) => permission.toolName === 'AskUserQuestion' && permission.state === 'pending'
         ? <QuestionCard key={permission.requestId} permission={permission} onAnswer={answer} />
         : <PermissionCard key={permission.requestId} permission={permission} label={label} onAnswer={answer} />)}
     </div>
   </Settle>;
-}, (a, b) => a.busy === b.busy && JSON.stringify(a.rows) === JSON.stringify(b.rows));
+}, (a, b) => a.busy === b.busy && a.live === b.live && JSON.stringify(a.rows) === JSON.stringify(b.rows) && JSON.stringify(a.numbers) === JSON.stringify(b.numbers));

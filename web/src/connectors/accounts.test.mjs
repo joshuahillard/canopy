@@ -33,3 +33,8 @@ test('a finished sign-in the CLI cannot confirm shows as signed in, so Sign out 
   assert.equal(showsSignedIn({ installed: true, signedIn: false, detail: 'Not logged in' }, 'done'), false);
   assert.equal(showsSignedIn({ installed: true, signedIn: true, detail: '' }, 'idle'), true);
 });
+
+test('a signed-out extra account shows when the caller keeps it', () => {
+  const list = [acct('claude', true), acct('a2', false), acct('a3', false)];
+  assert.deepEqual(visibleAccounts(list, (a) => a.id === 'a2').map((a) => a.id), ['claude', 'a2']);
+});

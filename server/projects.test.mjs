@@ -418,3 +418,31 @@ test("mapHome maps children of a root home from both root forms", () => {
   assert.equal(mapHome("/Users/j/code", "/Users/j", "/h"), "/h/code");
   assert.equal(mapHome("/Users/jx/code", "/Users/j", "/h"), null);
 });
+
+test("foreman-accounts answers only for a registered workspace root and lists folders with task.md", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "foreman-test-"));
+  const root = path.join(tmp, "customers");
+  for (const name of ["globex", "acme"]) { fs.mkdirSync(path.join(root, name), { recursive: true }); fs.writeFileSync(path.join(root, name, "task.md"), "x"); }
+  fs.mkdirSync(path.join(root, "initech"));
+  fs.mkdirSync(path.join(tmp, "other"));
+  fs.mkdirSync(path.join(tmp, "home"));
+  fs.writeFileSync(path.join(tmp, "home", "workspaces.json"), JSON.stringify({ schema: "foreman-plugin-workspaces/1", workspaces: [{ id: "c", root, team: true }] }));
+  const prev = process.env.FOREMAN_HOME;
+  process.env.FOREMAN_HOME = path.join(tmp, "home");
+  const r = await rig();
+  try {
+    const ask = async (f, headers) => (await r.call(`/api/projects/foreman-accounts?folder=${encodeURIComponent(f)}`, { headers })).json();
+    const hit = await ask(root);
+    assert.equal(hit.workspace, true);
+    assert.equal(hit.root, fs.realpathSync(root));
+    assert.deepEqual(hit.accounts.map((a) => a.key), ["acme", "globex"]);
+    assert.equal(hit.accounts[0].folder, path.join(fs.realpathSync(root), "acme"));
+    assert.deepEqual(await ask(path.join(tmp, "other")), { workspace: false });
+    assert.deepEqual(await ask(path.join(tmp, "missing")), { workspace: false });
+    assert.equal((await r.call(`/api/projects/foreman-accounts?folder=${encodeURIComponent(root)}`, { headers: { origin: "http://evil.example" } })).status, 403);
+  } finally {
+    if (prev === undefined) delete process.env.FOREMAN_HOME; else process.env.FOREMAN_HOME = prev;
+    r.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

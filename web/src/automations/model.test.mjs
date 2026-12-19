@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   newDraft, newTrigger, triggerLabel, automationScheduleLabel, validate, toPayload, normalize, draftFromAutomation, draftFromTemplate,
-  runStatus, runTriggerLabel, runChatShown, formatRunAt, formatRunDuration, nextRunPreview, TRIGGER_KINDS, withServerEnabled, ownerOf,
+  runStatus, runTriggerLabel, runChatShown, formatRunAt, formatRunDuration, nextRunPreview, TRIGGER_KINDS, withServerEnabled, ownerOf, failureStreak,
 } from './model.ts';
 
 const ok = { ...newDraft('/x'), name: 'n', prompt: 'p' };
@@ -146,4 +146,43 @@ test('a connector with events becomes a trigger kind, and replaces a placeholder
   assert.equal(triggerLabel(t), 'When new ticket by ann');
   assert.equal(check({ name: 'a', prompt: 'p', cwd: '/x', triggers: [t], missedRunGraceMinutes: 0, workspaceMode: 'current', workspacePath: '' }), null);
   setConnectorTriggers([]);
+});
+
+const run = (status, over = {}) => ({ id: 'r', automationId: 'a', status, startedAt: '2026-11-26T10:00:00Z', error: null, ...over });
+const failedRun = (error, startedAt) => run('failed', { error, startedAt });
+
+test('failureStreak is null under three failures', () => {
+  assert.equal(failureStreak([]), null);
+  assert.equal(failureStreak([failedRun('x'), failedRun('x')]), null);
+});
+
+test('failureStreak counts from the newest, ends on a success, and reports the oldest start', () => {
+  const s = failureStreak([
+    failedRun('boom', '2026-11-28T00:00:00Z'), failedRun('boom', '2026-11-27T00:00:00Z'), failedRun('boom', '2026-11-26T00:00:00Z'),
+    run('done'), failedRun('old'),
+  ]);
+  assert.deepEqual(s, { count: 3, since: '2026-11-26T00:00:00Z', error: 'boom' });
+});
+
+test('failureStreak passes over active, skipped and cancelled runs', () => {
+  const s = failureStreak([
+    run('running'), failedRun('a'), run('done', { skipped: true }), failedRun('a'), run('cancelled'), failedRun('a', '2026-11-20T00:00:00Z'),
+  ]);
+  assert.equal(s.count, 3);
+  assert.equal(s.since, '2026-11-20T00:00:00Z');
+});
+
+test('failureStreak ends on a newest succeeded run', () => {
+  assert.equal(failureStreak([run('done'), failedRun('a'), failedRun('a'), failedRun('a')]), null);
+});
+
+test('failureStreak error is the most common first line, ties go to the newest', () => {
+  assert.equal(failureStreak([failedRun('b\nstack'), failedRun('a'), failedRun('a'), failedRun('b')]).error, 'b');
+  assert.equal(failureStreak([failedRun('new'), failedRun('old'), failedRun('new2')]).error, 'new');
+  assert.equal(failureStreak([failedRun(null), failedRun(null), failedRun(null)]).error, '');
+});
+
+test('failureStreak is non-null at exactly three and null when a success splits two from the rest', () => {
+  assert.equal(failureStreak([failedRun('a'), failedRun('a'), failedRun('a')]).count, 3);
+  assert.equal(failureStreak([failedRun('a'), failedRun('a'), run('done'), failedRun('a')]), null);
 });

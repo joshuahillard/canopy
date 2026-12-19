@@ -1,8 +1,8 @@
 import type { ConnectorAccount, ConnectorStatus } from './api';
 
-/** The default account plus extra accounts that are signed in or mid sign-in. Empty leftover slots stay hidden. */
-export const visibleAccounts = (accounts: ConnectorAccount[]) =>
-  accounts.filter((a) => a.default || a.status.signedIn || !!a.status.pending);
+/** The default account plus extra accounts that are signed in, mid sign-in, or kept by the caller. Empty leftover slots stay hidden. */
+export const visibleAccounts = (accounts: ConnectorAccount[], keep: (a: ConnectorAccount) => boolean = () => false) =>
+  accounts.filter((a) => a.default || a.status.signedIn || !!a.status.pending || keep(a));
 
 /** How a finished sign-in ended. A CLI with no status command (Grok) cannot say it is signed in, so a clean finish counts as done. */
 export const signInOutcome = (s: ConnectorStatus): { ok: boolean; error: string } => {

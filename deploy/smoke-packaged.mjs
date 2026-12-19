@@ -20,7 +20,7 @@ const fail = (m) => { console.error("SMOKE FAIL: " + m); fs.rmSync(tmp, { recurs
 let res = arg;
 if (arg === "--stage") {
   res = path.join(tmp, "res");
-  for (const d of ["server", "shared", "web/dist", "web/src", "tools/install_hooks.py", "node_modules/@lydell"]) fs.cpSync(path.join(repo, d), path.join(res, d), { recursive: true });
+  for (const d of ["server", "shared", "web/dist", "web/src", "tools/install_hooks.py", "tools/forest_context.py", "node_modules/@lydell"]) fs.cpSync(path.join(repo, d), path.join(res, d), { recursive: true });
 } else if (arg === "--find") {
   const hits = [];
   const walk = (d, depth) => {
@@ -42,6 +42,8 @@ if (!fs.existsSync(script)) fail("missing " + script);
 const bundled = fs.existsSync(path.join(res, "node_modules")) ? fs.readdirSync(path.join(res, "node_modules")) : [];
 if (bundled.some((d) => d !== "@lydell") || fs.existsSync(path.join(res, "server", "node_modules"))) fail("bundle has node_modules beyond @lydell/node-pty");
 if (!fs.existsSync(path.join(res, "tools", "install_hooks.py"))) fail("bundle has no tools/install_hooks.py for Repair hooks");
+// install_hooks.py registers a SessionStart hook that runs forest_context.py from the same folder.
+if (!fs.existsSync(path.join(res, "tools", "forest_context.py"))) fail("bundle has no tools/forest_context.py for the SessionStart hook");
 // In CI the bundle sits inside the checkout, whose own node_modules would also satisfy these imports.
 let ptyMain;
 try {

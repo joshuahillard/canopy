@@ -35,15 +35,15 @@ function runGit(args, cwd) {
 }
 
 export function createAutomations({
-  file, sessions, connectors, remote, now = Date.now, uid = randomUUID, git = runGit,
+  file, sessions, connectors, remote, now = Date.now, uid = randomUUID, git = runGit, notify = () => {},
   setTimer = (fn, ms) => setTimeout(fn, ms).unref?.() ?? 0, clearTimer = clearTimeout, cfg = {},
 } = {}) {
   const worktreesDir = cfg.worktreesDir ?? platform.dataPath("automation-worktrees");
   const timer = (fn, ms) => setTimer(fn, ms);
-  let data = { automations: [], runs: [], gone: [] };
+  let data = { automations: [], runs: [], gone: [], notified: {} };
   try {
     const raw = JSON.parse(fs.readFileSync(file, "utf8"));
-    data = { automations: Array.isArray(raw.automations) ? raw.automations : [], runs: Array.isArray(raw.runs) ? raw.runs : [], gone: Array.isArray(raw.gone) ? raw.gone : [] };
+    data = { automations: Array.isArray(raw.automations) ? raw.automations : [], runs: Array.isArray(raw.runs) ? raw.runs : [], gone: Array.isArray(raw.gone) ? raw.gone : [], notified: raw.notified && typeof raw.notified === "object" && !Array.isArray(raw.notified) ? raw.notified : {} };
   } catch { /* missing or corrupt file starts empty */ }
   data.automations.forEach(migrate);
   for (const r of data.runs) {
@@ -125,6 +125,17 @@ export function createAutomations({
     })());
   }
 
+  function notifyFailure(r) {
+    const name = data.automations.find((a) => a.id === r.automationId)?.name ?? "Automation";
+    const line = String(r.error ?? "").split("\n")[0];
+    const day = new Date(now()).toLocaleDateString("en-CA");
+    const key = `${r.automationId}|${line}`;
+    if (data.notified[key] === day) return;
+    data.notified = Object.fromEntries(Object.entries(data.notified).filter(([, d]) => d === day));
+    data.notified[key] = day;
+    try { notify("Canopy automation failed", `${name}: ${line}`.slice(0, 120)); } catch { /* a missed notification is not an error */ }
+  }
+
   function endRun(r, status, error = null) {
     if (!ACTIVE.has(r.status)) return;
     const h = live.get(r.id);
@@ -141,6 +152,7 @@ export function createAutomations({
     if (r.sessionId) { try { sessions.stop(r.sessionId); } catch { /* already stopped */ } }
     if (r.cloudId && remote && (status !== "done" || quiet)) Promise.resolve().then(() => remote.stop(r.cloudId)).catch(() => {});
     cleanupWorktree(r);
+    if (status === "failed") notifyFailure(r);
     save();
   }
 

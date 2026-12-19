@@ -214,3 +214,13 @@ test("a directory junction in the default folder is shared as a directory", () =
     assert.equal(fs.readFileSync(path.join(home, "linked", "note.txt"), "utf8"), "hi");
   } finally { t.done(); }
 });
+
+test("the default account's home has no trailing separator", () => {
+  const s = scratch();
+  const old = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = s.base + path.sep;
+  try {
+    const a = createAccounts({ file: path.join(s.root, "accounts.json") });
+    assert.equal(a.list("claude")[0].home, s.base);
+  } finally { process.env.CLAUDE_CONFIG_DIR = old; s.done(); }
+});

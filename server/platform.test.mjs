@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makePlatform, envVar } from "./platform.mjs";
+import { makePlatform, envVar, notify } from "./platform.mjs";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
@@ -195,4 +195,19 @@ test("cliDirs resolves nvm's default version and tolerates missing installs", { 
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
+});
+
+test("notify is a no-op off darwin and passes text and title as osascript argv on darwin", () => {
+  const calls = [];
+  const exec = (...a) => calls.push(a);
+  notify("T", "body", { platform: "linux", exec });
+  notify("T", "body", { platform: "win32", exec });
+  assert.equal(calls.length, 0);
+  notify('T "q"', 'a "b" \\ c', { platform: "darwin", exec });
+  assert.equal(calls.length, 1);
+  const [file, args] = calls[0];
+  assert.equal(file, "osascript");
+  assert.deepEqual(args.slice(-2), ['a "b" \\ c', 'T "q"']);
+  assert.match(args[1], /item 1 of argv.*item 2 of argv/s);
+  assert.doesNotThrow(() => notify("T", "b", { platform: "darwin", exec: () => { throw new Error("x"); } }));
 });

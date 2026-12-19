@@ -23,7 +23,7 @@ export const listAllRuns = (limit = 50) => call<{ runs: Run[] }>(`api/automation
 export const cancelRun = (runId: string) => call<Run>(`api/automation-runs/${encodeURIComponent(runId)}/cancel`, 'POST');
 
 export interface RemoteAgents {
-  account: { email: string | null; expected: string | null; configDir: string | null; ok: boolean; error: string | null };
+  account: { email: string | null; expected: string | null; configDir: string | null; signedIn: boolean | null; ok: boolean; error: string | null };
   environment: string | null;
   agents: { id: string; name: string; cwd: string; model: string; effort: string; lastRun: { account: string; startedAt: string; url: string | null } | null }[];
 }

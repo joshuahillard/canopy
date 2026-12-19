@@ -4,7 +4,7 @@ import type { GithubPrAction, InboxDetails, InboxItem, InboxProvider, InboxSeenS
 
 export interface ConnectorField { key: string; label: string; type: 'text' | 'secret' }
 export interface ConnectorStatus { installed: boolean; signedIn: boolean; detail: string; configured?: boolean; pending?: boolean; error?: string; prompt?: { code?: string; url: string } | null }
-export interface ConnectorAccount { id: string; name: string; default: boolean; status: ConnectorStatus }
+export interface ConnectorAccount { id: string; name: string; default: boolean; home?: string | null; status: ConnectorStatus }
 export interface Connector {
   id: string;
   name: string;

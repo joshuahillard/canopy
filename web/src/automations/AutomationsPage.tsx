@@ -3,20 +3,21 @@ import { MODELS } from '../models';
 import { useProjects } from '../projects/projects';
 import { useCanopies } from '../canopies/api';
 import { takeAutomationTarget } from '../automationsRoute';
-import { listAutomations, listRemoteAgents, setEnabled } from './api';
+import { listAllRuns, listAutomations, listRemoteAgents, setEnabled } from './api';
+import { HealthBanner } from './HealthBanner';
 import { AutomationEditor } from './AutomationEditor';
 import { AutomationList } from './AutomationList';
 import { CloudAgents } from './CloudAgents';
 import { RunHistory } from './RunHistory';
 import { TemplateGallery } from './TemplateGallery';
 import {
-  draftFromAutomation, draftFromTemplate, newDraft, ownerOf, triggerLabel,
-  type Automation, type Draft,
+  draftFromAutomation, draftFromTemplate, failureStreak, newDraft, ownerOf, triggerLabel,
+  type Automation, type Draft, type FailureStreak,
 } from './model';
 
 type Pane =
   | { kind: 'gallery'; cwd?: string }
-  | { kind: 'runs' }
+  | { kind: 'runs'; failed?: boolean }
   | { kind: 'agents' }
   | { kind: 'new'; draft: Draft; n: number }
   | { kind: 'edit'; id: string };
@@ -30,6 +31,7 @@ export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: stri
   const [toggleError, setToggleError] = useState('');
   const [query, setQuery] = useState('');
   const [pane, setPane] = useState<Pane | null>(null);
+  const [streak, setStreak] = useState<FailureStreak | null>(null);
   const [agentNames, setAgentNames] = useState<Record<string, string>>({});
   const dirty = useRef(false);
   const counter = useRef(0);
@@ -49,11 +51,21 @@ export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: stri
     setList((prev) => prev ?? []);
   }, []);
 
+  const streakBusy = useRef(false);
+  const loadStreak = useCallback(async () => {
+    if (streakBusy.current) return; // one health request at a time, so a slow answer is never replaced by an older one
+    streakBusy.current = true;
+    const r = await listAllRuns(200).finally(() => { streakBusy.current = false; });
+    if (r.ok && r.data) setStreak(failureStreak(r.data.runs));
+  }, []);
+
   useEffect(() => {
     void load();
-    const timer = setInterval(load, 15_000);
+    void loadStreak();
+    const refresh = () => { void load(); void loadStreak(); };
+    const timer = setInterval(refresh, 15_000);
     return () => clearInterval(timer);
-  }, [load]);
+  }, [load, loadStreak]);
 
   useEffect(() => {
     void listRemoteAgents().then((r) => {
@@ -85,7 +97,8 @@ export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: stri
   useEffect(() => {
     const take = () => {
       const target = takeAutomationTarget();
-      if (target?.id) go({ kind: 'edit', id: target.id });
+      if (target?.runs === 'failed') go({ kind: 'runs', failed: true });
+      else if (target?.id) go({ kind: 'edit', id: target.id });
       else if (target?.cwd) go({ kind: 'gallery', cwd: target.cwd });
     };
     take();
@@ -118,7 +131,7 @@ export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: stri
       case 'gallery':
         return <TemplateGallery onBlank={() => begin(newDraft(content.cwd || defaultCwd))} onPick={(t) => begin(draftFromTemplate(t, content.cwd || defaultCwd))} />;
       case 'runs':
-        return <div className="h-full overflow-y-auto p-6"><RunHistory onOpenChat={onOpenChat} /></div>;
+        return <div className="h-full overflow-y-auto p-6"><RunHistory failedOnly={content.failed} onOpenChat={onOpenChat} /></div>;
       case 'agents':
         return <CloudAgents projectName={projectName} />;
       case 'new':
@@ -131,9 +144,13 @@ export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: stri
     }
   };
 
+  const openRuns = () => go({ kind: 'runs', failed: true });
+
   return (
-    <div className="relative flex h-full min-h-0 gap-2 p-2 text-text">
+    <div className="relative flex h-full min-h-0 flex-col gap-2 p-2 text-text">
       <div className="dg-field-pin !absolute inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
+      {streak && <HealthBanner streak={streak} onOpenRuns={openRuns} />}
+      <div className="flex min-h-0 flex-1 gap-2">
       <AutomationList
         automations={visible} loading={list === null} query={query} onQuery={setQuery}
         activeId={content?.kind === 'edit' ? content.id : null} projectName={projectName}
@@ -146,6 +163,7 @@ export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: stri
         {(toggleError || error) && <p role="alert" className="border-b border-border px-4 py-2 text-[length:var(--fs-meta)] text-[var(--stale)]">{toggleError || error}</p>}
         <div className="min-h-0 flex-1">{main()}</div>
       </main>
+      </div>
     </div>
   );
 }
