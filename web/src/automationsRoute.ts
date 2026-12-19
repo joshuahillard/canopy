@@ -34,10 +34,10 @@ async function showAutomations(replace: boolean) {
   set(true);
 }
 
-/** What the sidebar asked the page to open: an automation, or a new one in a project folder. */
-let target: { id?: string; cwd?: string } | null = null;
+/** What the sidebar asked the page to open: an automation, a new one in a project folder, or the failed runs list. */
+let target: { id?: string; cwd?: string; runs?: 'failed' } | null = null;
 export const takeAutomationTarget = () => { const t = target; target = null; return t; };
-export function openAutomation(t: { id?: string; cwd?: string }) {
+export function openAutomation(t: { id?: string; cwd?: string; runs?: 'failed' }) {
   target = t;
   window.dispatchEvent(new Event('canopy:automation-target'));
   return openAutomations();

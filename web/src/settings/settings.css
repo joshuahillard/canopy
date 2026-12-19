@@ -100,3 +100,10 @@ select.st-input { height: var(--control-h-lg); }
 /* Settings > Phone access */
 .ph-qr { border-radius: var(--radius-m); flex: none; }
 .ph-number { font-size: var(--fs-display); line-height: 1; font-weight: var(--fw-bold); letter-spacing: 0.08em; font-variant-numeric: tabular-nums; color: var(--text); }
+
+/* Signed-out automation account (design variants a and b). */
+.cn-health-callout { display: flex; align-items: flex-start; gap: var(--space-3); background: color-mix(in srgb, var(--stale) 10%, transparent); border-left: var(--focus-ring-width) solid var(--stale); }
+.cn-health-icon { color: var(--stale); flex: none; margin-top: var(--space-1); }
+.cn-health-title { font-size: var(--fs-body); font-weight: var(--fw-semibold); color: var(--text); }
+.cn-health-meta { margin-top: var(--space-1); font-size: var(--fs-meta); color: var(--text-2); }
+.cn-health-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); }
