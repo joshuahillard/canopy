@@ -101,12 +101,12 @@ function Output({ step, index }: { step: Step; index: number }) {
   </div>;
 }
 
-function VineBranch({ steps, result, busy, single }: { steps: Step[]; result?: string; busy: boolean; single?: boolean }) {
+function VineBranch({ steps, result, busy, single, keyBase }: { steps: Step[]; result?: string; busy: boolean; single?: boolean; keyBase?: string }) {
   const seed = useMemo(() => seedOf(JSON.stringify(steps[0]?.input ?? result ?? '')), [steps, result]);
   const running = busy && steps.some(s => s.output === null);
   if (single) return <Branch seed={seed} busy={running} deps={[steps]}><Output step={steps[0]} index={1} /></Branch>;
   return <Branch seed={seed} busy={running} deps={[steps, result]}>
-    {steps.map((step, i) => step.nested ? <DispatchLine key={i} row={step.nested} index={i + 1} busy={busy} anchor="step" /> : <Disclosure key={i} anchor="step" className={stepLabel(step).noun === 'command' ? '[font-family:ui-monospace,monospace]' : undefined}
+    {steps.map((step, i) => step.nested ? <DispatchLine key={i} row={step.nested} index={i + 1} busy={busy} anchor="step" /> : <Disclosure key={i} anchor="step" openKey={keyBase && `${keyBase}:${i}`} className={stepLabel(step).noun === 'command' ? '[font-family:ui-monospace,monospace]' : undefined}
       label={<><VineLeaf index={i + 1} running={busy && step.output === null} failed={step.isError} /><span className="min-w-0 break-words">{busy && step.output === null ? <Shimmer text={stepLabel(step).label}>{stepLabel(step).label}</Shimmer> : stepLabel(step).label}{step.isError ? ' · Failed' : ''}</span></>}>
       <Branch seed={seedOf(`${seed}:${i}`)} busy={busy && step.output === null} deps={[step.output]}><Output step={step} index={i + 1} /></Branch>
     </Disclosure>)}
@@ -148,7 +148,7 @@ function DispatchLine({ row, index, busy, live, anchor = 'rail' }: { row: Dispat
     onMouseEnter={() => highlight(true)} onMouseLeave={() => highlight(false)}>{label}</div>;
   return <div data-dispatch-agent={row.agentId} data-working={working || undefined}>
     <Disclosure anchor={anchor} onHover={highlight} label={label} openKey={row.agentId}>
-      <VineBranch steps={row.steps} result={row.result} busy={busy} />
+      <VineBranch steps={row.steps} result={row.result} busy={busy} keyBase={row.agentId} />
       {row.result && row.agentId && <AgentSynopsis agentId={row.agentId} report={row.result} />}
     </Disclosure>
   </div>;
