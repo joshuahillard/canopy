@@ -9,7 +9,8 @@ const DAY = 86_400_000;
 /** "Last chat today", "Last chat 3 days ago" or "No chats yet". */
 export function lastChatNote(updated: string | null, now = Date.now()): string {
   if (!updated) return 'No chats yet';
-  const days = Math.floor((now - Date.parse(updated)) / DAY);
+  const day = (t: number) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+  const days = Math.round((day(now) - day(Date.parse(updated))) / DAY);
   return `Last chat ${days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`}`;
 }
 

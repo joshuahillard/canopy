@@ -51,8 +51,11 @@ export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: stri
     setList((prev) => prev ?? []);
   }, []);
 
+  const streakSeq = useRef(0);
   const loadStreak = useCallback(async () => {
+    const mine = ++streakSeq.current;
     const r = await listAllRuns(200);
+    if (mine !== streakSeq.current) return; // a newer request started, so this one is stale
     if (r.ok && r.data) setStreak(failureStreak(r.data.runs));
   }, []);
 

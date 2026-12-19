@@ -56,8 +56,12 @@ export function WorkingLeaves() {
   </span>;
 }
 
-function Disclosure({ label, children, className, anchor, onHover }: { label: ReactNode; children: ReactNode; className?: string; anchor?: 'rail' | 'step'; onHover?: (on: boolean) => void }) {
-  const [open, setOpen] = useState(false);
+// Dispatch rails remount when a running rail moves under the newest reply, so their open state is kept by row key.
+const openRails = new Set<string>();
+
+function Disclosure({ label, children, className, anchor, onHover, openKey }: { label: ReactNode; children: ReactNode; className?: string; anchor?: 'rail' | 'step'; onHover?: (on: boolean) => void; openKey?: string }) {
+  const [open, setOpenState] = useState(() => !!openKey && openRails.has(openKey));
+  const setOpen = (v: boolean) => { if (openKey) { if (v) openRails.add(openKey); else openRails.delete(openKey); } setOpenState(v); };
   const reduced = useReducedMotionLive();
   const id = useId();
   return <div className={className} data-vine-child={anchor === 'step' || undefined}>
@@ -143,7 +147,7 @@ function DispatchLine({ row, index, busy, live, anchor = 'rail' }: { row: Dispat
   if (!row.steps.length && !row.result) return <div data-rail-anchor={anchor === 'rail' || undefined} data-step-anchor={anchor === 'step' || undefined} data-vine-child={anchor === 'step' || undefined} data-dispatch-agent={row.agentId} data-working={working || undefined} className="relative flex min-h-9 w-full items-center gap-2 py-1.5"
     onMouseEnter={() => highlight(true)} onMouseLeave={() => highlight(false)}>{label}</div>;
   return <div data-dispatch-agent={row.agentId} data-working={working || undefined}>
-    <Disclosure anchor={anchor} onHover={highlight} label={label}>
+    <Disclosure anchor={anchor} onHover={highlight} label={label} openKey={row.key}>
       <VineBranch steps={row.steps} result={row.result} busy={busy} />
       {row.result && row.agentId && <AgentSynopsis agentId={row.agentId} report={row.result} />}
     </Disclosure>

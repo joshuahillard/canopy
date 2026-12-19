@@ -47,6 +47,14 @@ test('a null-output tools row lifts only when busy and in the last run', () => {
   assert.deepEqual(flow.map((b) => b.key), ['r1', 'm1', 'm2']);
 });
 
+test('a pending tool from an earlier turn is not lifted into the new turn', () => {
+  const mine = { kind: 'message', key: 'u', text: 'next', mine: true };
+  const blocks = [run('r1', tools('t1', null)), reply('m1'), mine, reply('m2')];
+  assert.equal(liftLiveRuns(blocks, new Set(), true).live.length, 0);
+  const cur = [run('r1', tools('t1', null)), reply('m1'), mine, run('r2', tools('t2', null)), reply('m2')];
+  assert.deepEqual(liftLiveRuns(cur, new Set(), true).live.map((l) => l.key), ['live:r2']);
+});
+
 test('nothing lifted returns the same array', () => {
   const blocks = [run('r', tools('t1', 'ok')), reply('m')];
   assert.equal(liftLiveRuns(blocks, new Set(), true).flow, blocks);

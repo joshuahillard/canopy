@@ -29,4 +29,6 @@ test('automationSignedOut is true only for the signed-out account whose folder i
   assert.equal(automationSignedOut({ configDir: dir, signedIn: null }, maven), false);
   assert.equal(automationSignedOut({ configDir: dir, signedIn: true }, maven), false);
   assert.equal(automationSignedOut(null, maven), false);
+  assert.equal(automationSignedOut({ configDir: `${dir}/`, signedIn: false }, maven), true);
+  assert.equal(automationSignedOut({ configDir: dir, signedIn: false }, { home: `${dir}\\` }), true);
 });

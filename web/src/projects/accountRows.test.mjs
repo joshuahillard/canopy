@@ -36,3 +36,10 @@ test('the note shows the last chat from Canopy sessions in that folder, or none'
   assert.equal(rows.find((r) => r.section === 'All' && r.key === 'umbrella').note, 'No chats yet');
   assert.equal(lastChatNote('2026-12-15T12:00:00Z', now), 'Last chat 3 days ago');
 });
+
+test('today and yesterday follow calendar days, not elapsed hours', () => {
+  const justAfterMidnight = new Date(2026, 11, 18, 0, 10).getTime();
+  assert.equal(lastChatNote(new Date(2026, 11, 17, 23, 50).toISOString(), justAfterMidnight), 'Last chat yesterday');
+  assert.equal(lastChatNote(new Date(2026, 11, 18, 0, 5).toISOString(), justAfterMidnight), 'Last chat today');
+  assert.equal(lastChatNote(new Date(2026, 11, 16, 23, 50).toISOString(), justAfterMidnight), 'Last chat 2 days ago');
+});

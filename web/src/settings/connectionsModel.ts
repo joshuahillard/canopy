@@ -12,5 +12,6 @@ export const hooksMessage = (r: { ok: boolean; changed?: string[] }) =>
 
 /** True when the automation login is this account's config folder and it is signed out. */
 export function automationSignedOut(remote: { configDir: string | null; signedIn: boolean | null } | null, account: { home?: string | null }): boolean {
-  return !!remote && remote.signedIn === false && !!remote.configDir && remote.configDir === account.home;
+  const bare = (p: string | null | undefined) => p?.replace(/[\\/]+$/, '') || null;
+  return !!remote && remote.signedIn === false && !!bare(remote.configDir) && bare(remote.configDir) === bare(account.home);
 }

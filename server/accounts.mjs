@@ -100,7 +100,7 @@ export function createAccounts({ file = process.env.CANOPY_ACCOUNTS ?? platform.
 
   // The default account's id is the connector id. Extra accounts are "<connector>-<hex>". home is the config folder it signs in with.
   const list = (connector) => [
-    { id: connector, name: data.names[connector] ?? "Default", default: true, home: HOMES[connector]?.base() ?? null },
+    { id: connector, name: data.names[connector] ?? "Default", default: true, home: HOMES[connector] ? path.resolve(HOMES[connector].base()) : null },
     ...data.extra.filter((a) => a.connector === connector)
       .map((a) => ({ id: a.id, name: a.name, default: false, home: a.home ?? path.join(path.dirname(file), "accounts", a.id) })),
   ];

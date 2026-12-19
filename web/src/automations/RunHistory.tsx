@@ -62,11 +62,11 @@ export function RunHistory({ automationId, failedOnly, onOpenChat }: { automatio
   const load = useCallback(async () => {
     const mine = ++seq.current;
     busy.current = true;
-    const r = await (automationId ? listRuns(automationId) : listAllRuns());
+    const r = await (automationId ? listRuns(automationId) : listAllRuns(failedOnly ? 200 : 50));
     if (seq.current !== mine) return;
     busy.current = false;
     if (r.ok && r.data) { setRuns(r.data.runs); setError(''); } else setError(r.error || 'Could not load the runs.');
-  }, [automationId]);
+  }, [automationId, failedOnly]);
 
   useEffect(() => {
     setRuns(null);

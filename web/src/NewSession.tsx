@@ -126,11 +126,15 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
   const [cwd, setCwd] = useState(initialCwd ?? first.cwd);
   // A folder that is a registered Foreman customers workspace asks which account the chat is for; Foreman binds a chat by its folder.
   const [workspace, setWorkspace] = useState<WorkspaceAnswer | null>(null);
+  // The folder whose lookup is still pending; Send is held for it so a chat cannot start before the picker can ask.
+  const [looking, setLooking] = useState<string | null>(() => { const f = (initialCwd ?? first.cwd).trim(); return TEAM || !f ? null : f; });
+  const cwdNow = useRef(cwd);
+  cwdNow.current = cwd;
   useEffect(() => {
     const folder = (initialCwd ?? first.cwd).trim();
     if (TEAM || !folder) return;
     let live = true;
-    fetch(`api/projects/foreman-accounts?folder=${encodeURIComponent(folder)}`).then((r) => (r.ok ? r.json() : null)).then((a: WorkspaceAnswer | null) => { if (live && a?.workspace) setWorkspace(a); }).catch(() => {});
+    fetch(`api/projects/foreman-accounts?folder=${encodeURIComponent(folder)}`).then((r) => (r.ok ? r.json() : null)).then((a: WorkspaceAnswer | null) => { if (live && a?.workspace && cwdNow.current.trim() === folder) setWorkspace(a); }).catch(() => {}).finally(() => { if (live) setLooking(null); });
     return () => { live = false; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- asked once, for the folder this page opened on
   const [model, setModel] = useState(first.model);
@@ -171,7 +175,7 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
   const [recent] = useState(readRecent);
   const cwds = useMemo(() => [...new Set([...recent, ...[...observed, ...sessions].filter(s => s.host === host && s.cwd).map(s => s.cwd!)])], [recent, observed, sessions, host]);
   const attOk = !att.busy && !att.hasError && att.items.every((i) => i.state === 'ready');
-  const canStart = (TEAM || cwd.trim() !== '') && (prompt.trim() !== '' || att.readyIds().length > 0) && attOk && !busy && !readOnly;
+  const canStart = (TEAM || cwd.trim() !== '') && (prompt.trim() !== '' || att.readyIds().length > 0) && attOk && !busy && !readOnly && !workspace && !(looking !== null && cwd.trim() === looking);
   const start = async () => {
     if (!canStart || starting.current) return;
     starting.current = true;

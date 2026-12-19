@@ -97,3 +97,27 @@ test('a folder that is not a workspace shows no picker', async ({ page }) => {
   await page.waitForTimeout(500);
   await expect(picker(page)).toHaveCount(0);
 });
+
+test('Send is held while the workspace lookup is pending and the picker shows', async ({ page }) => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  await page.route('**/api/projects/foreman-accounts*', async (route) => { await gate; await route.continue(); });
+  await newChatIn(page, root);
+  await page.getByLabel('First prompt').fill('hello');
+  await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled();
+  release();
+  await expect(picker(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled();
+});
+
+test('a lookup that returns after the folder changed opens no picker', async ({ page }) => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  await page.route('**/api/projects/foreman-accounts*', async (route) => { await gate; await route.continue(); });
+  await newChatIn(page, root);
+  await folderBox(page).fill(other);
+  release();
+  await page.waitForTimeout(500);
+  await expect(picker(page)).toHaveCount(0);
+  await expect(folderBox(page)).toHaveValue(other);
+});

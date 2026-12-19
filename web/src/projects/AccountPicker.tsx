@@ -13,6 +13,7 @@ export function AccountPicker({ root, accounts, sessions, onPick, onCancel }: {
   const [idx, setIdx] = useState(0);
   const rows = useMemo(() => pickerRows(root, accounts, sessions, q), [root, accounts, sessions, q]);
   useEffect(() => setIdx(0), [q]);
+  useEffect(() => { document.getElementById(`account-opt-${idx}`)?.scrollIntoView({ block: 'nearest' }); }, [idx, rows]);
   const onKey = (e: React.KeyboardEvent) => {
     if (e.nativeEvent.isComposing) return;
     if (e.key === 'ArrowDown') { e.preventDefault(); setIdx((i) => Math.min(rows.length - 1, i + 1)); }

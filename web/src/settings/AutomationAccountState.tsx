@@ -23,7 +23,7 @@ export function AutomationCallout({ label, si }: { label: string; si: SignIn }) 
       <CircleAlert size={16} className="cn-health-icon" aria-hidden />
       <div className="min-w-0 flex-1">
         <p className="cn-health-title">{label} is signed out</p>
-        <p className="cn-health-meta">Every automation run fails until this account signs in again.</p>
+        <p className="cn-health-meta">Cloud automation runs fail until this account signs in again.</p>
         <div className="cn-health-actions">
           <AutomationSignIn si={si} title={`Sign in to ${label}`} />
           <Button variant="ghost" onClick={openFailed}>Open failed runs</Button>
