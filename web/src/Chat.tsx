@@ -36,6 +36,8 @@ import type { ExportMeta, ExportRow } from './qol/exportChat';
 import { localHost } from './machines';
 
 import { conversationRows, stepLabel, type Row, type ToolRow } from './chatRows';
+import { liftLiveRuns, type Block } from './liveRun';
+import { workingWorkerIds } from './FlowPanel';
 import { Grow, Settle, ToolRun, WorkingLeaves } from './ChatSteps';
 import { Composer, errorText } from './Composer';
 
@@ -147,7 +149,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
   const rows = useMemo(() => conversationRows(liveId ? handle.items : null, withTrails, history), [liveId, handle.items, withTrails, history]);
   const [visibleCount, setVisibleCount] = useState(60);
   const blocks = useMemo(() => {
-    const result: ((Exclude<Row, ToolRow> & { retryText?: string }) | { kind: 'run'; key: string; rows: ToolRow[] })[] = [];
+    const result: Block[] = [];
     let retryText: string | undefined;
     for (const row of rows) {
       if (row.kind === 'tools' || row.kind === 'dispatch') {
@@ -161,11 +163,14 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
     }
     return result;
   }, [rows]);
-  const turnStarts = blocks.flatMap((row, index) => row.kind === 'continuation' || (row.kind === 'message' && row.mine) ? [index] : []);
+  const busy = liveId ? handle.busy : live && session?.status === 'working';
+  const working = useMemo(() => new Set(workingWorkerIds(withTrails)), [withTrails]);
+  const { flow, live: liveRuns } = useMemo(() => liftLiveRuns(blocks, working, !!busy), [blocks, working, busy]);
+  const turnStarts = flow.flatMap((row, index) => row.kind === 'continuation' || (row.kind === 'message' && row.mine) ? [index] : []);
   const firstVisible = turnStarts.length > visibleCount ? turnStarts[turnStarts.length - visibleCount] : 0;
   // Find searches again when more turns mount, not only when rows change (opening find renders every turn in a transition).
   const findVersion = useMemo(() => [rows, firstVisible], [rows, firstVisible]);
-  const visibleBlocks = blocks.slice(firstVisible);
+  const visibleBlocks = flow.slice(firstVisible);
   const enteringMessages = new Set(rows.filter(row => row.kind === 'message').slice(-6).map(row => row.key));
   const scroller = useRef<HTMLDivElement>(null);
   const prepend = useRef<{ height: number; top: number } | null>(null);
@@ -196,7 +201,6 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
   actions.current = { send: handle.send, onOpenTree };
   const send = useCallback((text: string) => actions.current.send(text), []);
   const openTree = useCallback(() => actions.current.onOpenTree?.(), []);
-  const busy = liveId ? handle.busy : live && session?.status === 'working';
   const reduced = useReducedMotionLive();
   const [dispatchTarget, setDispatchTarget] = useState<string | null>(null);
   useEffect(() => {
@@ -235,7 +239,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
       el.scrollTop = prepend.current.top + el.scrollHeight - prepend.current.height;
       prepend.current = null;
     }
-  }, [visibleCount, blocks]);
+  }, [visibleCount, flow]);
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -315,6 +319,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
             enter={enteringMessages.has(row.key)} retryText={row.retryText} link={chatKey && row.ts ? messageLink(chatKey, row.ts) : undefined} attachments={row.attachments} sessionId={liveId}
             onQuote={liveId ? quote : undefined} onSend={liveId ? send : undefined} onOpenTree={onOpenTree ? openTree : undefined} />;
         })}
+        {!loading && liveRuns.map(run => <ToolRun key={run.key} rows={run.rows} numbers={run.numbers} live busy onAnswer={handle.answer} enter={false} />)}
         {!loading && !busy && session && <RecapCard session={session} onOpenPanel={onOpenTree} />}
         {busy && <div role="status" className="relative my-3 ml-[20px] flex min-h-9 items-center gap-2 py-2 text-[length:var(--text-meta)] text-text-2">
           {handle.pending ? <><VineLeaf index={0} />Waiting on you</> : <><Shimmer>Working</Shimmer><WorkingLeaves /></>}
