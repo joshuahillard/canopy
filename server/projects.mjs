@@ -10,6 +10,7 @@ import { crossSite } from "./httpGuard.mjs";
 import { fail } from "./http.mjs";
 import { platform } from "./platform.mjs";
 import { branches, checkout } from "./gitBranch.mjs";
+import { foremanAccounts } from "./foremanAccounts.mjs";
 
 const MAX_LOGO = 2 * 1024 * 1024;
 const MAX_JSON = 100_000;
@@ -391,6 +392,11 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
   }
 
   async function route(req, res, url) {
+    if (req.method === "GET" && url.pathname === "/api/projects/foreman-accounts") {
+      if (crossSite(req)) { res.writeHead(403); res.end(); return true; }
+      json(res, 200, foremanAccounts(url.searchParams.get("folder")));
+      return true;
+    }
     const m = /^\/api\/projects(?:\/([^/]+)(?:\/(logo|reveal|editor|branches))?)?$/.exec(url.pathname);
     if (!m) return false;
     const sub = m[2];

@@ -24,6 +24,8 @@ import { IconButton } from './ui';
 import { ComposerAttachments } from './ComposerAttachments';
 import { useAttachments } from './useAttachments';
 import { useProjects } from './projects/projects';
+import { AccountPicker } from './projects/AccountPicker';
+import type { WorkspaceAnswer } from './projects/accountRows';
 import { useAccounts } from './connectors/api';
 import { maskEmail, visibleAccounts } from './connectors/accounts';
 
@@ -122,6 +124,15 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
   const host = localHost();
   const [first] = useState(() => newChatChoices(load, readSettings().sessions));
   const [cwd, setCwd] = useState(initialCwd ?? first.cwd);
+  // A folder that is a registered Foreman customers workspace asks which account the chat is for; Foreman binds a chat by its folder.
+  const [workspace, setWorkspace] = useState<WorkspaceAnswer | null>(null);
+  useEffect(() => {
+    const folder = (initialCwd ?? first.cwd).trim();
+    if (TEAM || !folder) return;
+    let live = true;
+    fetch(`api/projects/foreman-accounts?folder=${encodeURIComponent(folder)}`).then((r) => (r.ok ? r.json() : null)).then((a: WorkspaceAnswer | null) => { if (live && a?.workspace) setWorkspace(a); }).catch(() => {});
+    return () => { live = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- asked once, for the folder this page opened on
   const [model, setModel] = useState(first.model);
   const [mode, setMode] = useState<PermissionMode>(first.mode);
   const [account, setAccount] = useState<string | null>(null);
@@ -236,6 +247,8 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
       {readOnly && <p className="mt-2 px-1 text-[length:var(--fs-meta)] text-text-2">Your role can read chats but not start them.</p>}
       {error && <p role="alert" className="mt-2 px-1 text-[13px] text-stale">{error}</p>}
     </div>
+    {workspace?.workspace && <AccountPicker root={workspace.root} accounts={workspace.accounts} sessions={sessions.filter((x) => x.host === host)}
+      onPick={(folder) => { setCwd(folder); setWorkspace(null); }} onCancel={() => { setWorkspace(null); onCancel(); }} />}
   </section>;
 }
 
