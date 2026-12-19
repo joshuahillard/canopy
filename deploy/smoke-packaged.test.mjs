@@ -18,6 +18,7 @@ function layout(t) {
   fs.cpSync(path.join(repo, "server", "platform.mjs"), path.join(res, "server", "platform.mjs"));
   fs.writeFileSync(path.join(res, "server", "server.mjs"), "");
   fs.writeFileSync(path.join(res, "tools", "install_hooks.py"), "");
+  fs.writeFileSync(path.join(res, "tools", "forest_context.py"), "");
   fs.cpSync(path.join(repo, "node_modules", "@lydell"), path.join(dir, "node_modules", "@lydell"), { recursive: true });
   fs.cpSync(path.join(repo, "node_modules", "@lydell"), path.join(res, "node_modules", "@lydell"), { recursive: true });
   return res;
@@ -38,6 +39,14 @@ test("a bundled terminal without its native binary fails the smoke", (t) => {
   const r = smoke(res);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /cannot start a shell/);
+});
+
+test("a bundle without the SessionStart hook script fails the smoke", (t) => {
+  const res = layout(t);
+  fs.rmSync(path.join(res, "tools", "forest_context.py"));
+  const r = smoke(res);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /forest_context\.py/);
 });
 
 test("the smoke sends the server's data root into its own tmp dir", () => {
