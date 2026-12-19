@@ -51,11 +51,11 @@ export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: stri
     setList((prev) => prev ?? []);
   }, []);
 
-  const streakSeq = useRef(0);
+  const streakBusy = useRef(false);
   const loadStreak = useCallback(async () => {
-    const mine = ++streakSeq.current;
-    const r = await listAllRuns(200);
-    if (mine !== streakSeq.current) return; // a newer request started, so this one is stale
+    if (streakBusy.current) return; // one health request at a time, so a slow answer is never replaced by an older one
+    streakBusy.current = true;
+    const r = await listAllRuns(200).finally(() => { streakBusy.current = false; });
     if (r.ok && r.data) setStreak(failureStreak(r.data.runs));
   }, []);
 

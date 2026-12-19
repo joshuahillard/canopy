@@ -126,17 +126,19 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
   const [cwd, setCwd] = useState(initialCwd ?? first.cwd);
   // A folder that is a registered Foreman customers workspace asks which account the chat is for; Foreman binds a chat by its folder.
   const [workspace, setWorkspace] = useState<WorkspaceAnswer | null>(null);
-  // The folder whose lookup is still pending; Send is held for it so a chat cannot start before the picker can ask.
-  const [looking, setLooking] = useState<string | null>(() => { const f = (initialCwd ?? first.cwd).trim(); return TEAM || !f ? null : f; });
+  // A folder the page fills in by itself (opened on, passed in, or the project fallback) is looked up; one the user types or picks is not.
+  // Send is held while that folder's lookup is pending so a chat cannot start before the picker can ask.
+  const [seed, setSeed] = useState(() => (TEAM ? '' : (initialCwd ?? first.cwd).trim()));
+  const [looking, setLooking] = useState<string | null>(() => seed || null);
+  const seedFolder = (f: string) => { setCwd(f); if (!TEAM && f.trim()) { setSeed(f.trim()); setLooking(f.trim()); } };
   const cwdNow = useRef(cwd);
   cwdNow.current = cwd;
   useEffect(() => {
-    const folder = (initialCwd ?? first.cwd).trim();
-    if (TEAM || !folder) return;
+    if (!seed) return;
     let live = true;
-    fetch(`api/projects/foreman-accounts?folder=${encodeURIComponent(folder)}`).then((r) => (r.ok ? r.json() : null)).then((a: WorkspaceAnswer | null) => { if (live && a?.workspace && cwdNow.current.trim() === folder) setWorkspace(a); }).catch(() => {}).finally(() => { if (live) setLooking(null); });
+    fetch(`api/projects/foreman-accounts?folder=${encodeURIComponent(seed)}`).then((r) => (r.ok ? r.json() : null)).then((a: WorkspaceAnswer | null) => { if (live && a?.workspace && cwdNow.current.trim() === seed) setWorkspace(a); }).catch(() => {}).finally(() => { if (live) setLooking((l) => (l === seed ? null : l)); });
     return () => { live = false; };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- asked once, for the folder this page opened on
+  }, [seed]);
   const [model, setModel] = useState(first.model);
   const [mode, setMode] = useState<PermissionMode>(first.mode);
   const [account, setAccount] = useState<string | null>(null);
@@ -156,11 +158,11 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
   const [busy, setBusy] = useState(false);
   const starting = useRef(false);
   const [error, setError] = useState('');
-  useEffect(() => { if (initialCwd !== undefined) setCwd(initialCwd); }, [initialCwd]);
+  useEffect(() => { if (initialCwd !== undefined) seedFolder(initialCwd); }, [initialCwd]); // eslint-disable-line react-hooks/exhaustive-deps
   // With no remembered folder (first run or after Start fresh), use this PC's project folder, skipping archived ones.
   const { projects } = useProjects();
   const projectFolder = projects.find(p => p.isLocal && p.folder && !p.archived)?.folder ?? '';
-  useEffect(() => { if (projectFolder) setCwd(c => c || projectFolder); }, [projectFolder]);
+  useEffect(() => { if (projectFolder && !cwdNow.current) seedFolder(projectFolder); }, [projectFolder]); // eslint-disable-line react-hooks/exhaustive-deps
   // The chosen folder's project can set its own model for this engine in Settings > Providers; other folders get the model chosen here.
   const chosen = useRef(first.model);
   useEffect(() => { setModel(folderModel(readSettings().providers, cwd.trim(), chosen.current)); }, [cwd]);

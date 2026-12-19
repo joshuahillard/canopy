@@ -43,7 +43,8 @@ test.afterAll(async () => {
 async function newChatIn(page, folder) {
   await fetch(`${base}/api/projects`, { method: 'PUT', body: JSON.stringify({ id: localName(), folder }) });
   await page.goto(base);
-  await page.getByRole('button', { name: /^New chat in / }).click({ force: true });
+  // Home's composer may already show its own picker over the sidebar, so the click is dispatched on the button; the New chat page then replaces Home.
+  await page.getByRole('button', { name: /^New chat in / }).dispatchEvent('click');
 }
 const picker = (page) => page.getByRole('dialog', { name: 'Choose an account' });
 const folderBox = (page) => page.getByLabel('Folder', { exact: true });
@@ -120,4 +121,10 @@ test('a lookup that returns after the folder changed opens no picker', async ({ 
   await page.waitForTimeout(500);
   await expect(picker(page)).toHaveCount(0);
   await expect(folderBox(page)).toHaveValue(other);
+});
+
+test('Home falls back to a workspace root project folder and asks for the account', async ({ page }) => {
+  await fetch(`${base}/api/projects`, { method: 'PUT', body: JSON.stringify({ id: localName(), folder: root }) });
+  await page.goto(base);
+  await expect(picker(page)).toBeVisible();
 });

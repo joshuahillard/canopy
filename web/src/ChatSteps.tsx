@@ -56,7 +56,7 @@ export function WorkingLeaves() {
   </span>;
 }
 
-// Dispatch rails remount when a running rail moves under the newest reply, so their open state is kept by row key.
+// Dispatch rails remount when a running rail moves under the newest reply, so their open state is kept by agent id, which is unique across chats.
 const openRails = new Set<string>();
 
 function Disclosure({ label, children, className, anchor, onHover, openKey }: { label: ReactNode; children: ReactNode; className?: string; anchor?: 'rail' | 'step'; onHover?: (on: boolean) => void; openKey?: string }) {
@@ -147,7 +147,7 @@ function DispatchLine({ row, index, busy, live, anchor = 'rail' }: { row: Dispat
   if (!row.steps.length && !row.result) return <div data-rail-anchor={anchor === 'rail' || undefined} data-step-anchor={anchor === 'step' || undefined} data-vine-child={anchor === 'step' || undefined} data-dispatch-agent={row.agentId} data-working={working || undefined} className="relative flex min-h-9 w-full items-center gap-2 py-1.5"
     onMouseEnter={() => highlight(true)} onMouseLeave={() => highlight(false)}>{label}</div>;
   return <div data-dispatch-agent={row.agentId} data-working={working || undefined}>
-    <Disclosure anchor={anchor} onHover={highlight} label={label} openKey={row.key}>
+    <Disclosure anchor={anchor} onHover={highlight} label={label} openKey={row.agentId}>
       <VineBranch steps={row.steps} result={row.result} busy={busy} />
       {row.result && row.agentId && <AgentSynopsis agentId={row.agentId} report={row.result} />}
     </Disclosure>
