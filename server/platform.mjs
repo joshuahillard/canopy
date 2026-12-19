@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, execFile } from "node:child_process";
 
 export function makePlatform({ platform = process.platform, env = process.env, home = os.homedir(), hostname = os.hostname(), exists = fs.existsSync } = {}) {
   const win = platform === "win32";
@@ -123,6 +123,14 @@ export function makePlatform({ platform = process.platform, env = process.env, h
 export const envVar = (name, env = process.env) => env["CANOPY_" + name] ?? env["AGENT_WATCH_" + name];
 
 export const platform = makePlatform();
+
+const NOTIFY_SCRIPT = ["on run argv", "display notification (item 1 of argv) with title (item 2 of argv)", "end run"].join("\n");
+
+// Fire and forget; text and title go in as argv so nothing is escaped.
+export function notify(title, text, { platform: os = process.platform, exec = execFile } = {}) {
+  if (os !== "darwin") return;
+  try { exec("osascript", ["-e", NOTIFY_SCRIPT, text, title], () => {}); } catch { /* a missed notification is not an error */ }
+}
 
 const KILL_GRACE_MS = 3000;
 
