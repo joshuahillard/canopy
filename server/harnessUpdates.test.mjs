@@ -72,7 +72,7 @@ test("update reports a stuck version, failures without detail, and 404 for unkno
   await assert.rejects(() => bad.update("cursor"), (e) => e.status === 404);
 });
 
-test("update reports success when claude update lands on the other install (CEOPS-386)", async () => {
+test("update names the other install when claude update lands somewhere else (CEOPS-386)", async () => {
   const h = createHarnessUpdates({
     installed: async () => ({ claude: "2.1.75 (Claude Code)" }),
     fetchImpl: feed({ "@anthropic-ai/claude-code": "2.1.323" }),
@@ -80,7 +80,9 @@ test("update reports success when claude update lands on the other install (CEOP
     pathOf: async () => "/opt/homebrew/bin/claude",
     claudeInstalls: async () => [{ path: "/opt/homebrew/bin/claude", version: "2.1.75 (Claude Code)" }, { path: "/n/bin/claude", version: "2.1.323 (Claude Code)" }],
   });
-  assert.deepEqual(await h.update("claude"), { ok: true, version: "2.1.323", path: "/n/bin/claude" });
+  const r = await h.update("claude");
+  assert.equal(r.ok, false);
+  assert.match(r.error, /different install: \/n\/bin\/claude is on 2\.1\.323.*runs \/opt\/homebrew\/bin\/claude, still on 2\.1\.75/);
 });
 
 test("list stops offering claude once the refreshed probe reports the updated install", async () => {

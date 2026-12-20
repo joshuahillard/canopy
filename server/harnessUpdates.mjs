@@ -68,9 +68,9 @@ export function createHarnessUpdates({ installed, fetchImpl = fetch, run = defau
       await refresh();
       const v = parse((await installed())?.[id]);
       if (v && latest && cmp(v, latest) >= 0) return { ok: true, version: v };
-      // `claude update` updates the install recorded in ~/.claude.json, which can differ from the one Canopy ran. The probe now picks the newest install, so this is a success.
+      // `claude update` updates the install recorded in ~/.claude.json, which can differ from the one Canopy runs.
       const other = id === "claude" && latest && (await claudeInstalls()).find((c) => c.path !== here && cmp(parse(c.version) ?? "0.0.0", latest) >= 0);
-      if (other) return { ok: true, version: parse(other.version), path: other.path };
+      if (other) return { ok: false, error: `Updated a different install: ${other.path} is on ${parse(other.version)}. Canopy runs ${here}, still on ${v ?? "unknown"}. Remove the old copy at ${here} and restart Canopy.` };
       return { ok: false, error: `Still on ${v ?? "unknown"} after updating.` };
     } catch (err) {
       cache = null;
