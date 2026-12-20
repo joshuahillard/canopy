@@ -189,15 +189,17 @@ function TimePanel({ range, meta, info, projects, topics, link, total }: {
   range: UsageRange; meta: ReactNode; info: string; projects: Slice[]; topics: Slice[]; link: boolean; total: number;
 }) {
   const label = useRangeLabel(range);
+  const idle = projects.filter((r) => !(r.ms > 0));
   return (
     <Panel id="tp-h" title={`Time, ${label}`} meta={meta} info={info}>
       {total <= 0 ? <p className="hm-empty">No chat time in this range yet</p> : (
         <div className="tp">
           <div className="tp-cols">
             <div><h3 className="tp-sub">By project</h3>
-              <Donut rows={projects.map((r, i) => ({ key: String(r.id ?? r.name), label: r.name, value: r.ms, color: sliceColor(r, i), note: 'No chats' }))} format={fmtDuration} total={total} totalLabel="chat time" label={link ? 'Time by project' : 'Chat time by project'}
+              <Donut rows={projects.map((r, i) => ({ key: String(r.id ?? r.name), label: r.name, value: r.ms, color: sliceColor(r, i) }))} format={fmtDuration} total={total} totalLabel="chat time" label={link ? 'Time by project' : 'Chat time by project'}
                 detail={d => sliceDetail(projects.find(r => String(r.id ?? r.name) === d.key)!)} pickHint="Click to show these chats"
-                onPick={link ? d => { const r = projects.find(p => String(p.id ?? p.name) === d.key); if (r?.id != null) openProjectChats(r.id); } : undefined} /></div>
+                onPick={link ? d => { const r = projects.find(p => String(p.id ?? p.name) === d.key); if (r?.id != null) openProjectChats(r.id); } : undefined} />
+              {idle.length > 0 && <p className="tp-idle" title={idle.map((r) => r.name).join(', ')}>{`No chats: ${idle.map((r) => r.name).join(', ')}`}</p>}</div>
             <div><h3 className="tp-sub">{link ? 'By topic' : 'By folder'}</h3>
               <Donut rows={topics.map((r, i) => ({ key: String(r.id ?? r.name), label: r.name, value: r.ms, color: SWATCHES[(i % (SWATCHES.length - 1)) + 1].hex }))} format={fmtDuration} total={total} totalLabel="chat time" label={link ? 'Time by topic' : 'Chat time by folder'}
                 detail={d => sliceDetail(topics.find(r => String(r.id ?? r.name) === d.key)!)} /></div>

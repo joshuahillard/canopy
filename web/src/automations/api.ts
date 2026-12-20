@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { call } from '../settings/ui';
+import { createPollStore } from '../canopies/polled';
 import { normalize, toPayload, type Automation, type Draft, type Run } from './model';
 
 const base = 'api/automations';
@@ -28,20 +29,21 @@ export interface RemoteAgents {
   agents: { id: string; name: string; cwd: string; model: string; effort: string; lastRun: { account: string; startedAt: string; url: string | null } | null }[];
 }
 export const listRemoteAgents = () => call<RemoteAgents>('api/remote-agents');
-export const startRemoteAgent = (id: string) => call<unknown>(`api/remote-agents/${encodeURIComponent(id)}/start`, 'POST', {});
 
-/** The automation list, refreshed every 30 seconds. A failed refresh keeps the last list. */
-export function useAutomationList(): Automation[] {
-  const [list, setList] = useState<Automation[]>([]);
-  useEffect(() => {
-    let live = true;
-    const load = async () => {
-      const r = await listAutomations();
-      if (live && r.data) setList(r.data.automations);
-    };
-    void load();
-    const timer = setInterval(load, 30_000);
-    return () => { live = false; clearInterval(timer); };
-  }, []);
-  return list;
-}
+export type AutomationsData = NonNullable<Awaited<ReturnType<typeof listAutomations>>['data']>;
+
+/** One poll of /api/automations for the whole app. It reloads when a Canopy or an automation changes. */
+export const automationsStore = createPollStore<AutomationsData>(listAutomations, 15_000, {
+  setInterval: (f, ms) => setInterval(f, ms),
+  clearInterval: (t) => clearInterval(t as ReturnType<typeof setInterval>),
+  on: (f) => {
+    window.addEventListener('canopies-changed', f);
+    window.addEventListener('automations-changed', f);
+    return () => { window.removeEventListener('canopies-changed', f); window.removeEventListener('automations-changed', f); };
+  },
+});
+
+/** Reads the shared list; null until the first load. A failed refresh keeps the last list. */
+export const useAutomations = () => useSyncExternalStore(automationsStore.subscribe, automationsStore.get, () => null);
+/** Tells every reader to reload now (after a save, pause, run or delete). */
+export const reloadAutomations = () => window.dispatchEvent(new Event('automations-changed'));

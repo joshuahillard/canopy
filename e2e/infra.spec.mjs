@@ -133,9 +133,10 @@ test('Work Memory day opens even when filters match no system', async ({ page })
 
 test('Forest opened from Infrastructure stays open', async ({ page }) => {
   await open(page);
-  await page.locator('button[data-nav][title="Forest"]').click();
-  await expect(page.locator('button[data-nav][title="Forest"]')).toHaveAttribute('aria-current', 'page');
-  await expect(page.locator('button[data-nav][title="Infrastructure"]')).not.toHaveAttribute('aria-current', 'page');
+  await page.locator('[data-nav-fold="apps"]').click();
+  await page.locator('[data-nav-id="forest"]').click();
+  await expect(page.locator('[data-nav-id="forest"]')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('[data-nav-id="infra"]')).not.toHaveAttribute('aria-current', 'page');
   expect(new URL(page.url()).searchParams.get('view')).toBe('forest');
 });
 
@@ -163,6 +164,8 @@ test('Work graph with a note open: / and Escape drive search, Show in Systems is
   await expect(search).toBeVisible();
   await page.keyboard.press('/');
   await expect(search).toBeFocused();
+  await search.fill('zzzz');
+  await expect(page.getByRole('status').filter({ hasText: 'No notes match' })).toBeVisible();
   await search.fill('Plan');
   await search.press('Escape');
   await expect(search).toHaveValue('');
@@ -232,9 +235,22 @@ test('actions: Run now confirms inline, Pause confirms in a dialog, Snooze picks
 
 test('cues: failed cards carry the status edge, the nav row and tab show the attention count', async ({ page }) => {
   await open(page);
+  await page.locator('[data-nav-fold="apps"]').click();
   await expect(page.locator('[data-card="job:backup-failed"].cue-failed')).toBeVisible();
   await expect(page.getByRole('radio', { name: new RegExp(`^Systems ${attention()}`) })).toBeVisible();
   await expect(page.getByRole('navigation').getByText(String(attention()), { exact: true }).first()).toBeVisible();
+});
+
+test('one attention number in the header, the chip and the tab; All is the sum of the chips', async ({ page }) => {
+  await open(page);
+  const n = attention();
+  await expect(page.locator('.nk-page-sub')).toContainText(`${n} need attention`);
+  await expect(page.getByRole('radio', { name: new RegExp(`^Needs attention ${n}$`) })).toBeVisible();
+  await expect(page.getByRole('radio', { name: new RegExp(`^Systems ${n}$`) })).toBeVisible();
+  const count = async (re) => Number((await page.getByRole('radio', { name: re }).innerText()).match(/(\d+)\s*$/)[1]);
+  const parts = (await Promise.all([/^Needs attention/, /^Running/, /^OK/, /^Other/].map(async (re) => (await page.getByRole('radio', { name: re }).count() ? count(re) : 0)))).reduce((a, b) => a + b, 0);
+  expect(await count(/^All/)).toBe(parts);
+  await expect(page.getByRole('radio', { name: /^Other \d+$/ })).toBeVisible();
 });
 
 const shots = process.env.INFRA_SHOTS;

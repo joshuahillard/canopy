@@ -12,6 +12,7 @@ import { BarsSkeleton, BlockGraphSkeleton, HeatmapSkeleton, RowsSkeleton, TileSk
 import type { ChatResolver } from './MoreWidgets';
 import { ExportCsv } from './ToolWidgets';
 import { ChartBoundary } from './ChartBoundary';
+import { Menu, Segmented } from '../ui';
 import { Info } from './Info';
 import { agentMinutesByDay, filterFacts, isSubscription, metricTotal, type Facts } from './facts';
 
@@ -47,13 +48,7 @@ export function Pending({ usage, empty = 'No usage in this range', kind = 'rows'
 }
 
 export function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
-  return (
-    <span className="dg-seg" role="radiogroup" aria-label={label}>
-      {options.map(([v, text]) => (
-        <button key={v} type="button" role="radio" aria-checked={value === v} className={value === v ? 'is-on' : ''} onClick={() => onChange(v)}>{text}</button>
-      ))}
-    </span>
-  );
+  return <Segmented label={label} value={value} onChange={onChange} options={options.map(([v, text]) => ({ value: v, label: text }))} />;
 }
 
 function DayDetail({ day, model, onClose, resolve, onOpen }: { day: UsageDay; model: string; onClose: () => void; resolve: ChatResolver; onOpen: (key: string) => void }) {
@@ -134,10 +129,8 @@ export function UsageGraphWidget({ usage, now, resolve, onOpen }: { usage: Usage
   return (
     <Panel id="dg-usage" title="Usage" info={usage && usage.sources.some(x => x.files > 0) ? sourcesLine(usage) : undefined} scanning={Boolean(usage?.scanning && days.length)} meta={
       <span className="dg-controls">
-        <select className="hm-dash-range" aria-label="Model filter" value={model} onChange={e => setModel(e.target.value)}>
-          <option value="">All models</option>
-          {models.map(r => <option key={r.model} value={r.model}>{modelLabel(r.model)}</option>)}
-        </select>
+        <Menu label="Model filter" trigger={model ? modelLabel(model) : 'All models'} value={model} onSelect={setModel} width={220}
+          entries={[{ value: '', label: 'All models' }, ...models.map(r => ({ value: r.model, label: modelLabel(r.model) }))]} />
         <Seg label="Shade by" value={metric} onChange={setMetric} options={[['tokens', 'Tokens'], ['cost', 'Cost']]} />
       </span>
     }>

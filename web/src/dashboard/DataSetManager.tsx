@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { Button, GlassOverlay, Menu } from '../ui';
+import { Switch } from '../settings/ui';
+import { DateField } from '../components/DateField';
 import { facetValues, type DataSet, type Facet, type Facts } from './facts';
 
 const RANGE_CHOICES: { id: DataSet['range']; label: string }[] = [
@@ -36,14 +39,8 @@ type Props = {
 
 /** Dialog to create, edit and delete data sets: saved, named filters a widget can read instead of the dashboard range. */
 export function DataSetManager({ dataSets, facts, onSave, onDelete, onClose }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState<DataSet | null>(null);
   const options = useMemo(() => (facts ? facetValues(facts) : null), [facts]);
-
-  useEffect(() => {
-    const d = dialog.current;
-    if (d && !d.open) d.showModal();
-  }, []);
 
   const invalid = draft && (!draft.name.trim()
     || (draft.range === 'custom' && (!draft.from || !draft.to || draft.from > draft.to)));
@@ -57,10 +54,10 @@ export function DataSetManager({ dataSets, facts, onSave, onDelete, onClose }: P
   });
 
   return (
-    <dialog ref={dialog} className="ds-dialog" aria-labelledby="ds-title" onCancel={(e) => { e.preventDefault(); onClose(); }} onClose={onClose}>
+    <GlassOverlay open onClose={onClose} className="ds-dialog" labelledBy="ds-title">
       <div className="ds-head">
         <h2 id="ds-title">{draft ? (dataSets.some((d) => d.id === draft.id) ? 'Edit data set' : 'New data set') : 'Data sets'}</h2>
-        <button type="button" className="ds-btn" onClick={onClose}>Close</button>
+        <Button onClick={onClose}>Close</Button>
       </div>
       {!draft ? (
         <div className="ds-body">
@@ -70,16 +67,16 @@ export function DataSetManager({ dataSets, facts, onSave, onDelete, onClose }: P
               {dataSets.map((s) => (
                 <li key={s.id}>
                   <div className="ds-item-text"><strong>{s.name}</strong><span>{describe(s)}</span></div>
-                  <button type="button" className="ds-btn" aria-label={`Edit ${s.name}`} onClick={() => setDraft(s)}>Edit</button>
-                  <button type="button" className="ds-btn" aria-label={`Delete ${s.name}`} onClick={() => onDelete(s.id)}>Delete</button>
+                  <Button aria-label={`Edit ${s.name}`} onClick={() => setDraft(s)}>Edit</Button>
+                  <Button aria-label={`Delete ${s.name}`} onClick={() => onDelete(s.id)}>Delete</Button>
                 </li>
               ))}
             </ul>
           )}
-          <button type="button" className="ds-btn ds-primary" disabled={dataSets.length >= 30}
+          <Button variant="primary" className="ds-new" disabled={dataSets.length >= 30}
             onClick={() => setDraft({ id: `ds-${Date.now().toString(36)}`, name: '', range: 'days30' })}>
             {dataSets.length >= 30 ? 'Limit of 30 reached' : 'New data set'}
-          </button>
+          </Button>
         </div>
       ) : (
         <form className="ds-body" onSubmit={(e) => { e.preventDefault(); if (invalid) return; onSave({ ...draft, name: draft.name.trim() }); setDraft(null); }}>
@@ -87,20 +84,20 @@ export function DataSetManager({ dataSets, facts, onSave, onDelete, onClose }: P
             <span>Name</span>
             <input autoFocus maxLength={60} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           </label>
-          <label className="ds-field">
+          <div className="ds-field">
             <span>Time frame</span>
-            <select value={draft.range} onChange={(e) => {
-              const range = e.target.value as DataSet['range'];
-              const { from: _f, to: _t, ...rest } = draft;
-              setDraft({ ...rest, range });
-            }}>
-              {RANGE_CHOICES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
-            </select>
-          </label>
+            <Menu label="Time frame" className="ds-menu" width={220} value={draft.range}
+              trigger={RANGE_CHOICES.find((r) => r.id === draft.range)?.label}
+              entries={RANGE_CHOICES.map((r) => ({ value: r.id, label: r.label }))}
+              onSelect={(v) => {
+                const { from: _f, to: _t, ...rest } = draft;
+                setDraft({ ...rest, range: v as DataSet['range'] });
+              }} />
+          </div>
           {draft.range === 'custom' && (
             <div className="ds-row">
-              <label className="ds-field"><span>From</span><input type="date" value={draft.from ?? ''} onChange={(e) => setDraft({ ...draft, from: e.target.value })} /></label>
-              <label className="ds-field"><span>To</span><input type="date" value={draft.to ?? ''} onChange={(e) => setDraft({ ...draft, to: e.target.value })} /></label>
+              <div className="ds-field"><span>From</span><DateField label="From" value={draft.from ?? ''} onChange={(v) => setDraft({ ...draft, from: v })} /></div>
+              <div className="ds-field"><span>To</span><DateField label="To" value={draft.to ?? ''} onChange={(v) => setDraft({ ...draft, to: v })} /></div>
             </div>
           )}
           {draft.range === 'custom' && draft.from && draft.to && draft.from > draft.to && <p role="alert" className="ds-error">From must be on or before To.</p>}
@@ -114,7 +111,7 @@ export function DataSetManager({ dataSets, facts, onSave, onDelete, onClose }: P
                   {all.length === 0 ? <p className="ds-empty">{options ? 'No values yet' : 'Loading...'}</p> : (
                     <div className="ds-checks">
                       {all.map((v) => (
-                        <label key={v}><input type="checkbox" checked={chosen.includes(v)} onChange={(e) => toggle(facet, v, e.target.checked)} /><span title={v}>{v}</span></label>
+                        <div key={v} className="ds-check"><Switch on={chosen.includes(v)} label={`${label}: ${v}`} onChange={(on) => toggle(facet, v, on)} /><span title={v}>{v}</span></div>
                       ))}
                     </div>
                   )}
@@ -122,19 +119,19 @@ export function DataSetManager({ dataSets, facts, onSave, onDelete, onClose }: P
               );
             })}
           </div>
-          <label className="ds-check">
-            <input type="checkbox" checked={Boolean(draft.sinceFresh)} onChange={(e) => {
+          <div className="ds-check">
+            <Switch on={Boolean(draft.sinceFresh)} label="Only chats since Start fresh" onChange={(on) => {
               const { sinceFresh: _s, ...rest } = draft;
-              setDraft(e.target.checked ? { ...rest, sinceFresh: true } : rest);
+              setDraft(on ? { ...rest, sinceFresh: true } : rest);
             }} />
             <span>Only chats since Start fresh</span>
-          </label>
+          </div>
           <div className="ds-actions">
-            <button type="submit" className="ds-btn ds-primary" disabled={Boolean(invalid)}>Save data set</button>
-            <button type="button" className="ds-btn" onClick={() => setDraft(null)}>Cancel</button>
+            <Button type="submit" variant="primary" disabled={Boolean(invalid)}>Save data set</Button>
+            <Button onClick={() => setDraft(null)}>Cancel</Button>
           </div>
         </form>
       )}
-    </dialog>
+    </GlassOverlay>
   );
 }

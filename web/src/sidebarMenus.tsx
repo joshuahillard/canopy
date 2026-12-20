@@ -1,13 +1,12 @@
 import { useEffect, useRef, useCallback } from 'react';
 import type { KeyboardEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Archive, ArchiveRestore, ArrowRightLeft, Folder, FolderMinus, Pencil, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowRightLeft, Folder, Pencil, Trash2 } from 'lucide-react';
 import { leafIn } from './ui/motion';
 import { BodyPortal, Menu as KitMenu } from './ui';
 import type { LiveSessionInfo } from './api';
 import { hostLabel } from './machines';
 import { MarkMenuItems } from './qol/MarkUI';
-import type { Project } from './sidebarRows';
 import { usePlaced } from './projects/ProjectRow';
 
 export const itemCls = 'flex h-[var(--control-h-lg)] w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[length:var(--fs-body)] text-text hover:bg-hover';
@@ -42,7 +41,6 @@ export function menuKeys(ref: React.RefObject<HTMLElement | null>, close: () => 
   };
 }
 
-export interface ChatFolder { id: string; name: string; open: boolean }
 
 export function DeleteConfirm(p: { title: string; onConfirm: () => void; onCancel: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -116,8 +114,8 @@ export function HandoffConfirm(p: { folder: string; onMove: () => void; onCancel
 }
 
 export function Menu(p: {
-  live?: LiveSessionInfo; folders: ChatFolder[]; folderId?: string; archived: boolean; onArchive: (archived: boolean) => void;
-  onMove: (folderId: string | null) => void; onClose: (refocus?: boolean) => void; onRename: () => void; onRequestDelete: () => void;
+  live?: LiveSessionInfo; archived: boolean; onArchive: (archived: boolean) => void;
+  onClose: (refocus?: boolean) => void; onRename: () => void; onRequestDelete: () => void;
   chatKey: string; last: number; status: string; onTags: () => void; projects?: Array<{ name: string; folder: string }>;
   handoffTargets?: string[]; handoffErr?: string | null; handoffBusy?: boolean; onHandoff?: (to: string) => void;
   onProject: (name: string | null, root: string | null) => void;
@@ -126,7 +124,7 @@ export function Menu(p: {
   const mark = useRef<HTMLSpanElement>(null);
   const close = useCallback(() => p.onClose(), [p.onClose]);
   useOutside(ref, () => p.onClose(false));
-  // Fixed to the viewport, so the list's scroll box and the Working card never cut off Archive and Delete.
+  // Fixed to the viewport, so the list's scroll box never cuts off Archive and Delete.
   usePlaced(ref, 0, () => mark.current?.parentElement);
   useEffect(() => {
     const onEsc = (e: globalThis.KeyboardEvent) => {
@@ -142,7 +140,6 @@ export function Menu(p: {
     p.onClose(false);
     p.onProject(name, root);
   };
-  const move = (id: string | null) => { p.onClose(false); p.onMove(id); };
   return (
     <>
     <span ref={mark} hidden />
@@ -151,12 +148,6 @@ export function Menu(p: {
       <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onRename(); }}><Pencil size={14} aria-hidden />Rename</button>
       <MarkMenuItems chatKey={p.chatKey} last={p.last} status={p.status} onClose={(refocus) => p.onClose(refocus)} onTags={p.onTags} />
       <div className="my-1 h-px bg-border" role="separator" />
-      {p.folders.filter((f) => f.id !== p.folderId).map((f) => (
-        <button key={f.id} type="button" role="menuitem" className={`${itemCls} gap-2`} onClick={() => move(f.id)}>
-          <Folder size={14} aria-hidden /> <span className="truncate">Move to {f.name}</span>
-        </button>
-      ))}
-      {p.folderId && <button type="button" role="menuitem" className={itemCls} onClick={() => move(null)}><FolderMinus size={14} aria-hidden />Take out of folder</button>}
       {!!p.projects?.length && (
         <KitMenu
           label="Move to project"
@@ -180,29 +171,6 @@ export function Menu(p: {
       <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onArchive(!p.archived); }}>{p.archived ? <ArchiveRestore size={14} aria-hidden /> : <Archive size={14} aria-hidden />}{p.archived ? 'Unarchive' : 'Archive'}</button>
       <div className="my-1 h-px bg-border" role="separator" />
       <button type="button" role="menuitem" className={`${itemCls} text-[var(--stale)]`} onClick={() => { p.onClose(false); p.onRequestDelete(); }}><Trash2 size={14} aria-hidden />Delete</button>
-    </div>
-    </BodyPortal>
-    </>
-  );
-}
-
-export function ProjectMenu(p: { project: Project; onClose: () => void; onRename: () => void; onRemove?: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const mark = useRef<HTMLSpanElement>(null);
-  useOutside(ref, p.onClose);
-  usePlaced(ref, 0, () => mark.current?.parentElement, 176);
-  return (
-    <>
-    <span ref={mark} hidden />
-    <BodyPortal>
-    <div ref={ref} role="menu" aria-label="Project actions" onKeyDown={menuKeys(ref, p.onClose)} className="cg-glass-sm fixed z-50 overflow-y-auto rounded-[var(--radius-m)] p-1">
-      <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(); p.onRename(); }}><Pencil size={14} aria-hidden />Rename</button>
-      {p.onRemove && (
-        <>
-          <div className="my-1 h-px bg-border" role="separator" />
-          <button type="button" role="menuitem" className={`${itemCls} text-[var(--stale)]`} onClick={() => { p.onClose(); p.onRemove?.(); }}><X size={14} aria-hidden />Remove</button>
-        </>
-      )}
     </div>
     </BodyPortal>
     </>

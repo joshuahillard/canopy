@@ -22,8 +22,8 @@ export function TemplateGallery({ onBlank, onPick }: { onBlank: () => void; onPi
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-5xl flex-col gap-5 px-8 py-8">
         <header>
-          <h1 className="text-[length:var(--fs-page)] font-semibold text-text">New automation</h1>
-          <p className="mt-1 text-[length:var(--fs-body)] text-text-2">Pick an example to adjust, or begin with an empty one.</p>
+          <h1 className="text-[length:var(--fs-page)] font-semibold text-text">New season</h1>
+          <p className="mt-1 text-[length:var(--fs-body)] text-text-2">Pick an example season to adjust, or begin with an empty one.</p>
         </header>
         <Segmented label="Template categories" className="flex-wrap" value={category} onChange={setCategory} options={AUTOMATION_TEMPLATE_CATEGORIES.map((c) => ({ value: c.id, label: c.label }))} />
         <div className="grid grid-cols-1 gap-3 min-[780px]:grid-cols-2">

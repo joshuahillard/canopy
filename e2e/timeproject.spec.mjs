@@ -60,6 +60,11 @@ test.beforeAll(async () => {
   expect(put.ok).toBe(true);
   const post = await fetch(`${base}/api/projects`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Beta', host: localName(), folder: beta, color: 'purple' }) });
   expect(post.ok).toBe(true);
+  // Gamma has no chats; the time panel lists it on one line instead of a row.
+  const gammaDir = path.join(dir, 'Gamma');
+  fs.mkdirSync(gammaDir);
+  const gamma = await fetch(`${base}/api/projects`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Gamma', host: localName(), folder: gammaDir, color: 'blue' }) });
+  expect(gamma.ok).toBe(true);
   for (let i = 0; i < 50; i++) {
     const u = await (await fetch(`${base}/api/usage`)).json();
     if (!u.scanning && u.days.length) break;
@@ -79,8 +84,8 @@ test.afterAll(async () => {
 const range = (page, name) => page.getByRole('radiogroup', { name: 'Range for all widgets' }).getByRole('radio', { name }).click();
 const shot = async (page, name) => { if (process.env.DASH_SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
 
-test('Home leads with productivity and the time per project and topic', async ({ page }) => {
-  await page.goto(`${base}/?view=home`);
+test('the stats page leads with productivity and the time per project and topic', async ({ page }) => {
+  await page.goto(`${base}/?view=dashboard`);
   await range(page, 'Today');
   const prod = page.locator('[data-widget="productivity"]');
   await expect(prod.getByRole('group', { name: 'Active time: 45 min' })).toBeVisible();
@@ -96,6 +101,8 @@ test('Home leads with productivity and the time per project and topic', async ({
   await expect(projects.locator('li').nth(0)).toContainText('67%');
   await expect(projects.locator('li').nth(1)).toContainText('Beta');
   await expect(projects.locator('li').nth(2)).toContainText('No project');
+  await expect(where.locator('.tp-idle')).toContainText('No chats: Gamma');
+  await expect(where.getByText('No chats', { exact: true })).toHaveCount(0);
   const topics = where.getByRole('list', { name: /time by (folder|topic)/i });
   await expect(where.getByRole('heading', { name: 'By folder' })).toBeVisible();
   await expect(topics.locator('li').first()).toContainText('src');
@@ -109,7 +116,7 @@ test('Home leads with productivity and the time per project and topic', async ({
 });
 
 test('changing the range recounts the numbers and the project list', async ({ page }) => {
-  await page.goto(`${base}/?view=home`);
+  await page.goto(`${base}/?view=dashboard`);
   await range(page, 'Today');
   const time = page.locator('[data-widget="productivity"] [data-stat="time"] .pr-num');
   await expect(time).toHaveText('45 min');
@@ -123,7 +130,7 @@ test('changing the range recounts the numbers and the project list', async ({ pa
 });
 
 test('hovering a project slice or legend row shows time, chats and tokens, and rows are not links', async ({ page }) => {
-  await page.goto(`${base}/?view=home`);
+  await page.goto(`${base}/?view=dashboard`);
   await range(page, 'Today');
   const where = page.locator('[data-widget="timeByProject"]');
   const row = where.getByRole('list', { name: /time by project/i }).locator('.cc-leg-btn').first();
@@ -145,7 +152,7 @@ test('hovering a project slice or legend row shows time, chats and tokens, and r
 });
 
 test('keyboard focus opens the same details', async ({ page }) => {
-  await page.goto(`${base}/?view=home`);
+  await page.goto(`${base}/?view=dashboard`);
   await range(page, 'Today');
   const where = page.locator('[data-widget="timeByProject"]');
   await where.getByRole('list', { name: /time by project/i }).locator('.cc-leg-btn').nth(1).focus();
@@ -155,7 +162,7 @@ test('keyboard focus opens the same details', async ({ page }) => {
 test('reduced motion shows the final numbers at once', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1712, height: 1000 }, reducedMotion: 'reduce' });
   const page = await ctx.newPage();
-  await page.goto(`${base}/?view=home`);
+  await page.goto(`${base}/?view=dashboard`);
   await page.getByRole('radiogroup', { name: 'Range for all widgets' }).getByRole('radio', { name: 'Today' }).click();
   const time = page.locator('[data-widget="productivity"] [data-stat="time"] .pr-num');
   await expect(time).toHaveText('45 min', { timeout: 1500 });
@@ -164,7 +171,7 @@ test('reduced motion shows the final numbers at once', async ({ browser }) => {
 
 test('Home has no serious axe violations in dark and light, and light is captured', async ({ page }) => {
   test.setTimeout(150_000);
-  await page.goto(`${base}/?view=home`);
+  await page.goto(`${base}/?view=dashboard`);
   await range(page, 'Today');
   await expect(page.locator('[data-widget="productivity"] [data-stat="time"] .pr-num')).toHaveText('45 min');
   await page.waitForTimeout(1000);

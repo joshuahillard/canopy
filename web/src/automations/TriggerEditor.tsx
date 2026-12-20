@@ -99,7 +99,7 @@ function AddTrigger({ disabled, onAdd }: { disabled: boolean; onAdd: (t: Automat
     <div ref={box} className="relative p-2">
       <Button variant="ghost" icon={Plus} disabled={disabled} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>Add trigger</Button>
       {open && (
-        <div role="menu" aria-label="Choose an automation trigger" className="glass absolute left-2 top-full z-20 mt-1 w-72 rounded-[var(--r-control)] border border-border p-1 shadow-xl">
+        <div role="menu" aria-label="Choose a season trigger" className="glass absolute left-2 top-full z-20 mt-1 w-72 rounded-[var(--r-control)] border border-border p-1 shadow-xl">
           <label className="relative block">
             <span className="sr-only">Search triggers</span>
             <Search size={14} aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-text-3" />

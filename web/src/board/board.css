@@ -23,7 +23,7 @@
 .bd-filters .is-set { border-color: color-mix(in srgb, var(--accent-fill) 55%, var(--border)); }
 
 /* Columns */
-.bd-columns { display: flex; align-items: flex-start; gap: var(--space-2); flex: 1; min-height: 0; overflow-x: auto; overflow-y: auto; padding: var(--space-1) var(--space-1) var(--space-4); margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0; scroll-padding-inline: calc(var(--control-h-lg) + var(--space-3)) calc(var(--control-h-lg) + var(--space-5)); scroll-snap-type: x proximity; }
+.bd-columns { display: flex; align-items: flex-start; gap: var(--space-2); flex: 1; min-height: 0; overflow-x: auto; overflow-y: auto; padding: var(--space-1) var(--space-1) var(--space-6); margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0; -webkit-mask-image: linear-gradient(to bottom, black calc(100% - var(--space-5)), transparent); mask-image: linear-gradient(to bottom, black calc(100% - var(--space-5)), transparent); scroll-padding-inline: calc(var(--control-h-lg) + var(--space-3)) calc(var(--control-h-lg) + var(--space-5)); scroll-snap-type: x proximity; }
 .bd-columns > .bd-col { scroll-snap-align: start; }
 .bd-col {
   position: relative; container-type: inline-size; display: flex; flex-direction: column; flex: 1 0 var(--bd-col-w, 260px); min-width: var(--board-col-floor);
@@ -53,7 +53,7 @@
 .bd-col-add { white-space: nowrap; }
 .bd-col-add:hover, .bd-col-new:hover { background: var(--hover); color: var(--text); }
 .bd-col-add:focus-visible, .bd-col-new:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); }
-.bd-col-new { flex: 0 0 var(--board-add-w); white-space: nowrap; justify-content: flex-start; height: 40px; border: 1px dashed var(--border); border-radius: var(--r-control); padding: 0 var(--space-3); }
+.bd-col-new { flex: 0 0 var(--board-add-w); min-width: max-content; white-space: nowrap; justify-content: flex-start; height: 40px; border: 1px dashed var(--border); border-radius: var(--r-control); padding: 0 var(--space-3); }
 
 /* Cards */
 .bd-card {
@@ -242,7 +242,10 @@ html[data-theme="light"] .bd-tag { --tag-c: oklch(from hsl(var(--tag-h) 60% 50%)
 
 /* Archive panel */
 .bd-archive-target { justify-content: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-5); }
-.bd-archive-target .bd-detail-select { flex: 1; }
+.bd-archive-target .bd-pick { flex: 1; justify-content: space-between; }
+.bd-col-new.is-naming { flex-basis: var(--board-col-floor); }
+.bd-col-new input { width: 100%; background: transparent; border: 0; outline: none; color: var(--text); font: inherit; }
+.bd-detail .bd-detail-fld .df-field { width: 100%; }
 .bd-archive-list { list-style: none; margin: 0; padding: var(--space-3); overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-1); }
 .bd-archive-row { justify-content: flex-start; gap: var(--space-2); padding: 0 var(--space-1) 0 var(--space-3); font-size: var(--fs-body); color: var(--text); }
 .bd-archive-row:hover { background: var(--hover); }

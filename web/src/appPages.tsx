@@ -9,6 +9,7 @@ export const BreezePage = lazy(() => import('./breeze/BreezePage').then((m) => (
 export const AutomationsPage = lazy(() => import('./automations/AutomationsPage').then((m) => ({ default: m.AutomationsPage })));
 export const InboxPage = lazy(() => import('./inbox/InboxView').then((m) => ({ default: m.InboxPage })));
 export const Board = lazy(() => import('./board/Board').then((m) => ({ default: m.Board }))); // board lane
+export const CustomersPage = lazy(() => import('./customers/CustomersPage').then((m) => ({ default: m.CustomersPage })));
 
 // Same blocks as the boot skeleton in index.html (styles in ui/boot.css), so a page swap does not move anything.
 export const pageFallback = (

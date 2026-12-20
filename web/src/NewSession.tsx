@@ -1,5 +1,7 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Gauge, Paperclip, Shield, UserRound, Zap } from 'lucide-react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Gauge, Paperclip, Shield, UserRound, Zap } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import { SendButton } from './SendButton';
 import { FolderPickButton } from './FolderBrowser';
 import { Menu } from './ui';
 import { CanopyMark } from './CanopyMark';
@@ -31,8 +33,10 @@ import { maskEmail, visibleAccounts } from './connectors/accounts';
 
 const modeEntries: MenuEntry[] = PERMISSION_MODES.map((m) => ({ value: m.id, label: m.label, secondary: m.blurb }));
 
-export function SessionPickers({ model, mode, effort, fast, account, disabled, host, cwd, onModel, onMode, onEffort, onFast, onAccount }: {
+export function SessionPickers({ model, mode, effort, fast, account, disabled, host, cwd, lead, trail, onModel, onMode, onEffort, onFast, onAccount }: {
   model: string; mode: PermissionMode | ''; effort?: Effort | null; fast?: boolean; account?: string | null; disabled?: boolean; host?: string; cwd?: string;
+  /** Controls at the left edge of the row (attach), and at the right edge after the model chip (meter, Send). */
+  lead?: ReactNode; trail?: ReactNode;
   onModel: (model: string) => void; onMode: (mode: PermissionMode) => void;
   /** Claude models only. */
   onEffort?: (effort: Effort) => void; onFast?: (fast: boolean) => void;
@@ -43,27 +47,31 @@ export function SessionPickers({ model, mode, effort, fast, account, disabled, h
   const accounts = visibleAccounts(useAccounts(engineOf(model)));
   const acct = accounts.find((a) => a.id === account) ?? accounts[0];
   useEngines(); // re-renders once the engines load, which fills agentModes in team mode
+  const icon = (Icon: LucideIcon) => <Icon size={16} className="shrink-0 text-text-3" aria-hidden />;
+  const label = (text: string) => <span className="aw-pick-label truncate">{text}</span>;
+  const row = (pickers: ReactNode) => <div className="flex flex-nowrap items-center gap-2">
+    {lead}
+    <div className="aw-pickers flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-hidden">{pickers}</div>
+    <ModelPicker value={model} disabled={disabled} host={host} cwd={cwd} onSelect={onModel} />
+    {trail}
+  </div>;
   if (TEAM) {
     const fixed = PERMISSION_MODES.find((x) => x.id === agentModes[engineOf(model)]);
-    return <div className="flex flex-wrap items-center gap-2">
-      <ModelPicker value={model} disabled={disabled} host={host} cwd={cwd} onSelect={onModel} />
-      {fixed && <span title="Set per agent by your admin" className="flex h-7 items-center gap-1.5 px-2 text-[length:var(--fs-meta)] text-text-2"><Shield size={13} className="text-text-3" aria-hidden />{fixed.label}</span>}
-    </div>;
+    return row(fixed && <span title="Set per agent by your admin" className="flex h-[var(--control-h-lg)] items-center gap-1.5 px-2 text-[length:var(--fs-meta)] text-text">{icon(Shield)}{label(fixed.label)}</span>);
   }
-  return <div className="flex flex-wrap items-center gap-2">
-    <ModelPicker value={model} disabled={disabled} host={host} cwd={cwd} onSelect={onModel} />
-    {onAccount && accounts.length > 1 && acct && <Menu label={`${acct.name}, account`} title="Account this chat runs on" disabled={disabled} value={acct.id}
+  return row(<>
+    {onAccount && accounts.length > 1 && acct && <Menu label={`${acct.name}, account`} className="!min-h-[var(--control-h-lg)]" title="Account this chat runs on" disabled={disabled} value={acct.id}
       entries={accounts.map((a) => ({ value: a.id, label: a.name, secondary: !a.status.signedIn ? 'Not signed in' : readSettings().providers?.maskEmails ? maskEmail(a.status.detail) : a.status.detail, disabled: !a.status.signedIn }))}
-      onSelect={onAccount} trigger={<><UserRound size={13} className="text-text-3" aria-hidden /><span>{acct.name}</span></>} />}
-    {engineOf(model) === 'claude' && onEffort && <Menu label={`${EFFORTS.find((e) => e.id === effort)?.label ?? 'Default'} effort`} title="Effort for the next turn" disabled={disabled} value={effort ?? undefined}
+      onSelect={onAccount} trigger={<>{icon(UserRound)}{label(acct.name)}</>} />}
+    {engineOf(model) === 'claude' && onEffort && <Menu label={`${EFFORTS.find((e) => e.id === effort)?.label ?? 'Default'} effort`} className="!min-h-[var(--control-h-lg)]" title="Effort for the next turn" disabled={disabled} value={effort ?? undefined}
       entries={EFFORTS.map((e) => ({ value: e.id, label: e.label }))} onSelect={(v) => onEffort(v as Effort)}
-      trigger={<><Gauge size={13} className="text-text-3" aria-hidden /><span>{EFFORTS.find((e) => e.id === effort)?.label ?? 'Effort'}</span></>} />}
-    {engineOf(model) === 'claude' && onFast && <Menu label={`${fast ? 'Fast' : 'Standard'} speed`} title="Speed for the next turn" disabled={disabled} value={fast ? 'fast' : 'standard'}
+      trigger={<>{icon(Gauge)}{label(EFFORTS.find((e) => e.id === effort)?.label ?? 'Effort')}</>} />}
+    {engineOf(model) === 'claude' && onFast && <Menu label={`${fast ? 'Fast' : 'Standard'} speed`} className="!min-h-[var(--control-h-lg)]" title="Speed for the next turn" disabled={disabled} value={fast ? 'fast' : 'standard'}
       entries={[{ value: 'standard', label: 'Standard' }, { value: 'fast', label: 'Fast', secondary: 'Faster output, higher cost' }]} onSelect={(v) => onFast(v === 'fast')}
-      trigger={<><Zap size={13} className="text-text-3" aria-hidden /><span>{fast ? 'Fast' : 'Standard'}</span></>} />}
-    <Menu label={`${pm?.label ?? 'Default permissions'}, permissions`} title="Permissions for the next turn" disabled={disabled} value={pm?.id} entries={modeEntries} onSelect={(v) => onMode(v as PermissionMode)}
-      trigger={<><Shield size={13} className="text-text-3" aria-hidden /><span>{pm?.label ?? 'Default permissions'}</span></>} />
-  </div>;
+      trigger={<>{icon(Zap)}{label(fast ? 'Fast' : 'Standard')}</>} />}
+    <Menu label={`${pm?.label ?? 'Default permissions'}, permissions`} className="!min-h-[var(--control-h-lg)]" title="Permissions for the next turn" disabled={disabled} value={pm?.id} entries={modeEntries} onSelect={(v) => onMode(v as PermissionMode)}
+      trigger={<>{icon(Shield)}{label(pm?.label ?? 'Default permissions')}</>} />
+  </>);
 }
 
 const RECENT_KEY = 'aw.newSession.recent';
@@ -210,9 +218,9 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
     className="relative isolate flex h-full min-h-0 flex-col overflow-y-auto bg-surface px-4 sm:px-8">
     <div className="dg-field-pin !absolute inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
     <LeafBreeze />
-    <div className="relative z-[1] mx-auto w-full max-w-[880px] pb-16 pt-[26vh]">
+    <div className="relative z-[1] mx-auto w-full max-w-[var(--chat-col)] pb-16 pt-[26vh]">
       <CanopyMark size={44} sprout className="mb-3 ml-1" />
-      <h1 id="new-chat-heading" className="mb-3 px-1 text-[18px] font-medium text-text">What should we work on?</h1>
+      <h1 id="new-chat-heading" className="mb-3 px-1 text-[length:var(--fs-name)] font-medium text-text">What should we work on?</h1>
       <ComposerAttachments placement="outside" items={att.items} alert={att.alert} onRemove={att.remove} onRetry={att.retry} cursorImageWarning={engineOf(model) === 'cursor' && att.items.some((i) => i.kind === 'image' && i.state === 'ready')} />
       <form onSubmit={e => { e.preventDefault(); void start(); }} className={`cg-glass cg-composer aw-composer relative rounded-[var(--radius-m)] px-3 pb-2.5 pt-2 transition-[border-color] ${dropOver ? 'aw-att-drop' : ''}`}
         onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropOver(true); } }}
@@ -220,12 +228,12 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
         onDrop={e => { e.preventDefault(); setDropOver(false); if (e.dataTransfer.files.length) void att.addFiles(e.dataTransfer.files); }}>
         <div className="aw-att-drop-hint">Drop files to attach</div>
         {slash.menu}{mentions.menu}
-        <div className="flex flex-wrap items-center gap-3 text-[12px] text-text-2">
+        <div className="flex flex-wrap items-center gap-3 text-[length:var(--fs-meta)] text-text">
           <div className="flex min-w-0 max-w-[70%] items-center gap-0.5 rounded-[var(--radius-s)] border border-transparent px-1 hover:bg-hover focus-within:border-[var(--accent-text)]">
             <label title={hostLabel(host)} className="flex min-w-0 items-center gap-1.5 py-1">
               {!TEAM && <WorkingDuck cwd={cwd} host={host} waddle={false} />}
               <input aria-label={TEAM ? 'Repository URL' : 'Folder'} list={projectsId} value={cwd} disabled={busy} onChange={e => setCwd(e.target.value)} placeholder={TEAM ? 'Repo URL (optional)' : 'Choose a folder'} autoComplete="off" spellCheck={false}
-                size={TEAM ? 56 : Math.max(12, Math.min(48, (cwd || '').length))} className="min-w-0 border-0 bg-transparent text-[12px] text-text-2 outline-none placeholder:text-text-3 focus:text-text focus:outline-none focus-visible:outline-none" />
+                size={TEAM ? 56 : Math.max(12, Math.min(48, (cwd || '').length))} className="min-w-0 border-0 bg-transparent text-[length:var(--fs-meta)] text-text outline-none placeholder:text-text-3 focus:outline-none focus-visible:outline-none" />
               <datalist id={projectsId}>{cwds.map(path => <option key={path} value={path}>{base(path)}</option>)}</datalist>
             </label>
             {!TEAM && <FolderPickButton start={cwd} disabled={busy} onChoose={setCwd} />}
@@ -235,23 +243,17 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
         <input ref={fileRef} type="file" className="sr-only" multiple onChange={e => { if (e.target.files?.length) void att.addFiles(e.target.files); e.target.value = ''; }} />
         <textarea ref={promptBox} {...mentions.props} {...mentions.aria} aria-label="First prompt" autoFocus={!document.querySelector('.aw-tour')} rows={2} value={prompt} disabled={busy} onChange={e => setPrompt(e.target.value)} onPaste={att.onPaste} placeholder="Ask or build. / prompts, @ files" {...slash.aria}
           onKeyDown={e => { if (composing(e.nativeEvent) || slash.onKeyDown(e) || mentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void start(); } }}
-          className="my-2 block min-h-12 w-full resize-none overflow-hidden border-0 bg-transparent px-1 text-[14.5px] leading-[1.6] text-text placeholder:text-text-3 focus:outline-none focus-visible:outline-none" />
-        <div className="flex flex-wrap items-center gap-1.5">
-          <SessionPickers model={model} mode={mode} account={account} disabled={busy} host={host} cwd={cwd.trim()} onModel={(m) => { if (engineOf(m) !== engineOf(model)) setAccount(null); chosen.current = m; setModel(m); }} onMode={setMode} effort={effort} fast={fast} onEffort={setEffort} onFast={setFast} onAccount={setAccount} />
-          <IconButton icon={Paperclip} label="Attach files" onClick={() => fileRef.current?.click()} />
-          <span className="ml-auto">{!TEAM && slash.saveButton}</span>
-          <button type="submit" disabled={!canStart} aria-label={busy ? 'Starting' : 'Send'} title="Send (Enter)"
-            className="grid size-8 place-items-center rounded-[var(--radius-s)] bg-[var(--accent-fill)] text-white disabled:opacity-40">
-            <ArrowUp size={16} aria-hidden />
-          </button>
-        </div>
+          className="my-2 block min-h-12 w-full resize-none overflow-hidden border-0 bg-transparent px-1 text-[length:var(--fs-title)] leading-[1.6] text-text placeholder:text-text-3 focus:outline-none focus-visible:outline-none" />
+        <SessionPickers model={model} mode={mode} account={account} disabled={busy} host={host} cwd={cwd.trim()} onModel={(m) => { if (engineOf(m) !== engineOf(model)) setAccount(null); chosen.current = m; setModel(m); }} onMode={setMode} effort={effort} fast={fast} onEffort={setEffort} onFast={setFast} onAccount={setAccount}
+          lead={<><IconButton icon={Paperclip} label="Attach files" onClick={() => fileRef.current?.click()} />{!TEAM && slash.saveButton}</>}
+          trail={<SendButton type="submit" disabled={!canStart} label={busy ? 'Starting' : 'Send'} title="Send (Enter)" />} />
       </form>
       {slash.dialog}
-      {mode === 'bypassPermissions' && <p className="mt-2 px-1 text-[12px] text-amber">Full access: the agent can run any command and edit any file in this folder without asking.</p>}
-      {initialHost && initialHost !== host && <p className="mt-2 px-1 text-[12px] text-text-2">{remoteNote(initialHost)}</p>}
-      {!TEAM && !cwd.trim() && prompt.trim() && <p className="mt-2 px-1 text-[12px] text-amber">Choose a folder to start the chat.</p>}
+      {mode === 'bypassPermissions' && <p className="mt-2 px-1 text-[length:var(--fs-meta)] text-amber">Full access: the agent can run any command and edit any file in this folder without asking.</p>}
+      {initialHost && initialHost !== host && <p className="mt-2 px-1 text-[length:var(--fs-meta)] text-text">{remoteNote(initialHost)}</p>}
+      {!TEAM && !cwd.trim() && prompt.trim() && <p className="mt-2 px-1 text-[length:var(--fs-meta)] text-amber">Choose a folder to start the chat.</p>}
       {readOnly && <p className="mt-2 px-1 text-[length:var(--fs-meta)] text-text-2">Your role can read chats but not start them.</p>}
-      {error && <p role="alert" className="mt-2 px-1 text-[13px] text-stale">{error}</p>}
+      {error && <p role="alert" className="mt-2 px-1 text-[length:var(--fs-body)] text-stale">{error}</p>}
     </div>
     {workspace?.workspace && <AccountPicker root={workspace.root} accounts={workspace.accounts} sessions={sessions.filter((x) => x.host === host)}
       onPick={(folder) => { setCwd(folder); setWorkspace(null); }} onCancel={() => { setWorkspace(null); onCancel(); }} />}

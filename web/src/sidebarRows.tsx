@@ -1,5 +1,4 @@
-import { Fragment } from 'react';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { State } from './shared';
 import type { CurrentTool, SessionStatus } from '../../shared/types';
 import { plainChatTitle, sessionTitle } from './sessions';
@@ -21,6 +20,8 @@ export interface Row {
   headless?: boolean;
   /** Repo root the chat's content belongs to, and why the server matched it. */
   root?: string | null; why?: string | null;
+  /** Connector account id the chat runs on; null is the default account, undefined is unknown. */
+  account?: string | null;
 }
 
 export const baseName = (cwd: string) => cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || cwd || 'Unknown project';
@@ -64,12 +65,13 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
       // Blank Stop messages (a hook round-trip test) are not activity; a tool call is, even without text.
       headless: !!(s as { headless?: boolean }).headless,
       root: s.content_root ?? null, why: s.project_why ?? null,
+      account: (s as { account?: string | null }).account,
       empty: (s as { empty?: boolean }).empty ?? (!s.ask?.trim() && !s.trail.some((t) => t.kind !== 'start' && t.kind !== 'end' && (t.kind === 'tool' || t.text?.trim()))),
     });
     if (s.session_id) byClaudeId.set(`${s.host}:${s.session_id}`, s.key);
   }
   for (const live of lives) {
-    if (live.canopy) continue; // a habit run shows under its Canopy, never as a chat row or in the counts
+    if (live.canopy || (live as { unattended?: boolean }).unattended) continue; // a habit run shows under its Canopy, never as a chat row or in the counts
     const hookKey = live.claudeSessionId ? byClaudeId.get(`${live.host}:${live.claudeSessionId}`) : undefined;
     const hook = hookKey ? rows.get(hookKey) : undefined;
     const key = hook?.key ?? liveKey(live.id);
@@ -90,6 +92,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
       archived: live.archived,
       headless: hook?.headless ?? false,
       root: live.root ?? hook?.root ?? null, why: hook?.why ?? null,
+      account: live.account ?? hook?.account,
       // A Canopy engine row is listed as soon as it exists; an empty hook must not hide it mid-turn.
       empty: hook?.empty && !live ? true : false,
     });
@@ -99,18 +102,6 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
   for (const r of rows.values()) if (r.status === 'working' && r.last < quiet) r.status = 'idle';
   return [...rows.values()].sort((a, b) => b.last - a.last);
 }
-
-/** Cuts a working-tray line at the last space or path separator at or before `max`; a word is split only when the head has no break.
- * The line clamp is only a backstop. */
-export function wordCut(text: string, max: number): string {
-  if (text.length <= max) return text;
-  const head = text.slice(0, max + 1);
-  const at = Math.max(head.lastIndexOf(' '), head.lastIndexOf('\\'), head.lastIndexOf('/'));
-  return `${text.slice(0, at > 0 ? at : max).trimEnd()}…`;
-}
-
-/** A path wraps after a separator, never inside a folder name. */
-export const breakable = (text: string): ReactNode => text.split(/(?<=[\\/])/).map((part, i, all) => <Fragment key={i}>{part}{i < all.length - 1 && <wbr />}</Fragment>);
 
 export function ago(last: number, now: number): string {
   const s = Math.max(0, now - last) / 1000;
@@ -139,19 +130,13 @@ export function ModelLogo({ model }: { model: string | null }) {
 }
 
 export interface Project { id: string; name: string; host?: string; match?: string; sp?: ServerProject }
-export const PROJECTS_KEY = 'canopy.projects';
-export const FOLDERS_KEY = 'canopy.folders';
 export const ARCHIVED_KEY = 'canopy.archived';
 export const DELETED_KEY = 'canopy.deleted';
-export const FOLDER_OF_KEY = 'canopy.folderOf';
 export const readJson = <T,>(key: string, fallback: T): T => {
   try { return (JSON.parse(localStorage.getItem(key) ?? 'null') as T) ?? fallback; } catch { return fallback; }
 };
 export const FILTER_KEY = 'canopy.filter';
 export const CHAT_FILTER_KEY = 'canopy.chatFilter';
-export const loadProjects = (): Project[] => {
-  try { return JSON.parse(localStorage.getItem(PROJECTS_KEY) ?? '') as Project[]; } catch { return []; }
-};
 export { inClosestProject, inProject, projectChoices, projectTip } from './projectMatch';
 
 
@@ -167,6 +152,24 @@ export function statusLabel(status: SessionStatus): string {
   if (status === 'waiting') return 'Waiting';
   if (status === 'stale') return 'Stale';
   return 'Idle';
+}
+
+const asked = new Map<string, boolean>();
+/** True for a folder that is a registered Foreman workspace (Customers covers it), and for one not answered yet so it never flashes in the list. */
+export function useWorkspaceFolders(folders: string[]): (folder: string | null) => boolean {
+  const [, tick] = useState(0);
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; }, []);
+  const key = folders.join('\n');
+  useEffect(() => {
+    for (const f of key ? key.split('\n') : []) {
+      if (asked.has(f)) continue;
+      asked.set(f, true);
+      fetch(`api/projects/foreman-accounts?folder=${encodeURIComponent(f)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+        .then((a: { workspace?: boolean } | null) => { asked.set(f, !!a?.workspace); if (mounted.current) tick((n) => n + 1); });
+    }
+  }, [key]);
+  return (folder) => !!folder && asked.get(folder) !== false;
 }
 
 export function rowWorker(r: Row) {

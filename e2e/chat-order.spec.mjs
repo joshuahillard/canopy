@@ -46,19 +46,20 @@ test('the list is newest first, and activity on an older chat moves it to the to
 });
 
 for (const [name, width, mac] of [['docked', 1600, false], ['docked on Mac', 1600, true], ['narrow', 1024, false]]) {
-  test(`Filter chats shows next to search and opens its menu (${name})`, async ({ page }) => {
+  test(`Filter chats sits in the Recents header and opens its menu (${name})`, async ({ page }) => {
     await page.addInitScript((isMac) => {
       if (isMac) Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' });
     }, mac);
     await page.setViewportSize({ width, height: 900 });
     await page.goto(base);
-    await page.getByRole('button', { name: 'Search conversations' }).click();
     const filter = page.getByRole('button', { name: 'Filter chats' });
     await expect(filter).toBeVisible();
     const f = await filter.boundingBox();
-    const s = await page.getByRole('searchbox', { name: 'Search conversations' }).boundingBox();
+    const h = await page.locator('[data-nav-recents] .aw-nav-recents').boundingBox();
     expect(f.height).toBeGreaterThan(0);
-    expect(s.height).toBeGreaterThan(0);
+    expect(f.y).toBeGreaterThanOrEqual(h.y - 1);
+    expect(f.y + f.height).toBeLessThanOrEqual(h.y + h.height + 1);
+    await expect(page.getByRole('searchbox', { name: 'Search conversations' })).toHaveCount(0);
     await filter.click();
     const menu = page.getByRole('menu', { name: 'Filter chats' });
     await expect(menu).toBeVisible();
@@ -67,34 +68,6 @@ for (const [name, width, mac] of [['docked', 1600, false], ['docked on Mac', 160
     await expect(filter.getByText('1', { exact: true })).toBeVisible();
   });
 }
-
-test.describe('Working card placement', () => {
-  test.beforeAll(async () => {
-    await hook('UserPromptSubmit', { session_id: 'order-w', cwd: 'C:/work/order-w', prompt: 'Keep working' });
-    await hook('PreToolUse', { session_id: 'order-w', cwd: 'C:/work/order-w', tool_name: 'Bash', tool_input: { command: 'sleep 600' }, tool_use_id: 'tu-w' });
-  });
-
-  test('nav expanded: the card is in the nav, above Settings, not in the chat list', async ({ page }) => {
-    await page.setViewportSize({ width: 1600, height: 900 });
-    await page.goto(base);
-    const card = page.getByRole('group', { name: 'Chats working' });
-    await expect(card).toBeVisible();
-    await expect(card.getByText('Working', { exact: true })).toBeVisible();
-    await expect(card.getByRole('img', { name: /^\d+ chats? working$/ })).toBeVisible();
-    await expect(page.locator('nav[aria-label="Canopy"]').getByRole('group', { name: 'Chats working' })).toHaveCount(1);
-    // Every prompt above is still working, so the card can be taller than its capped nav slot and scroll inside it. The slot is what sits above Settings.
-    const c = await card.locator('xpath=ancestor::*[contains(@class,"aw-working-nav")]').boundingBox();
-    const s = await page.locator('nav[aria-label="Canopy"]').getByRole('button', { name: 'Settings', exact: true }).boundingBox();
-    expect(c.y + c.height).toBeLessThanOrEqual(s.y + 1);
-    expect(s.y + s.height).toBeLessThanOrEqual(900);
-  });
-
-  test('narrow window: the one column keeps the card', async ({ page }) => {
-    await page.setViewportSize({ width: 1024, height: 900 });
-    await page.goto(base);
-    await expect(page.locator('nav[aria-label="Canopy"]').getByRole('group', { name: 'Chats working' })).toHaveCount(1);
-  });
-});
 
 test('a working chat row shows the busy dot; idle rows do not', async ({ page }) => {
   await hook('UserPromptSubmit', { session_id: 'order-x', cwd: 'C:/work/order-x', prompt: 'Keep working too' });

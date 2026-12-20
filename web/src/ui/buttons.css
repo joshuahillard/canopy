@@ -33,12 +33,6 @@
 .nk-btn-ghost:hover:not(:disabled) { color: var(--text); }
 .nk-btn-ghost:hover:not(:disabled)::before { background: var(--glass-fill-hover); border-color: var(--glass-edge); transform: translateY(var(--btn-lift)); box-shadow: var(--glass-highlight), var(--shadow-btn); }
 
-/* The chat header's Canopy opener sits with 32 px icon buttons, so its control fills the whole target. */
-.nk-btn.aw-canopy-opener { height: 32px; margin: 0; }
-.nk-btn.aw-canopy-opener::before { inset: 0; }
-.nk-btn.aw-canopy-opener[aria-expanded="true"] { background: transparent; }
-.nk-btn.aw-canopy-opener[aria-expanded="true"]::before { background: var(--glass-fill-hover); border-color: var(--glass-edge); box-shadow: var(--glass-highlight); }
-
 .nk-icon-btn {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   width: var(--icon-btn); height: var(--icon-btn); padding: 0;
@@ -79,3 +73,11 @@
   .pv-ghost, .aw-proj-primary, .aw-reconnect-btn { transition: none; }
   .pv-ghost:hover:not(:disabled), .aw-reconnect-btn:hover:not(:disabled), .aw-proj-primary:hover:not(:disabled) { transform: none; }
 }
+
+/* Send: the same round 32 px accent button on New chat and in a chat. */
+.nk-icon-btn.aw-send { border-radius: 50%; background: var(--accent-fill); color: var(--on-accent); }
+.nk-icon-btn.aw-send:hover:not(:disabled) { background: var(--accent-fill); filter: brightness(1.1); }
+
+/* The composer's picker group clips instead of wrapping; its labels drop out when it gets narrow. */
+.aw-pickers { container-type: inline-size; }
+@container (max-width: 380px) { .aw-pickers .aw-pick-label { display: none; } }

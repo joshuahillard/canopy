@@ -10,7 +10,8 @@ interface BoardRoute { open: boolean; path: string | null; card: CardTarget | nu
 const read = (prev?: BoardRoute): BoardRoute => {
   const p = new URLSearchParams(location.search);
   const view = p.get('view');
-  return { open: view === 'board' || (view === 'settings' && !!prev?.open), path: p.get('board') ?? prev?.path ?? null, card: null, focus: false };
+  const keep = view === 'settings' && !!prev?.open;
+  return { open: view === 'board' || keep, path: p.get('board') ?? (keep ? prev!.path : null), card: null, focus: false };
 };
 let route = read();
 const subs = new Set<() => void>();

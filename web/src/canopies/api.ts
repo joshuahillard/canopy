@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { call } from '../settings/ui';
-import { ownerOf, type Automation, type Run } from '../automations/model';
+import { ownerOf, type Automation } from '../automations/model';
+import { reloadAutomations, useAutomations } from '../automations/api';
 import { useProjects } from '../projects/projects';
 import { createPollStore, latestToken } from './polled';
 
@@ -18,12 +19,6 @@ export interface CanopyDetail { id: string; name: string; color: string | null; 
 export const putCanopy = (id: string, body: Partial<Pick<CanopyDetail, 'name' | 'color' | 'model' | 'effort' | 'projects'>>) => call<CanopyDetail>(`api/canopies/${encodeURIComponent(id)}`, 'PUT', body);
 export const resetCanopyChat = (id: string) => call<{ chatId: string; archived: string[] }>(`api/canopies/${encodeURIComponent(id)}/reset`, 'POST');
 export type Habit = Automation;
-export const habitRuns = (id: string) => call<{ runs: Run[] }>(`api/automations/${encodeURIComponent(id)}/runs`);
-export const runHabit = (id: string) => call(`api/automations/${encodeURIComponent(id)}/run`, 'POST');
-export const setHabitEnabled = (id: string, enabled: boolean) => call(`api/automations/${encodeURIComponent(id)}`, 'PATCH', { enabled });
-export const setHabitPrompt = (id: string, prompt: string) => call(`api/automations/${encodeURIComponent(id)}`, 'PATCH', { prompt });
-export const removeHabit = (id: string) => call(`api/automations/${encodeURIComponent(id)}`, 'DELETE');
-export const createHabit = (body: Record<string, unknown>) => call<Habit>('api/automations', 'POST', body);
 /** Tells every polled Canopy view to reload now (after a setting changes). */
 export const canopiesChanged = () => window.dispatchEvent(new Event('canopies-changed'));
 
@@ -54,34 +49,20 @@ const listStore = createPollStore(() => call<{ canopies: CanopySummary[] }>('api
 });
 export const useCanopies = () => [useSyncExternalStore(listStore.subscribe, listStore.get, () => null), listStore.reload] as const;
 export const useCanopyDetail = (id: string) => usePolled(() => call<CanopyDetail>(`api/canopies/${encodeURIComponent(id)}`), id, 30_000);
-/** The automations this Canopy owns: by their `canopy` field, else by the folder they run in. */
+/** The automations this Canopy owns, read from the one shared automations poll. */
 export function useHabits(id: string) {
   const [list] = useCanopies();
-  const canopies = list?.canopies;
+  const all = useAutomations();
   const { projects } = useProjects();
-  const owner = useRef({ canopies, projects });
-  owner.current = { canopies, projects };
-  const folderOf = (pid: string) => owner.current.projects.find((p) => p.id === pid)?.folder ?? undefined;
-  return usePolled(async () => {
-    const r = await call<{ automations: Habit[] }>('api/automations');
-    return { ...r, data: r.data ? r.data.automations.filter((h) => ownerOf(h, owner.current.canopies ?? [], folderOf) === id) : null };
-  }, `habits-${id}-${canopies ? 'ready' : 'wait'}`, 10_000);
+  const canopies = list?.canopies;
+  const folderOf = (pid: string) => projects.find((p) => p.id === pid)?.folder ?? undefined;
+  const data = useMemo(
+    () => (canopies && all ? all.automations.filter((h) => ownerOf(h, canopies, folderOf) === id) : null),
+    [canopies, all, projects, id], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  return [data, reloadAutomations] as const;
 }
 export const useCanopyChat = (id: string) => usePolled(() => call<CanopyChat>(`api/canopies/${encodeURIComponent(id)}/chat`), id, 5_000);
-
-/** "7:00 tomorrow", "Fri 9:00", "7:00" for today. */
-export function nextLabel(iso: string | null, now = Date.now()): string | null {
-  const t = iso ? Date.parse(iso) : NaN;
-  if (Number.isNaN(t)) return null;
-  const clock = new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  const day = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
-  const diff = Math.round((day(t) - day(now)) / 86_400_000);
-  if (t - now < 3_600_000 && t >= now) return `in ${Math.max(1, Math.round((t - now) / 60_000))} min`;
-  if (diff <= 0) return clock;
-  if (diff === 1) return `${clock} tomorrow`;
-  if (diff < 7) return `${new Date(t).toLocaleDateString('en-US', { weekday: 'short' })} ${clock}`;
-  return `${new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${clock}`;
-}
 
 export function whenLabel(iso: string, now = Date.now()): string {
   const t = Date.parse(iso);

@@ -18,7 +18,7 @@ export function PhoneBar({ page, chatsOpen, waiting, onNewChat, onDashboard, onC
   return (
     <nav aria-label="Phone" className="ph-bar cg-glass">
       {items.filter((x) => x.run).map(({ id, label, Icon, on, run, badge }) => (
-        <button key={id} type="button" className="ph-bar-btn" aria-label={badge ? `${label}, ${badge} waiting on you` : label} aria-current={on ? 'page' : undefined} onClick={run}>
+        <button key={id} type="button" className="ph-bar-btn" aria-label={badge ? `${label}, ${badge} needing you` : label} aria-current={on ? 'page' : undefined} onClick={run}>
           <span className="ph-bar-icon"><Icon size={20} aria-hidden />{!!badge && <span className="ph-bar-badge" aria-hidden>{badge}</span>}</span>
           <span className="ph-bar-label">{label}</span>
         </button>

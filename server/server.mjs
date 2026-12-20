@@ -11,6 +11,7 @@ import { createSessionManager } from "./sessions.mjs";
 import { createAutomations } from "./automations.mjs";
 import { createHandoff } from "./handoff.mjs";
 import { createHeadless } from "./headless.mjs";
+import { accounts as sharedAccounts } from "./accounts.mjs";
 import { createMonocodeChats } from "./monocodeChats.mjs";
 import { acceptWebSocket } from "./ws.mjs";
 import { createLimits } from "./limits.mjs";
@@ -255,16 +256,28 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const ovStore = createOverrides({ file: overridesFile, writeAtomic });
   const overrides = ovStore.get;
   const setOverride = (body) => { ovStore.set(body ?? {}); stateMemo = null; };
+  // A chat that has no account of its own takes the one whose config folder holds its transcript.
+  const withAccounts = (st) => {
+    const acct = sharedAccounts();
+    let out = null;
+    for (const [k, ses] of Object.entries(st.sessions)) {
+      if (ses.account || !ses.transcript_path) continue;
+      const account = acct.accountOfTranscript(ses.transcript_path);
+      if (!account) continue;
+      out ??= { ...st, sessions: { ...st.sessions } };
+      out.sessions[k] = { ...ses, account };
+    }
+    return out ?? st;
+  };
   const stateBody = () => {
     settle();
     const runs = automations.runSessions();
     const own = sessions.list().filter((s) => !runs.has(s.id)).map((s) => s.claudeSessionId).filter(Boolean);
-    const hidden = automations.hiddenSessions();
     // Sessions a Canopy started (its chat messages and season runs) belong on that Canopy, not in the chat lists.
     const runIds = remoteAgents.runs().map((r) => r.sessionId).filter(Boolean);
-    // A season run sends its prompt, a blank line, then Canopy's own lines.
-    const seasonHeads = automations.list().map((a) => a.prompt).filter(Boolean).map((p) => `${p}\n\n`);
-    const ownKey = `${own.join(",")}|${hidden.claudeIds.join(",")}|${runIds.join(",")}|${seasonHeads.join("\u0000")}`;
+    automations.rememberRunIds(runIds);
+    const keyOf = () => { const ids = automations.hiddenSessions().claudeIds; return `${own.join(",")}|${ids.length}|${ids.at(-1)}`; };
+    const ownKey = keyOf();
     const projVersion = usageMod?.usageVersion?.() ?? 0;
     if (stateMemo?.state !== state || stateMemo.usage !== agentUsage.version || stateMemo.own !== ownKey || stateMemo.proj !== projVersion || stateMemo.ov !== ovStore.version() || stateMemo.tc !== topicClassifier.version?.()) {
       let next = agentUsage.apply(state);
@@ -298,11 +311,9 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
         })) };
         if (toQueue.length) topicClassifier.queue(toQueue, known.map((x) => x.name));
       }
-      // A season prompt started by hand, or a run older than the run record, is still that season's run.
-      // `ask` is clipped to 300 characters, so a long season prompt matches on that clip.
-      const isSeason = (ask) => !!ask && seasonHeads.some((h) => ask.startsWith(h) || (ask.length >= 300 && h.startsWith(ask)));
-      const seasonRuns = Object.values(next.sessions).filter((s) => isSeason(s.ask)).map((s) => s.session_id);
-      stateMemo = { state, usage: agentUsage.version, own: ownKey, proj: projVersion, ov: ovStore.version(), tc: topicClassifier.version?.(), next, body: pack(headless.apply(slimState(next), own, [...hidden.claudeIds, ...runIds, ...seasonRuns])), version: ++queryVersion };
+      const legacy = Object.values(next.sessions);
+      if (!automations.backfilled() && legacy.length) automations.backfill(legacy);
+      stateMemo = { state, usage: agentUsage.version, own: keyOf(), proj: projVersion, ov: ovStore.version(), tc: topicClassifier.version?.(), next, body: pack(headless.apply(withAccounts(slimState(next)), own, [...automations.hiddenSessions().claudeIds, ...runIds])), version: ++queryVersion };
     }
     return stateMemo;
   };

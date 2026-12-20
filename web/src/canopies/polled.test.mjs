@@ -59,3 +59,17 @@ test('a failed load keeps the data already shown', async () => {
   await store.reload();
   assert.equal(store.get(), 'x');
 });
+
+test('two readers of one store share one load and one timer', async () => {
+  let loads = 0;
+  const env = fakeEnv();
+  const store = createPollStore(async () => ({ ok: true, data: { n: ++loads } }), 15_000, env);
+  const offList = store.subscribe(() => {});
+  const offPage = store.subscribe(() => {});
+  await new Promise((r) => setImmediate(r));
+  assert.equal(loads, 1);
+  assert.equal(env.timers.size, 1);
+  assert.equal(env.listeners, 1);
+  offList(); offPage();
+  assert.equal(env.timers.size, 0);
+});

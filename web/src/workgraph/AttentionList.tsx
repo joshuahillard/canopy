@@ -37,7 +37,7 @@ export function AttentionList({ model, selected, actions, onSelect, onClose }: A
                 </span>
                 <span className="al-meta"><span>{n.kind}</span>{a?.since && <span>{ageLabel(a.since)}</span>}</span>
               </button>
-              <ActionButtons path={n.path} actions={actions} />
+              <ActionButtons path={n.path} actions={actions} compact />
             </div>
           );
         })}

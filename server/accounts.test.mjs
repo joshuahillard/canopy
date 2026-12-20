@@ -224,3 +224,17 @@ test("the default account's home has no trailing separator", () => {
     assert.equal(a.list("claude")[0].home, s.base);
   } finally { process.env.CLAUDE_CONFIG_DIR = old; s.done(); }
 });
+
+test("accountOfTranscript maps a transcript to the account whose config folder holds it", () => {
+  const t = scratch();
+  try {
+    const a = createAccounts({ file: path.join(t.root, "accounts.json") });
+    const acct = a.add("claude", "Second");
+    const own = path.join(t.root, "accounts", acct.id, "projects", "-tmp-x", "s1.jsonl");
+    assert.equal(a.accountOfTranscript(own), acct.id);
+    assert.equal(a.accountOfTranscript(path.join(t.base, "projects", "-tmp-x", "s2.jsonl")), "claude");
+    assert.equal(a.accountOfTranscript(path.join(t.root, "elsewhere", "s3.jsonl")), null);
+    assert.equal(a.accountOfTranscript(path.join(t.base, "..", "claude-other", "s4.jsonl")), null);
+    assert.equal(a.accountOfTranscript(undefined), null);
+  } finally { t.done(); }
+});

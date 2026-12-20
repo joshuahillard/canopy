@@ -200,7 +200,8 @@ test('Home to chat to Board, then Back twice returns to the chat and Home', asyn
   await page.locator(`[data-chat="${SMALL}"]`).first().click();
   await expect(page).toHaveURL(new RegExp(encodeURIComponent(SMALL)));
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/core release notes/i);
-  await page.getByRole('navigation', { name: 'Canopy' }).getByRole('button', { name: /Board/ }).click();
+  await page.locator('[data-nav-fold="apps"]').click();
+  await page.locator('[data-nav-id="board"]').click();
   await expect(page).toHaveURL(/view=board/);
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(encodeURIComponent(SMALL)));
@@ -251,4 +252,41 @@ test('archive and unarchive a chat survive a server restart', async ({ page }) =
   await expect(page.locator(`button[data-chat="${OTHER}"]`)).toBeVisible();
   await show('Archived');
   await expect(page.locator(`button[data-chat="${OTHER}"]`)).toHaveCount(0);
+});
+
+test('a Canopy Seasons tab shows each season once, reads Watching for, has no editor, and opens the Seasons page', async ({ page }) => {
+  const now = Date.now(), iso = (ms) => new Date(ms).toISOString();
+  const time = { id: 't1', kind: 'time', event: 'schedule', scheduleKind: 'daily', time: '09:00', minute: 0, dayOfWeek: 1, repo: '', branch: '', actor: '' };
+  const watch = { ...time, id: 't2', kind: 'github', event: 'issue_opened' };
+  const ran = (id, status) => ({ id: `r-${id}`, automationId: id, status, sessionId: null, startedAt: iso(now - 3_600_000), endedAt: iso(now - 3_500_000), error: status === 'failed' ? 'Sample failure' : null, summary: 'Sample result', posted: false, needsInput: false, source: null, trigger: 'scheduled', event: null });
+  const season = (id, name, over) => ({ id, name, prompt: 'Fixture only. Check the sample queue.', description: `Sample job for ${name}.`, cwd: '/tmp/sample', canopy: 'garden', owner: 'garden', enabled: true, triggers: [time], nextDue: iso(now + 86_400_000), lastRun: null, lastError: null, created: iso(now - 86_400_000), model: null, ...over });
+  const automations = [
+    season('a1', 'Sample brief', { lastRun: ran('a1', 'done') }),
+    season('a2', 'Sample watch', { triggers: [watch], nextDue: null }),
+    season('a3', 'Sample paused', { enabled: false, nextDue: null, lastRun: ran('a3', 'done') }),
+    season('a4', 'Sample broken', { lastRun: ran('a4', 'failed') }),
+  ];
+  const json = (body) => (route) => route.fulfill({ json: body });
+  await page.addInitScript(() => localStorage.setItem('canopy.seeded', '1'));
+  await page.route(/\/api\/canopies$/, json({ canopies: [{ id: 'garden', name: 'Garden', job: 'Tend the sample garden', color: null, busy: false, nextRun: null, chatId: null }] }));
+  await page.route(/\/api\/canopies\/garden$/, json({ id: 'garden', name: 'Garden', color: null, job: 'Tend the sample garden', model: '', effort: '', chatId: null, archived: [] }));
+  await page.route(/\/api\/canopies\/garden\/chat$/, json({ chatId: null, events: [], runs: [{ kind: 'season', sessionId: 'sample-run', title: 'Sample brief', startedAt: iso(now - 3_600_000), resultLine: 'Sample result' }] }));
+  await page.route(/\/api\/automations$/, (route) => route.request().method() === 'GET' ? route.fulfill({ json: { automations, max: 20 } }) : route.continue());
+  await page.goto(`${base}/?view=canopy&id=garden`);
+  const panel = page.getByRole('complementary', { name: 'Garden details' });
+  await expect(panel.getByText('No runs yet.')).toHaveCount(0);
+  await expect(panel.getByText('Sample result')).toBeVisible();
+  await panel.getByRole('tab', { name: 'Seasons' }).click();
+  for (const name of ['Sample brief', 'Sample watch', 'Sample paused', 'Sample broken']) await expect(panel.getByText(name, { exact: true })).toHaveCount(1);
+  await expect(panel.locator('[data-bucket="paused"]').getByText('Sample paused', { exact: true })).toBeVisible();
+  await expect(panel.locator('[data-bucket="upcoming"]').getByText('Sample broken', { exact: true })).toBeVisible();
+  await expect(panel.getByText('Watching for an issue is opened')).toBeVisible();
+  await expect(panel.getByText('No upcoming run')).toHaveCount(0);
+  await expect(panel.getByText('Failed', { exact: true })).toBeVisible();
+  await expect(panel.locator('textarea')).toHaveCount(0);
+  for (const gone of ['Run now', 'Remove', 'New season']) await expect(panel.getByRole('button', { name: gone })).toHaveCount(0);
+  await panel.getByRole('button', { name: /Sample watch/ }).click();
+  await expect(page).toHaveURL(/view=automations/);
+  await expect(page).toHaveURL(/canopy=garden/);
+  await expect(page).toHaveURL(/id=a2/);
 });

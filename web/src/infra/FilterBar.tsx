@@ -5,16 +5,17 @@ import { SRC_KEYS, srcCounts, srcLabel, statusCounts } from './model';
 import type { Card, Filters, StatusFilter } from './types';
 
 const STATUS_OPTS: { value: StatusFilter; label: string }[] = [
-  { value: 'all', label: 'All' }, { value: 'attention', label: 'Needs attention' }, { value: 'running', label: 'Running' }, { value: 'ok', label: 'OK' },
+  { value: 'all', label: 'All' }, { value: 'attention', label: 'Needs attention' }, { value: 'running', label: 'Running' }, { value: 'ok', label: 'OK' }, { value: 'other', label: 'Other' },
 ];
 
 export function FilterBar({ cards, filters, searchRef }: { cards: Card[]; filters: Filters; searchRef: RefObject<HTMLInputElement | null> }) {
   const sc = statusCounts(cards, filters);
   const rc = srcCounts(cards, filters);
+  const opts = STATUS_OPTS.filter((o) => o.value !== 'other' || sc.other > 0 || filters.status === 'other');
   return (
     <div className="ifr-toolbar">
       <Segmented<StatusFilter> label="Status" value={filters.status} onChange={(v) => setInfraParams({ status: v === 'all' ? null : v }, { push: true })}
-        options={STATUS_OPTS.map((o) => ({ ...o, label: `${o.label} ${sc[o.value]}` }))} />
+        options={opts.map((o) => ({ ...o, label: `${o.label} ${sc[o.value]}` }))} />
       <div className="ifr-chips" role="group" aria-label="Source">
         {SRC_KEYS.map((k) => (
           <button key={k} type="button" className="ifr-fchip" aria-pressed={filters.src === k} onClick={() => setInfraParams({ src: filters.src === k ? null : k }, { push: true })}>

@@ -1,7 +1,14 @@
-import { useEffect, useId, useState, type KeyboardEvent, type RefObject } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useState, type KeyboardEvent, type RefObject } from 'react';
 import { BookmarkPlus, MessageSquareText, Pencil, Settings2, Trash2 } from 'lucide-react';
 import { Button, GlassOverlay, IconButton } from '../ui';
-import { deletePrompt, matchPrompts, savePrompt, slashName, slashQuery, usePrompts, type SavedPrompt } from './prompts';
+import { BodyPortal } from '../ui/BodyPortal';
+import { deletePrompt, matchPrompts, savePrompt, slashName, usePrompts } from './prompts';
+import { matchSkills, useSkills } from './skills';
+
+const MENU_CAP = 6;
+/** The text after "/" when the message is only "/word"; plugin skills carry a colon (foreman:onboard). */
+const menuQuery = (text: string): string | null => /^\/([\w:.-]*)$/.exec(text)?.[1] ?? null;
+interface Entry { id: string; group: string; name: string; hint: string; text: string }
 
 /**
  * Slash menu for a composer: typing "/" lists saved prompts, Enter or Tab inserts one.
@@ -9,12 +16,18 @@ import { deletePrompt, matchPrompts, savePrompt, slashName, slashQuery, usePromp
  */
 export function useSlashPrompts(text: string, setText: (t: string) => void, textarea: RefObject<HTMLTextAreaElement | null>) {
   const prompts = usePrompts();
-  const query = slashQuery(text);
+  const query = menuQuery(text);
+  const skills = useSkills(query !== null);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [idx, setIdx] = useState(0);
   const [managing, setManaging] = useState<{ draft?: string } | null>(null);
   const listId = useId();
-  const matches = query === null ? [] : matchPrompts(prompts, query);
+  const matches: Entry[] = query === null ? [] : [
+    ...matchPrompts(prompts, query).map((p) => ({ id: p.id, group: 'Saved prompts', name: p.name, hint: p.body, text: p.body })),
+    ...(['Foreman', 'Skills and commands'] as const).flatMap((group) => matchSkills(skills, query)
+      .filter((s) => (s.group === 'Foreman') === (group === 'Foreman')).slice(0, MENU_CAP)
+      .map((s) => ({ id: `${group}/${s.name}`, group, name: s.name, hint: s.description, text: `/${s.name} ` }))),
+  ];
   const open = query !== null && dismissed !== text;
   // The manage row sits after the matches, so the list is never empty.
   const count = matches.length + 1;
@@ -22,12 +35,12 @@ export function useSlashPrompts(text: string, setText: (t: string) => void, text
   // A dismissal holds only for the exact text it closed on.
   useEffect(() => { if (dismissed !== null && dismissed !== text) setDismissed(null); }, [text, dismissed]);
 
-  const insert = (p: SavedPrompt) => {
-    setText(p.body);
-    requestAnimationFrame(() => { const el = textarea.current; if (el) { el.focus(); el.setSelectionRange(p.body.length, p.body.length); } });
-  };
   const choose = (i: number) => {
-    if (i < matches.length) insert(matches[i]);
+    if (i < matches.length) {
+      const t = matches[i].text;
+      setText(t);
+      requestAnimationFrame(() => { const el = textarea.current; if (el) { el.focus(); el.setSelectionRange(t.length, t.length); } });
+    }
     else { setDismissed(text); setManaging({}); }
   };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): boolean => {
@@ -38,7 +51,7 @@ export function useSlashPrompts(text: string, setText: (t: string) => void, text
       setIdx((i) => (i + (e.key === 'ArrowDown' ? 1 : count - 1)) % count);
       return true;
     }
-    // With no saved prompt matching, Enter sends the text as typed, so Claude Code commands like /compact still work.
+    // With nothing matching, Enter sends the text as typed, so Claude Code commands like /compact still work.
     if (e.key === 'Enter' && !matches.length) return false;
     if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') { e.preventDefault(); choose(Math.min(idx, count - 1)); return true; }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDismissed(text); return true; }
@@ -46,14 +59,25 @@ export function useSlashPrompts(text: string, setText: (t: string) => void, text
   };
 
   const optionId = (i: number) => `${listId}-opt-${i}`;
-  const menu = open ? <div className="glass absolute bottom-full left-0 right-0 z-30 mb-2 rounded-[var(--r-card)] p-1" onMouseDown={(e) => e.preventDefault()}>
-    <div className="px-2.5 pb-1 pt-1.5 text-[length:var(--fs-meta)] font-medium uppercase tracking-wide text-text-3">Saved prompts</div>
+  useEffect(() => {
+    if (!open) return;
+    // The first option keeps its group heading in view.
+    if (idx === 0) document.getElementById(listId)?.scrollTo({ top: 0 });
+    else document.getElementById(optionId(Math.min(idx, count - 1)))?.scrollIntoView({ block: 'nearest' });
+  }, [open, idx, count]); // eslint-disable-line react-hooks/exhaustive-deps
+  // On the page body, above the composer, so a scrolling chat column never clips its top rows.
+  const [box, setBox] = useState<DOMRect | null>(null);
+  useLayoutEffect(() => { if (open) setBox(textarea.current?.closest('.aw-composer')?.getBoundingClientRect() ?? null); }, [open, text]); // eslint-disable-line react-hooks/exhaustive-deps
+  const menu = open && box ? <BodyPortal><div className="glass fixed z-50 rounded-[var(--r-card)] p-1" style={{ left: box.left, width: box.width, bottom: window.innerHeight - box.top + 8 }} onMouseDown={(e) => e.preventDefault()}>
     <ul id={listId} role="listbox" aria-label="Saved prompts" className="max-h-64 overflow-y-auto">
-      {matches.map((p, i) => <li key={p.id} id={optionId(i)} role="option" aria-selected={i === idx} onMouseMove={() => setIdx(i)} onClick={() => choose(i)}
-        className={`flex cursor-pointer items-baseline gap-3 rounded-[var(--r-control)] px-2.5 py-1.5 ${i === idx ? 'bg-hover' : ''}`}>
-        <span className="shrink-0 font-mono text-[length:var(--fs-body)] text-accent-text">/{p.name}</span>
-        <span className="min-w-0 truncate text-[length:var(--fs-meta)] text-text-2">{p.body}</span>
-      </li>)}
+      {matches.map((m, i) => <Fragment key={m.id}>
+        {(i === 0 || matches[i - 1].group !== m.group) && <li role="presentation" className="px-2.5 pb-1 pt-1.5 text-[length:var(--fs-meta)] font-medium uppercase tracking-wide text-text-3">{m.group}</li>}
+        <li id={optionId(i)} role="option" aria-selected={i === idx} onMouseMove={() => setIdx(i)} onClick={() => choose(i)}
+          className={`flex cursor-pointer items-baseline gap-3 rounded-[var(--r-control)] px-2.5 py-1.5 ${i === idx ? 'bg-hover' : ''}`}>
+          <span className="shrink-0 font-mono text-[length:var(--fs-body)] text-accent-text">/{m.name}</span>
+          <span className="min-w-0 truncate text-[length:var(--fs-meta)] text-text-2">{m.hint}</span>
+        </li>
+      </Fragment>)}
       {!matches.length && <li role="presentation" className="px-2.5 py-1.5 text-[length:var(--fs-meta)] text-text-3">No saved prompt starts with /{query}.</li>}
       <li id={optionId(matches.length)} role="option" aria-selected={idx === matches.length} onMouseMove={() => setIdx(matches.length)} onClick={() => choose(matches.length)}
         className={`mt-0.5 flex cursor-pointer items-center gap-2 rounded-[var(--r-control)] border-t border-border px-2.5 py-1.5 text-[length:var(--fs-meta)] text-text-2 ${idx === matches.length ? 'bg-hover text-text' : ''}`}>
@@ -61,7 +85,7 @@ export function useSlashPrompts(text: string, setText: (t: string) => void, text
       </li>
     </ul>
     <div className="flex gap-3 px-2.5 pb-1 pt-1.5 text-[length:var(--fs-meta)] text-text-3"><span><kbd className="nk-kbd">Enter</kbd> insert</span><span><kbd className="nk-kbd">Esc</kbd> close</span></div>
-  </div> : null;
+  </div></BodyPortal> : null;
 
   return {
     menu,

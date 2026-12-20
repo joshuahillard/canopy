@@ -175,7 +175,7 @@ test('slash inserts a saved prompt in the New chat box', async ({ page }) => {
 });
 
 test('? opens the shortcut sheet and j opens a chat', async ({ page }) => {
-  await page.goto(`${base}/?view=home`);
+  await page.goto(`${base}/?view=dashboard`);
   await expect(page.locator('[data-chat]').first()).toBeVisible();
   await page.keyboard.press('Shift+?');
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
@@ -200,9 +200,13 @@ test('files changed lists the edit as a diff', async ({ page }) => {
   await expect(dialog.locator('.aw-diff-add')).toContainText('three');
 });
 
-test('header Files and Share and every bulk action show a word, not just an icon', async ({ page }) => {
+test('header Files is a 32px icon button and Share and every bulk action show a word', async ({ page }) => {
   await openChat(page, A);
-  await expect(page.getByRole('button', { name: 'Files changed' }).locator('.aw-hdr-label')).toBeVisible();
+  const files = page.getByRole('button', { name: 'Files changed' });
+  await expect(files).toBeVisible();
+  const box = await files.boundingBox();
+  expect(Math.round(box.width)).toBe(32);
+  expect(Math.round(box.height)).toBe(32);
   await expect(page.getByRole('button', { name: 'Share or export chat' }).locator('.aw-hdr-label')).toHaveText('Share');
   await expect(page.getByRole('button', { name: 'Share or export chat' }).locator('.aw-hdr-label')).toBeVisible();
   await page.locator(`[data-chat="${A}"]`).click({ modifiers: ['ControlOrMeta'] });

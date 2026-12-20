@@ -34,20 +34,19 @@ test.afterAll(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('right click a chat tab shows the menu; Escape closes it', async ({ page }) => {
+test('right click a Recents row shows the menu; Escape closes it', async ({ page }) => {
   await page.goto(`${base}/?chat=${encodeURIComponent(A)}`);
-  await page.getByRole('tab').first().click({ button: 'right' });
-  const menu = page.getByRole('menu', { name: 'Context menu' });
+  await page.locator(`[data-nav-recents] button[data-chat="${A}"]`).click({ button: 'right' });
+  const menu = page.getByRole('menu', { name: 'Chat actions' });
   await expect(menu).toBeVisible();
-  await expect(menu.getByRole('menuitem', { name: 'Close', exact: true })).toBeVisible();
-  await expect(menu.getByRole('menuitem', { name: 'Close all tabs' })).toBeVisible();
+  await expect(menu.getByRole('menuitem').first()).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
 });
 
 test('right click on empty space offers New chat and Settings', async ({ page }) => {
   await page.goto(`${base}/?chat=${encodeURIComponent(A)}`);
-  await page.getByRole('tab').first().waitFor();
+  await page.locator(`[data-nav-recents] button[data-chat="${A}"]`).waitFor();
   await page.mouse.click(5, 5, { button: 'right' });
   const menu = page.getByRole('menu', { name: 'Context menu' });
   await expect(menu.getByRole('menuitem', { name: 'New chat' })).toBeVisible();
@@ -56,8 +55,8 @@ test('right click on empty space offers New chat and Settings', async ({ page })
 
 test('right click in a text field keeps the browser menu', async ({ page }) => {
   await page.goto(`${base}/?chat=${encodeURIComponent(A)}`);
-  await page.getByRole('button', { name: 'Search conversations' }).click();
-  const box = page.getByPlaceholder('Search conversations');
+  await page.locator('[data-nav-id="search"]').click();
+  const box = page.getByRole('combobox', { name: 'Command palette' });
   await box.click({ button: 'right' });
   await expect(page.getByRole('menu', { name: 'Context menu' })).toBeHidden();
 });

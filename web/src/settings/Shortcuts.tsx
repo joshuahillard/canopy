@@ -16,15 +16,14 @@ export function ShortcutsSection({ settings, onChange }: { settings: AppSettings
     <>
       <Hint>Choose Change, then press the new keys. Escape cancels.</Hint>
       {DEFAULT_BINDINGS.map((b) => (
-        <Row key={b.id} label={b.label} hint={b.browserEats ? BROWSER_TAB_NOTE : undefined}>
-          <span className="flex items-center gap-2">
+        <Row key={b.id} label={b.label} hint={b.browserEats ? BROWSER_TAB_NOTE : undefined} title={b.browserEats ? BROWSER_TAB_NOTE : undefined}>
+          <span className="st-keys">
             {rec === b.id ? (
               <input
                 autoFocus
                 readOnly
                 aria-label={`Press keys for ${b.label}`}
                 className="st-input"
-                style={{ width: 150 }}
                 value="Press keys..."
                 onBlur={() => setRec(null)}
                 onKeyDown={(e) => {
@@ -37,8 +36,8 @@ export function ShortcutsSection({ settings, onChange }: { settings: AppSettings
             ) : (
               <>
                 <kbd className="nk-kbd">{formatKeys(keys[b.id])}</kbd>
-                <Button variant="ghost" onClick={() => setRec(b.id)}>Change</Button>
-                {settings.bindings[b.id] && <Button variant="ghost" onClick={() => set(b.id, undefined)}>Reset</Button>}
+                <Button onClick={() => setRec(b.id)}>Change</Button>
+                {settings.bindings[b.id] && <Button onClick={() => set(b.id, undefined)}>Reset</Button>}
               </>
             )}
           </span>

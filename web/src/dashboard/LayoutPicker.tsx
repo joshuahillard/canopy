@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { PRESETS } from './storage';
 import { LayoutMenu } from './HomeControls';
+import { Button } from '../ui';
 
 type Props = {
   names: string[];
@@ -47,7 +48,7 @@ export function LayoutPicker({ names, active, custom, editing, onPick, onSaveAs,
           <input autoFocus readOnly value={shown} onFocus={(e) => e.currentTarget.select()} onKeyDown={(e) => { if (e.key === 'Escape') setShown(null); }} />
         </label>
         <span className="dg-layout-hint">Press Ctrl+C to copy</span>
-        <button type="button" onClick={() => setShown(null)}>Close</button>
+        <Button onClick={() => setShown(null)}>Close</Button>
       </span>
     );
   }
@@ -60,8 +61,8 @@ export function LayoutPicker({ names, active, custom, editing, onPick, onSaveAs,
           <input autoFocus maxLength={60000} placeholder="Paste a copied layout" value={pasting} aria-invalid={Boolean(note)} aria-describedby={note ? 'dg-paste-note' : undefined}
             onChange={(e) => { setPasting(e.target.value); setNote(null); }} onKeyDown={(e) => { if (e.key === 'Escape') { setPasting(null); setNote(null); } }} />
         </label>
-        <button type="submit" disabled={!pasting.trim()}>Add layout</button>
-        <button type="button" onClick={() => { setPasting(null); setNote(null); }}>Cancel</button>
+        <Button type="submit" variant="primary" disabled={!pasting.trim()}>Add layout</Button>
+        <Button onClick={() => { setPasting(null); setNote(null); }}>Cancel</Button>
         {note && <span id="dg-paste-note" role="alert" className="dg-layout-note">{note}</span>}
       </form>
     );
@@ -76,8 +77,8 @@ export function LayoutPicker({ names, active, custom, editing, onPick, onSaveAs,
           <input autoFocus maxLength={40} placeholder="Layout name" value={naming} aria-invalid={taken}
             onChange={(e) => setNaming(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setNaming(null); }} />
         </label>
-        <button type="submit" disabled={!naming.trim() || taken}>{taken ? 'Name in use' : 'Save'}</button>
-        <button type="button" onClick={() => setNaming(null)}>Cancel</button>
+        <Button type="submit" variant="primary" disabled={!naming.trim() || taken}>{taken ? 'Name in use' : 'Save'}</Button>
+        <Button onClick={() => setNaming(null)}>Cancel</Button>
       </form>
     );
   }
@@ -85,12 +86,12 @@ export function LayoutPicker({ names, active, custom, editing, onPick, onSaveAs,
   return (
     <span className="dg-layout">
       <LayoutMenu names={names} active={active} onPick={onPick} label="Layout" />
-      {editing && <button type="button" className="dg-layout-action" onClick={() => setNaming('')}>Save as new</button>}
-      {editing && custom && <button type="button" className="dg-layout-action" onClick={() => onDelete(active)}>Delete layout</button>}
+      {editing && <Button onClick={() => setNaming('')}>Save as new</Button>}
+      {editing && custom && <Button onClick={() => onDelete(active)}>Delete layout</Button>}
       {editing && (
-        <button type="button" className="dg-layout-action" title="Copies this layout as text you can send a teammate" onClick={() => void copy()}>{copied ?? 'Copy layout'}</button>
+        <Button title="Copies this layout as text you can send a teammate" onClick={() => void copy()}>{copied ?? 'Copy layout'}</Button>
       )}
-      {editing && <button type="button" className="dg-layout-action" onClick={() => { clearTimeout(timer.current); setCopied(null); setNote(null); setPasting(''); }}>Paste layout</button>}
+      {editing && <Button onClick={() => { clearTimeout(timer.current); setCopied(null); setNote(null); setPasting(''); }}>Paste layout</Button>}
     </span>
   );
 }

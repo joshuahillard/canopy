@@ -1,9 +1,7 @@
-// Vine geometry for opened tool groups, steps and dispatches, against the DOM contract:
-//   toggle = button[aria-expanded]; leaf = [data-vine-node]; vine svg = svg[data-tool-rail] (stem x = left + 8);
-//   branch root = [data-vine-branch] (own svg[data-tool-rail] as direct child); branch rows = [data-vine-child]; output = pre[data-step-output].
+// The chat Worked line: one disclosure per turn, a flat step list, outputs in pre[data-step-output]. The vine itself lives in the Agents panel and sidebar.
 // Run from the repo root after `cd web && npm run build`:
 //   web/node_modules/.bin/playwright test e2e/vine.spec.mjs --reporter=line
-// Seeds a scratch server (own temp dir, free port) with one chat holding: a single-step Bash group, a dispatch with a 3-step worker, and a 3-step Bash group.
+// Seeds a scratch server (own temp dir, free port) with one chat holding: a Bash call, a dispatch with a 3-step worker, and three more Bash calls in one turn.
 import { test, expect as baseExpect } from '../web/node_modules/@playwright/test/index.mjs';
 const expect = baseExpect.configure({ timeout: 10_000 });
 import fs from 'node:fs';
@@ -90,13 +88,13 @@ test.afterAll(async () => {
 });
 
 const settle = (page) => page.waitForTimeout(450);
-const firstLine = (s) => s.split('\n').map((t) => t.trim()).filter(Boolean)[0] ?? '';
+const WORKED = /Worked · \d+ steps?/;
 
 const openChat = async (page) => {
   await page.goto(`${base}/?chat=${encodeURIComponent(KEY)}`);
   const log = page.getByRole('log', { name: 'Conversation' });
   await expect(log).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
-  await expect(log.locator('button[aria-expanded]').filter({ hasText: /Sent general/ })).toBeVisible({ timeout: 20_000 });
+  await expect(log.locator('button[aria-expanded]').filter({ hasText: WORKED })).toHaveCount(1, { timeout: 20_000 });
   return log;
 };
 
@@ -110,86 +108,6 @@ const open = async (page, scope, name) => {
   return btn;
 };
 
-/** Measures the branch opened by `btn` (found through aria-controls) against its parent vine and parent leaf. */
-const measure = (btn) => btn.evaluate((button) => {
-  const region = document.getElementById(button.getAttribute('aria-controls'));
-  const branch = region?.querySelector('[data-vine-branch]');
-  if (!branch) return { error: 'no [data-vine-branch] inside the opened region' };
-  const ownedBy = (el) => el.closest('[data-vine-branch]');
-  const own = [...branch.children].find((c) => c.matches?.('svg[data-tool-rail]'));
-  if (!own) return { error: 'branch has no direct-child svg[data-tool-rail]' };
-  let parent = region.parentElement;
-  while (parent && ![...parent.children].some((c) => c.matches?.('svg[data-tool-rail]'))) parent = parent.parentElement;
-  const parentSvg = parent && [...parent.children].find((c) => c.matches?.('svg[data-tool-rail]'));
-  if (!parentSvg) return { error: 'no parent svg[data-tool-rail]' };
-  const r = (el) => el.getBoundingClientRect();
-  const stem = (el) => r(el).left + 8;
-  const centre = (el) => r(el).top + r(el).height / 2;
-  const parentLeaf = button.querySelector('[data-vine-node]');
-  const children = [...branch.querySelectorAll('[data-vine-child]')].filter((c) => ownedBy(c) === branch);
-  const rows = children.map((c) => {
-    const nodes = [...c.querySelectorAll('[data-vine-node]')].filter((n) => ownedBy(n) === branch);
-    return { top: r(c).top, bottom: r(c).bottom, nodes: nodes.map(centre), text: c.innerText.slice(0, 40) };
-  });
-  const pre = branch.querySelector('pre[data-step-output]');
-  const probe = pre && document.elementFromPoint(r(pre).left + 4, r(pre).top + 4);
-  return {
-    parentStem: stem(parentSvg), branchStem: stem(own),
-    svgTop: r(own).top, svgBottom: r(own).bottom,
-    parentLeafY: parentLeaf ? centre(parentLeaf) : null,
-    rows,
-    branchText: branch.innerText,
-    buttonText: button.innerText,
-    buttonBottom: r(button).bottom,
-    pre: pre && { top: r(pre).top, scrollTop: pre.scrollTop, fontSize: parseFloat(getComputedStyle(pre).fontSize), text: pre.innerText, covered: !(probe && (probe === pre || pre.contains(probe))) },
-  };
-});
-
-/** Clicks the toggle closed and asserts its branch is gone. */
-const collapse = async (page, btn) => {
-  const id = await btn.getAttribute('aria-controls');
-  await btn.click();
-  await expect(btn).toHaveAttribute('aria-expanded', 'false');
-  await expect.poll(() => page.evaluate((rid) => document.getElementById(rid)?.querySelector('[data-vine-branch]') ? 1 : 0, id),
-    { message: 'branch remains after collapse' }).toBe(0);
-};
-
-const check = (m, { single = false } = {}) => {
-  expect(m.error, m.error).toBeUndefined();
-  expect(m.rows.length, 'branch has data-vine-child rows').toBeGreaterThan(0);
-  // 2: stem 22 px right of the parent stem.
-  expect(Math.abs(m.branchStem - m.parentStem - 22), `stem offset ${m.branchStem - m.parentStem}`).toBeLessThanOrEqual(3);
-  // 3: svg spans from the parent leaf to the last child's centre.
-  const last = m.rows.at(-1);
-  expect(m.svgBottom, 'svg bottom reaches the last child centre').toBeGreaterThanOrEqual((last.top + last.bottom) / 2 - 0.5);
-  expect(m.parentLeafY, 'parent leaf found').not.toBeNull();
-  expect(m.svgTop, 'svg top is at or above the parent leaf centre').toBeLessThanOrEqual(m.parentLeafY + 0.5);
-  expect(Math.abs(m.svgTop - m.parentLeafY), `svg top ${m.svgTop} vs parent leaf centre ${m.parentLeafY}`).toBeLessThanOrEqual(3);
-  // 4: each child has its own leaf inside its box.
-  for (const row of m.rows) {
-    expect(row.nodes.length, `child "${row.text}" has exactly one own leaf`).toBe(1);
-    expect(row.nodes[0], `leaf of "${row.text}" is inside its row (top)`).toBeGreaterThanOrEqual(row.top - 0.5);
-    expect(row.nodes[0], `leaf of "${row.text}" is inside its row (bottom)`).toBeLessThanOrEqual(row.bottom + 0.5);
-  }
-  // 1: a single-step group does not repeat its label; the output is the only child.
-  if (single) {
-    const label = firstLine(m.buttonText);
-    expect(label, 'opening button has a label').not.toBe('');
-    expect(m.rows.length, 'single-step branch has only the output child').toBe(1);
-    expect(m.branchText.includes(label), `label "${label}" repeated inside the branch`).toBe(false);
-  }
-};
-
-const checkOutput = (m) => {
-  expect(m.pre, 'pre[data-step-output] in the branch').toBeTruthy();
-  // 5: first output line is not covered.
-  expect(m.pre.top, 'output starts below the opening button').toBeGreaterThanOrEqual(m.buttonBottom - 0.5);
-  expect(m.pre.scrollTop).toBe(0);
-  expect(m.pre.fontSize, 'output font size').toBeGreaterThanOrEqual(12);
-  expect(m.pre.text.includes('{"'), `output shows raw JSON: ${m.pre.text.slice(0, 60)}`).toBe(false);
-  expect(m.pre.covered, 'something covers the first output line').toBe(false);
-};
-
 for (const vp of [{ width: 1712, height: 1000 }, { width: 1180, height: 900 }]) {
   test.describe(`viewport ${vp.width}`, () => {
     test.beforeEach(async ({ page }) => { await page.setViewportSize(vp); });
@@ -200,57 +118,38 @@ for (const vp of [{ width: 1712, height: 1000 }, { width: 1180, height: 900 }]) 
       console.log(`viewport ${vp.width}: conversation column ${w}px`);
     });
 
-    test('single-step group', async ({ page }) => {
+    test('one Worked line per turn counts steps and agents, with no indent and no vine', async ({ page }) => {
       const log = await openChat(page);
-      const btn = await open(page, log, /single-alpha/);
-      const m = await measure(btn);
-      check(m, { single: true });
-      checkOutput(m);
-      await collapse(page, btn);
+      const worked = log.locator('button[aria-expanded]').filter({ hasText: WORKED });
+      await expect(worked).toHaveText(/Worked · 5 steps · 1 agent/);
+      const lefts = await log.evaluate((el) => {
+        const button = [...el.querySelectorAll('button[aria-expanded]')].find((b) => /Worked · /.test(b.innerText));
+        const reply = [...el.querySelectorAll('.canopy-markdown')].at(-1);
+        return { button: button.getBoundingClientRect().left, reply: reply.getBoundingClientRect().left, size: parseFloat(getComputedStyle(button).fontSize) };
+      });
+      expect(Math.abs(lefts.button - lefts.reply), 'Worked line aligns with the prose left edge').toBeLessThanOrEqual(2);
+      expect(lefts.size, 'Worked line meta size').toBeGreaterThanOrEqual(12);
+      await expect(log.locator('[data-vine-node], [data-vine-branch], svg[data-tool-rail]')).toHaveCount(0);
     });
 
-    test('multi-step group with one step opened (nested branch)', async ({ page }) => {
+    test('expanded list is flat and a step opens its output in light mono text', async ({ page }) => {
       const log = await openChat(page);
-      const group = await open(page, log, /group-one|3 commands/);
-      check(await measure(group));
-      const region = page.locator(`#${await group.getAttribute('aria-controls')}`);
-      const step = await open(page, region, /group-one/);
-      const m = await measure(step);
-      check(m, { single: true });
-      checkOutput(m);
-      check(await measure(group));
-      await collapse(page, step);
-      await collapse(page, group);
-    });
-
-    test('dispatch with worker steps', async ({ page }) => {
-      const log = await openChat(page);
-      const dispatch = await open(page, log, /Sent general/);
-      check(await measure(dispatch));
-      const region = page.locator(`#${await dispatch.getAttribute('aria-controls')}`);
-      const step = await open(page, region, /worker-one/);
-      const m = await measure(step);
-      check(m, { single: true });
-      checkOutput(m);
-      check(await measure(dispatch));
-      await collapse(page, step);
-      await collapse(page, dispatch);
-    });
-
-    test('nested dispatch opens onto the crew worker branch', async ({ page }) => {
-      const log = await openChat(page);
-      const dispatch = await open(page, log, /Sent general/);
-      const wm = await measure(dispatch);
-      check(wm);
-      const region = page.locator(`#${await dispatch.getAttribute('aria-controls')}`);
-      const nested = await open(page, region, /Sent crew|Vine crew/);
-      const m = await measure(nested);
-      check(m);
-      expect(m.rows.slice(0, 2).map((r) => r.text).join('|'), 'crew worker step rows').toMatch(/crew-one.*\|.*crew\.txt/s);
-      expect(m.rows.length, 'two steps plus the Result child').toBe(3);
-      expect(Math.abs(m.branchStem - wm.branchStem - 22), `nested stem offset ${m.branchStem - wm.branchStem}`).toBeLessThanOrEqual(3);
-      check(await measure(dispatch));
-      await collapse(page, nested);
+      const worked = await open(page, log, WORKED);
+      const region = page.locator(`#${await worked.getAttribute('aria-controls')}`);
+      await expect(region.locator('[data-vine-branch], [data-vine-node]')).toHaveCount(0);
+      await expect(region.getByText(/Ran echo single-alpha/)).toBeVisible();
+      await expect(region.getByText(/Sent general/)).toBeVisible();
+      await expect(region.getByText(/Sent crew|Vine crew/), 'dispatch rows are flat, not nested').toHaveCount(0);
+      const step = await open(page, region, /single-alpha/);
+      const pre = page.locator(`#${await step.getAttribute('aria-controls')} pre[data-step-output]`);
+      await expect(pre).toContainText('single output line 1');
+      const style = await pre.evaluate((el) => { const c = getComputedStyle(el); return { color: c.color, family: c.fontFamily, size: parseFloat(c.fontSize) }; });
+      const [r, g, bl] = style.color.match(/\d+/g).map(Number);
+      expect(Math.min(r, g, bl), `output colour ${style.color}`).toBeGreaterThanOrEqual(224);
+      expect(style.family).toMatch(/JetBrains Mono/);
+      expect(style.size).toBeGreaterThanOrEqual(12);
+      await step.click();
+      await expect(step).toHaveAttribute('aria-expanded', 'false');
     });
   });
 }
@@ -267,20 +166,15 @@ test.describe('working chat shimmer', () => {
     await expect(status.locator('[data-shimmer]')).toHaveCount(1);
     await expect(status.locator('[data-vine-node]')).toHaveCount(0);
     await expect(status.locator('[data-working-leaves] svg')).toHaveCount(3);
-    const group = log.locator('button[aria-expanded]').filter({ hasText: /shimmer-beta/ }).first();
+    const group = log.locator('button[aria-expanded]').filter({ hasText: /Working · 1 step/ }).first();
     await expect(group).toBeVisible();
     await expect(group.locator('[data-shimmer]')).toHaveCount(1);
-    expect(await group.locator('[data-shimmer]').innerText(), 'shimmer holds the tool label').toMatch(/shimmer-beta/);
+    await group.click();
+    await expect(log.locator(`#${await group.getAttribute('aria-controls')}`).locator('[data-shimmer]', { hasText: /^Running echo shimmer-beta/ })).toHaveCount(1);
     const row = page.locator(`button[data-chat="${WKEY}"]`);
     await expect(row).toBeVisible();
     await expect(row.locator('[data-shimmer]').first()).toBeVisible();
     await expect(row.locator('.cn-dot.is-busy')).toHaveCount(1);
-    const card = page.getByRole('group', { name: 'Chats working' });
-    await expect(card).toBeVisible();
-    await expect(card.getByText('Working', { exact: true })).toBeVisible();
-    await expect(card.getByRole('img', { name: /^\d+ chats? working$/ })).toBeVisible();
-    const rows = await card.locator('button').count();
-    expect(await card.locator('svg.cm-bloom').count(), 'one plant mark per working row, none duplicated').toBe(rows);
-    expect(await card.locator('svg.duck-waddling').count(), 'one waddling duck per working row').toBe(rows);
+    await expect(row).toHaveAttribute('data-status', 'working');
   });
 });

@@ -68,7 +68,7 @@ export function SystemsA({ data, now }: { data: Infra; now: number }) {
         <div className="nk-panel glass ifr-a-list" ref={listRef} role="listbox" aria-label="Systems" tabIndex={0}>
           {groups.map((g) => (
             <div key={g.key} role="group" aria-label={g.title}>
-              <div className="ifr-a-head" aria-hidden>{g.title}<span className="ifr-meta">{g.cards.length}</span></div>
+              <div className="ifr-a-head glass" aria-hidden>{g.title}<span className="ifr-meta">{g.cards.length}</span></div>
               <AnimatePresence initial={false}>{g.cards.map((c) => <Row key={c.id} c={c} on={c.id === selected} now={now} />)}</AnimatePresence>
             </div>
           ))}
@@ -87,12 +87,13 @@ export function SystemsA({ data, now }: { data: Infra; now: number }) {
               {card.cadence && <span className="ifr-meta">{card.cadence}</span>}
               {day && <Button icon={ArrowLeft} onClick={clearDay}>Back to {card.name}</Button>}
             </header>
-            <div className="ifr-a-body">{day ? <DaySessions day={day} onClose={clearDay} /> : <CardDetail card={card} now={now} />}</div>
+            <div className="ifr-a-body">{day ? <DaySessions day={day} /> : <CardDetail card={card} now={now} />}</div>
           </aside>
         )}
         {!card && day && (
           <aside className="nk-panel glass ifr-pane" aria-label="Work Memory day">
-            <div className="ifr-a-body"><DaySessions day={day} onClose={clearDay} /></div>
+            <header className="ifr-a-pane-head"><Button icon={ArrowLeft} onClick={clearDay}>Back to systems</Button></header>
+            <div className="ifr-a-body"><DaySessions day={day} /></div>
           </aside>
         )}
       </div>

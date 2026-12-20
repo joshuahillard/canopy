@@ -44,15 +44,15 @@ test('Palette and Sidebar Enter handlers ignore the Enter that confirms an IME c
   }
 });
 
-test('close-tab needs Cmd on a Mac and Ctrl+Tab switches; rename editors do not save again after Escape or Enter', async () => {
+test('close needs Cmd on a Mac and Ctrl+Tab no longer switches; rename editors do not save again after Escape or Enter', async () => {
   const { readFileSync } = await import('node:fs');
   const main = readFileSync(new URL('./main.tsx', import.meta.url), 'utf8');
-  assert.match(main, /const close = \(e\.key === 'w' \|\| e\.key === 'W'\) && \(isMac\(\) \? e\.metaKey : e\.ctrlKey\)/);
-  assert.match(main, /if \(!close && !\(e\.key === 'Tab' && e\.ctrlKey\)\) return;/);
+  assert.match(main, /\(e\.key === 'w' \|\| e\.key === 'W'\) && \(isMac\(\) \? e\.metaKey : e\.ctrlKey\)/);
+  assert.doesNotMatch(main, /e\.key === 'Tab' && e\.ctrlKey/);
   const side = readFileSync(new URL('./Sidebar.tsx', import.meta.url), 'utf8');
-  assert.equal((side.match(/if \(!editDone\.current\) finish/g) ?? []).length, 3);
-  assert.equal((side.match(/editDone\.current = true; finish/g) ?? []).length, 3);
-  assert.equal((side.match(/e\.key === 'Escape' && !composing\(e\.nativeEvent\)\)\) \{ editDone/g) ?? []).length, 3);
+  assert.equal((side.match(/if \(!editDone\.current\) finish/g) ?? []).length, 1);
+  assert.equal((side.match(/editDone\.current = true; finish/g) ?? []).length, 1);
+  assert.equal((side.match(/e\.key === 'Escape' && !composing\(e\.nativeEvent\)\)\) \{ editDone/g) ?? []).length, 1);
 });
 
 test('Escape stops a turn only from the focused composer, never from a closed popover or the page', async () => {

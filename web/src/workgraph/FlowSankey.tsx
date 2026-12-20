@@ -1,5 +1,5 @@
-import type { ComponentProps } from 'react';
-import { ResponsiveContainer, Sankey } from 'recharts';
+import { useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
+import { Sankey } from 'recharts';
 import type { FlowRow } from './model';
 
 /** Counted per session over the last 365 days of receipts. */
@@ -67,16 +67,31 @@ function SankeyLink({ sourceX, targetX, sourceY, targetY, sourceControlX, target
   );
 }
 
+/** Chart size once the box has one; Recharts warns when it is drawn at width or height -1. */
+function useBox(drawn: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const read = () => setBox({ w: Math.floor(el.clientWidth), h: Math.floor(el.clientHeight) });
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [drawn]);
+  return { ref, ...box };
+}
+
 export function FlowSankey({ flow, active, onSegment }: { flow: Flow } & SegPick) {
   const g = flowGraph(flow);
+  const { ref, w, h } = useBox(!!g);
   if (!g) return <p className="wg-quiet">No sessions recorded yet</p>;
   const nodeEl = (p: NodeProps) => <SankeyNode {...p} active={active} onSegment={onSegment} />;
   const linkEl = (p: LinkProps) => <SankeyLink {...p} active={active} onSegment={onSegment} />;
   return (
-    <div className="wg-sk" role="group" aria-label={`Ask to shipped: ${flow.asks} asks, ${flow.tickets} with a ticket, ${flow.shipped} shipped`}>
-      <ResponsiveContainer width="100%" height="100%">
-        <Sankey data={g} node={nodeEl as unknown as ComponentProps<typeof Sankey>['node']} link={linkEl as unknown as ComponentProps<typeof Sankey>['link']} nodeWidth={8} nodePadding={14} margin={{ top: 20, right: 100, bottom: 4, left: 64 }} />
-      </ResponsiveContainer>
+    <div ref={ref} className="wg-sk" role="group" aria-label={`Ask to shipped: ${flow.asks} asks, ${flow.tickets} with a ticket, ${flow.shipped} shipped`}>
+      {w > 0 && h > 0 && <Sankey width={w} height={h} data={g} node={nodeEl as unknown as ComponentProps<typeof Sankey>['node']} link={linkEl as unknown as ComponentProps<typeof Sankey>['link']} nodeWidth={8} nodePadding={14} margin={{ top: 20, right: 100, bottom: 4, left: 64 }} />}
     </div>
   );
 }

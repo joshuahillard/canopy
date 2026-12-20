@@ -2,10 +2,10 @@ import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { PageHeader, Segmented } from '../ui';
 import { usePoll } from '../components/homeParts';
 import { setInfraTab, useInfraView, type InfraTab } from './route';
-import { attentionCount } from './model';
+import { infraAttentionCount, subtitle } from './model';
 import { setSystemsAttention, useInfraAttention } from './attention';
 import { SystemsA } from './SystemsA';
-import { subtitle, type Infra } from './types';
+import type { Infra } from './types';
 
 const Page = ({ children }: { children: ReactNode }) => (
   <div className="ifr-page relative isolate !p-[var(--space-6)]">
@@ -40,11 +40,11 @@ export function InfraPage() {
   useTabKeys();
   const now = data?.generatedAt ?? Date.now();
   const att = useInfraAttention();
-  useEffect(() => { if (data) setSystemsAttention(attentionCount(data.cards, now)); }, [data, now]);
+  useEffect(() => { if (data) setSystemsAttention(infraAttentionCount(data.cards, now)); }, [data, now]);
   const tabs: { value: InfraTab; label: string }[] = [{ value: 'systems', label: withCount('Systems', att.systems) }, { value: 'graph', label: withCount('Work graph', att.graph) }];
   return (
     <Page>
-      <PageHeader title="Infrastructure" subtitle={data ? subtitle(data.cards) : 'Reading your systems'} actions={<Segmented label="Infrastructure view" value={tab} options={tabs} onChange={setInfraTab} />} />
+      <PageHeader title="Infrastructure" subtitle={data ? subtitle(data.cards, now) : 'Reading your systems'} actions={<Segmented label="Infrastructure view" value={tab} options={tabs} onChange={setInfraTab} />} />
       {tab === 'graph' ? <Suspense fallback={<p className="ifr-quiet" role="status">Loading the work graph</p>}><WorkGraphView /></Suspense>
         : !data ? <p className="ifr-quiet" role="status">Reading your systems. If this stays, check that the Canopy server is running.</p>
         : <SystemsA data={data} now={now} />}

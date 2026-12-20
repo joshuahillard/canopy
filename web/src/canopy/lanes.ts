@@ -82,7 +82,7 @@ export function laneColor(b: Branch): string {
 
 /** First sentence of a result without markdown marks, cut at a word. */
 export function shortResult(text: string | null, max = 90): string | null {
-  const first = (text ?? '').replace(/\*\*|__|`/g, '').replace(/^[#>\s]+/, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s/)[0]?.replace(/[.\s]+$/, '');
+  const first = (text ?? '').replace(/<\/?[a-z][\w-]*>/gi, ' ').replace(/\*\*|__|`/g, '').replace(/^[#>\s]+/, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim().replace(/^\d+$/, '').split(/(?<=[.!?])\s/)[0]?.replace(/[.\s]+$/, '');
   return first ? clampWords(first, max) : null;
 }
 

@@ -85,6 +85,8 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const [filter, setFilter] = useState({ machine: '', model: '', folder: '', tag: '', q: '' });
   const [work, setWork] = useState<View | null>(null);
   const [attention, setAttention] = useState(false);
+  const [naming, setNaming] = useState<string | null>(null);
+  const [reveal, setReveal] = useState<string | null>(null);
   const [fieldsOpen, setFieldsOpen] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const drag = useRef<Drag | null>(null);
@@ -515,11 +517,21 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     for (const l of board.lists) { const c = l.cards.find((x) => x.id === detailId); if (c) return { card: c, listId: l.id }; }
     return null;
   }, [board, detailId]);
-  const addList = () => {
-    if (!board) return;
-    const n = board.lists.length + 1;
-    commit({ ...board, lists: [...board.lists, { id: newId(), title: `List ${n}`, complete: false, cards: [] }] });
+  const addList = (name: string) => {
+    const title = name.trim();
+    setNaming(null);
+    if (!board || !title) return;
+    const id = newId();
+    commit({ ...board, lists: [...board.lists, { id, title, complete: false, cards: [] }] });
+    setReveal(id);
   };
+  useEffect(() => {
+    if (!reveal) return;
+    const col = document.querySelector<HTMLElement>(`.bd-col[data-list-id="${CSS.escape(reveal)}"]`);
+    if (!col) return;
+    col.scrollIntoView({ inline: 'end', block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+    setReveal(null);
+  }, [reveal, board, reduced]);
 
   // Keyboard drag.
   useEffect(() => {
@@ -865,7 +877,12 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
           ) : (
             <ColumnScroll reduced={reduced} onDragLeave={leave}>
               {(lanes[0]?.cols ?? []).map((c) => renderCol(lanes[0], c))}
-              {plain && <button type="button" className="bd-col-new" onClick={addList}><Plus size={14} aria-hidden />Add list</button>}
+              {plain && (naming === null
+                ? <button type="button" className="bd-col-new" onClick={() => setNaming('')}><Plus size={14} aria-hidden />Add list</button>
+                : <form className="bd-col-new is-naming" onSubmit={(e) => { e.preventDefault(); addList(naming); }}>
+                  <input autoFocus value={naming} onChange={(e) => setNaming(e.target.value)} onBlur={() => setNaming(null)} placeholder="List name" aria-label="New list name"
+                    onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setNaming(null); } }} />
+                </form>)}
             </ColumnScroll>
           )}
         </div>

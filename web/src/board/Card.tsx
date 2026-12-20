@@ -182,6 +182,7 @@ export function Card(p: CardProps) {
         pendingOpen = window.setTimeout(p.onOpen, 220);
       }}
       onDoubleClick={(e) => { if ((e.target as HTMLElement).closest('button, a, textarea')) return; cancelPendingOpen(); p.onEditStart(); }}
+      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); cancelPendingOpen(); e.currentTarget.querySelector<HTMLButtonElement>('.bd-card-more')?.click(); }}
     >
       <div className="bd-card-row">
         <button type="button" className={`bd-check ${card.checked ? 'is-on' : ''}`} aria-label={`Mark ${label} done`} aria-pressed={card.checked}

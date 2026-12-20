@@ -769,6 +769,38 @@ test("sessions a Canopy started stay off the chat lists; typed chats stay on", a
 });
 
 
+test("run chats are hidden by id: an edited prompt keeps old runs hidden, and after the backfill a typed chat is not", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const edited = "Brand new prompt after the edit";
+  const legacy = "Summarize the inbox every morning";
+  const auto = (extra) => JSON.stringify({ automations: [{ id: "a1", name: "Season", prompt: edited, agent: "desk", enabled: false, triggers: [] }, { id: "a2", name: "Old", prompt: legacy, agent: "desk", enabled: false, triggers: [] }], runs: [], ...extra });
+  const sendAll = async (port, rows) => {
+    for (const [id, prompt] of rows) await post(port, "UserPromptSubmit", { session_id: id, cwd: "C:/x/proj", prompt });
+  };
+  const headless = async (port) => (await (await fetch(`http://127.0.0.1:${port}/api/state`)).json()).sessions;
+  fs.writeFileSync(path.join(root, "cloud-agents.json"), JSON.stringify({ agents: [{ id: "desk", name: "Desk" }], runs: [] }));
+  fs.writeFileSync(path.join(root, "automations.json"), auto({ backfilled: true, runIds: ["oldrun"] }));
+  let server = createServer({ dataDir: path.join(root, "data") });
+  let port = await listen(server);
+  try {
+    await sendAll(port, [["oldrun", "The prompt before the edit"], ["typed", `${edited}\n\nhand typed`], ["mine", "can we fix the sidebar?"]]);
+    await server.flush();
+    const s = await headless(port);
+    assert.equal(s["MAIN-PC:oldrun"].headless, true, "an old run chat stays hidden after its prompt changed");
+    assert.equal(s["MAIN-PC:typed"].headless, false, "a hand-typed chat that starts with a season prompt is not hidden after the backfill");
+    assert.equal(s["MAIN-PC:mine"].headless, false);
+  } finally { await close(server); }
+  fs.writeFileSync(path.join(root, "automations.json"), auto({}));
+  server = createServer({ dataDir: path.join(root, "data") });
+  port = await listen(server);
+  try {
+    await sendAll(port, [["older", `${legacy}\n\nIf there is nothing worth reporting`]]);
+    await server.flush();
+    assert.equal((await headless(port))["MAIN-PC:older"].headless, true, "the one-time backfill hides a run from before the ledger");
+    assert.equal(JSON.parse(fs.readFileSync(path.join(root, "automations.json"), "utf8")).backfilled, true);
+  } finally { await close(server); fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test("the server serves an installed theme pack under /theme/<id>/ and the old themeDir key does nothing", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
   const setup = createSetup({ file: path.join(dir, "canopy.json") });

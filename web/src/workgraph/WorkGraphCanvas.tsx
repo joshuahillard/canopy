@@ -271,9 +271,19 @@ export function WorkGraphCanvas(props: WorkGraphCanvasProps) {
       return { x: x0 - 30, y: y0 - 30, w: x1 - x0 + 60, h: y1 - y0 + 60 };
     }
 
+    // Fit ignores the outer 2 percent of nodes on each side, so a few strays do not shrink the whole graph.
+    function fitBounds() {
+      const xs: number[] = [], ys: number[] = [];
+      for (const p of pts) if (vis(p.index)) { xs.push(p.x ?? 0); ys.push(p.y ?? 0); }
+      if (xs.length < 50) return bounds();
+      xs.sort((a, b) => a - b); ys.sort((a, b) => a - b);
+      const lo = Math.floor(xs.length * 0.02), hi = xs.length - 1 - lo;
+      return { x: xs[lo] - 30, y: ys[lo] - 30, w: xs[hi] - xs[lo] + 60, h: ys[hi] - ys[lo] + 60 };
+    }
+
     function fit() {
       if (!w || !h) return;
-      const b = bounds();
+      const b = fitBounds();
       const { top, vh } = band();
       const k = Math.min(MAX_K, Math.max(MIN_K, Math.min(w / b.w, vh / b.h)));
       view.k = k;

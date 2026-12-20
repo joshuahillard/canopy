@@ -41,6 +41,8 @@ if (typeof window !== 'undefined') {
     if (new URLSearchParams(location.search).get('view') === 'infra') setParams(readParams());
     set(read(open));
   });
+  // Fix with agent starts a chat; the chat, not Infrastructure, is then the current page.
+  window.addEventListener('canopy:new-chat', () => set(false));
 }
 
 export function openInfra() {

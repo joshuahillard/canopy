@@ -30,7 +30,7 @@ test('a remote machine the engines probe reports ok shows Connected', async ({ p
   await page.goto(`${base}/?view=settings&section=connections`);
   await page.getByRole('button', { name: 'Add machine' }).click();
   await page.getByLabel('Machine name').fill('STREAM-PC');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByTestId('machine-STREAM-PC')).toContainText('Connected');
   await page.getByTestId('machine-STREAM-PC').getByRole('button', { name: 'Remove STREAM-PC' }).click();
   await page.getByRole('button', { name: 'Remove STREAM-PC?' }).click();
@@ -47,7 +47,7 @@ test('connections lists machines, adds one and removes it', async ({ page }) => 
   await page.getByRole('button', { name: 'Add machine' }).click();
   await page.getByLabel('Machine name').fill('Laptop');
   await page.getByLabel('Host').fill('josh@laptop');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   const row = page.getByTestId('machine-LAPTOP');
   await expect(row).toContainText('SSH · josh@laptop');
   await expect(row).toContainText('Offline');
@@ -96,15 +96,17 @@ test('Settings > Inbox holds the GitHub and Linear sign-in; Archive lists archiv
   await expect(page.getByText('No archived projects.')).toBeVisible();
   await expect(page.getByRole('switch', { name: 'List archived items in the sidebar' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Starred chats' })).toBeVisible();
+  await expect(page.locator('.pv-card.cg-glass')).toHaveCount(0);
 });
 
-test('old linear and github links open the Inbox tabs', async ({ page }) => {
+test('old linear and github links open the Inbox sign-in in Settings', async ({ page }) => {
   await page.route('**/api/engines', (r) => r.fulfill({ json: { updated: null, hosts: {} } }));
   await page.route(/\/api\/connectors(\?refresh=1)?$/, (r) => r.fulfill({ json: CONNECTORS }));
   await page.goto(`${base}/?view=linear`);
   await expect(page).toHaveURL(/view=inbox&tab=linear/);
   await page.goto(`${base}/?view=settings&section=github`);
-  await expect(page).toHaveURL(/view=inbox&tab=github/);
+  await expect(page.getByRole('tab', { name: 'Inbox' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'GitHub' })).toBeVisible();
 });
 
 const LIST_URL = /\/api\/connectors(\?refresh=1)?$/;

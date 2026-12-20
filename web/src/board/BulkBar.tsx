@@ -1,5 +1,6 @@
 import { Archive, Check, X } from 'lucide-react';
 import { Button, Menu, type MenuEntry } from '../ui';
+import { DateField } from '../components/DateField';
 import type { BoardCfg } from './boardCfg';
 import type { FieldKey } from './fields';
 
@@ -28,9 +29,7 @@ export function BulkBar({ count, cfg, values, lists, tags, onApply, onArchive, o
       {field('type', 'Type')}
       <Menu label="Add label to selected cards" trigger={<span>Label</span>} entries={tags.map((t) => ({ value: t, label: `#${t}` }))} width={200} className="tb-bulk-menu"
         onSelect={(v) => onApply({ fields: {}, tag: v })} />
-      <label className="tb-bulk-due"><span>Due</span>
-        <input className="st-input" type="date" aria-label="Set due date on selected cards" onChange={(e) => { if (e.target.value) onApply({ fields: {}, due: e.target.value }); }} />
-      </label>
+      <DateField value="" label="Set due date on selected cards" placeholder="Due" className="tb-bulk-due" onChange={(due) => { if (due) onApply({ fields: {}, due }); }} />
       <Menu label="Move selected cards to column" trigger={<span>Move to</span>} entries={lists.map((l) => ({ value: l.id, label: l.title }))} width={220} className="tb-bulk-menu"
         onSelect={(v) => onApply({ fields: {}, listId: v })} />
       <Button icon={Archive} aria-label="Archive selected cards" onClick={onArchive}>Archive</Button>

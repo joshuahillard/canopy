@@ -78,7 +78,7 @@ function convert(rec) {
   switch (rec.type) {
     case "system":
       return rec.subtype === "init"
-        ? [{ type: "init", claudeSessionId: rec.session_id, model: rec.model }]
+        ? [{ type: "init", claudeSessionId: rec.session_id, model: rec.model, skills: Array.isArray(rec.skills) ? rec.skills : [], slashCommands: Array.isArray(rec.slash_commands) ? rec.slash_commands : [] }]
         : [];
     case "stream_event": {
       const ev = rec.event;

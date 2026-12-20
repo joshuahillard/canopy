@@ -22,7 +22,8 @@ function CarlWalk({ carl }: { carl: NonNullable<Carl> }) {
 }
 
 function Row({ b, now, indent, index, carl, onOpen }: { b: Branch; now: number; indent: number; index: number; carl: Carl; onOpen: (id: string) => void }) {
-  const took = shortAge(Math.max(0, (b.end ?? now) - b.start));
+  const ms = (b.end ?? now) - b.start;
+  const took = ms >= 1000 ? shortAge(ms) : null;
   const meta = [b.modelLabel === 'Model unknown' ? null : b.modelLabel, took, b.tokens > 0 ? tokensLabel(b.tokens) : null].filter(Boolean).join(' · ');
   const running = b.status === 'running';
   return <li className="relative">

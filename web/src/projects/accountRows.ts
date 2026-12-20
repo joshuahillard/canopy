@@ -1,10 +1,16 @@
 import { inFolder } from './folder.ts';
 
-export interface ForemanAccount { key: string; folder: string }
+export interface ForemanAccount { key: string; folder: string; open?: number; blocked?: number }
 export type WorkspaceAnswer = { workspace: false } | { workspace: true; root: string; accounts: ForemanAccount[] };
 export interface PickerRow { section: 'Recent' | 'All'; key: string; folder: string; note: string; root?: boolean }
 
 const DAY = 86_400_000;
+
+/** "3 open", or "3 open · 1 blocked"; empty when the server sent no counts. */
+export function countsNote(a: { open?: number; blocked?: number }): string {
+  if (a.open === undefined) return '';
+  return `${a.open} open${a.blocked ? ` · ${a.blocked} blocked` : ''}`;
+}
 
 /** "Last chat today", "Last chat 3 days ago" or "No chats yet". */
 export function lastChatNote(updated: string | null, now = Date.now()): string {
@@ -19,7 +25,7 @@ export function lastChatNote(updated: string | null, now = Date.now()): string {
 export function pickerRows(root: string, accounts: ForemanAccount[], sessions: Array<{ cwd: string; updated: string }>, query: string, now = Date.now()): PickerRow[] {
   const last = (folder: string) => sessions.filter((s) => inFolder(s.cwd, folder)).reduce<string | null>((m, s) => (!m || s.updated > m ? s.updated : m), null);
   const rows = accounts.map((a) => ({ a, at: last(a.folder) }));
-  const row = (section: PickerRow['section'], r: { a: ForemanAccount; at: string | null }): PickerRow => ({ section, key: r.a.key, folder: r.a.folder, note: lastChatNote(r.at, now) });
+  const row = (section: PickerRow['section'], r: { a: ForemanAccount; at: string | null }): PickerRow => ({ section, key: r.a.key, folder: r.a.folder, note: [lastChatNote(r.at, now), countsNote(r.a)].filter(Boolean).join(' · ') });
   const q = query.trim().toLowerCase();
   if (q) return rows.filter((r) => r.a.key.toLowerCase().includes(q)).map((r) => row('All', r));
   const recent = rows.filter((r) => r.at).sort((x, y) => y.at!.localeCompare(x.at!)).slice(0, 3);

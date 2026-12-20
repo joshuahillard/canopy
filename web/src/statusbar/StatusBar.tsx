@@ -47,7 +47,7 @@ export function StatusBar({ session, state, account, mask, termOpen, onToggleTer
   ] : [];
   return <footer data-testid="status-bar" className="aw-statusbar" aria-label="Status bar">
     <Pop testId="model-button" popId="model-popover" label="Chat details"
-      trigger={<>{current && <BrandLogo kind={logoFor(model, engineOf(model))} size={13} />}<span>{current ? modelLabel(model) : 'No chat'}</span></>}>
+      trigger={<>{current && <BrandLogo kind={logoFor(model, engineOf(model))} size={13} />}<span>{model ? modelLabel(model) : 'No chat'}</span></>}>
       {current ? <dl className="aw-sb-facts" title={ESTIMATED_COST_BASIS}>
         {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
       </dl> : <p className="aw-sb-note">No chat is open.</p>}

@@ -1,4 +1,4 @@
-// document.title tracks Archived, Automations, and Canopy views after leaving the archived filter.
+// document.title tracks the open page: New chat, Settings (archived link), Seasons, and a Canopy.
 // Run after `cd web && npm run build`: web/node_modules/.bin/playwright test e2e/window-title.spec.mjs --reporter=line
 import { test, expect } from '../web/node_modules/@playwright/test/index.mjs';
 import fs from 'node:fs';
@@ -33,12 +33,15 @@ test.afterAll(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('title leaves Archived when opening Automations or a Canopy', async ({ page }) => {
+test('title follows the page: New chat, Settings, Seasons, Canopy', async ({ page }) => {
   await page.addInitScript(() => { localStorage.setItem('canopy.seeded', '1'); });
+  await page.goto(`${base}/?view=home`);
+  await expect.poll(() => page.title()).toBe('New chat - Canopy');
   await page.goto(`${base}/?view=archived`);
-  await expect.poll(() => page.title()).toBe('Archived - Canopy');
-  await page.getByRole('button', { name: 'Automations', exact: true }).click();
-  await expect.poll(() => page.title()).toMatch(/^(Automations|Garden) - Canopy$/);
+  await expect.poll(() => page.title()).toBe('Settings - Canopy');
+  await page.goto(`${base}/?view=home`);
+  await page.locator('[data-nav-id="automations"]').click();
+  await expect.poll(() => page.title()).toBe('Seasons - Canopy');
   await page.goto(`${base}/?view=canopy&id=garden`);
   await expect.poll(() => page.title()).toBe('Garden - Canopy');
 });

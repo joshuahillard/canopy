@@ -12,11 +12,11 @@ globalThis.fetch = async (url, init) => {
   return { ok: true, json: async () => (isList ? [conn(signedIn)] : { pending: false }) };
 };
 
-test('github and linear are not rail buttons; the Inbox nav opens the Inbox page', () => {
+test('connectors are not nav buttons; the Inbox nav opens the Inbox page', () => {
   const src = readFileSync(new URL('./Sidebar.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /title="Health"/);
-  assert.match(src, /c\.id !== 'github' && c\.id !== 'linear'/);
-  assert.match(src, /title="Inbox" onClick=\{\(\) => openInbox\(\)\}/);
+  assert.doesNotMatch(src, /useConnectors|ConnectorIcon/);
+  assert.match(src, /item\('inbox', Inbox, 'Inbox', \(\) => openInbox\(\)/);
 });
 
 test('settings rail is grouped App, Agents, Workspace and has Inbox and Archive', () => {
@@ -28,16 +28,16 @@ test('settings rail is grouped App, Agents, Workspace and has Inbox and Archive'
   assert.match(settings, /id: 'health'|health: \{ label: 'Health'/);
 });
 
-test('old github and linear links redirect to the Inbox tabs', async () => {
+test('old github and linear links redirect to the Inbox tabs, and the section aliases stay in Settings', async () => {
   globalThis.location = { search: '' };
   const { legacyInboxTab, readInboxRoute } = await import('./inbox/route.ts');
   assert.equal(legacyInboxTab('?view=linear'), 'linear');
   assert.equal(legacyInboxTab('?view=github'), 'github');
-  assert.equal(legacyInboxTab('?view=settings&section=github'), 'github');
+  assert.equal(legacyInboxTab('?view=settings&section=github'), null);
   assert.equal(legacyInboxTab('?view=settings&section=appearance'), null);
   const closed = { open: false, tab: 'github' };
   assert.deepEqual(readInboxRoute('?view=linear', closed), { open: true, tab: 'linear' });
-  assert.deepEqual(readInboxRoute('?view=settings&section=github', closed), { open: true, tab: 'github' });
+  assert.deepEqual(readInboxRoute('?view=settings&section=github', closed), { open: false, tab: 'github' });
   assert.deepEqual(readInboxRoute('?view=inbox&tab=linear', closed), { open: true, tab: 'linear' });
   assert.deepEqual(readInboxRoute('?view=inbox&tab=bogus', { open: false, tab: 'linear' }), { open: true, tab: 'linear' });
   assert.deepEqual(readInboxRoute('?view=chats', { open: true, tab: 'linear' }), { open: false, tab: 'linear' });
