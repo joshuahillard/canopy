@@ -73,17 +73,17 @@ test('the project page lists its chats and automations and opens one in the edit
   if (process.env.SHOTS) await page.screenshot({ path: path.join(SHOTS, 'opened-2560x1440.png') });
 });
 
-test('New automation opens the template gallery, then drafts in the project folder', async ({ page }) => {
+test('New season opens the template gallery, then drafts in the project folder', async ({ page }) => {
   await seed(page);
   const tree = await openPage(page);
-  await tree.getByRole('button', { name: 'New automation' }).click();
-  await expect(page.getByRole('heading', { name: 'New automation' })).toBeVisible();
+  await tree.getByRole('button', { name: 'New season' }).click();
+  await expect(page.getByRole('heading', { name: 'New season' })).toBeVisible();
   if (process.env.SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, 'gallery-1712x1000.png') }); }
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await expect(page.getByText(path.basename(folder)).last()).toBeVisible();
 });
 
-test('hover actions pause an automation and Run now needs a second step; the last run links its chat', async ({ page }) => {
+test('hover actions pause and enable a season; a row opens it on the Seasons page', async ({ page }) => {
   await seed(page);
   const tree = await openPage(page);
   const row = tree.locator('.group').filter({ hasText: 'Nightly cleanup' });
@@ -93,18 +93,14 @@ test('hover actions pause an automation and Run now needs a second step; the las
   await row.hover();
   await row.getByRole('button', { name: 'Pause' }).click();
   await expect(row.getByText(/Paused/)).toBeVisible();
-  const runs = [];
-  await page.route('**/api/automations/*/run', (route) => { runs.push(route.request().url()); return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); });
+  // Running belongs to the Seasons page; the project list has no Run now.
   const recap = tree.locator('.group').filter({ hasText: 'Weekly recap' });
   await recap.hover();
-  await recap.getByRole('button', { name: 'Run now' }).click();
-  expect(runs).toEqual([]);
-  await expect(recap.getByRole('button', { name: 'Confirm run' })).toBeVisible();
-  if (process.env.SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, 'confirm-1712x1000.png') }); }
-  await recap.getByRole('button', { name: 'Confirm run' }).click();
-  await expect.poll(() => runs.length).toBe(1);
-  await expect(recap.getByText(/Running/)).toBeVisible();
-  if (process.env.SHOTS) await page.screenshot({ path: path.join(SHOTS, 'running-1712x1000.png') });
+  await expect(recap.getByRole('button', { name: 'Run now' })).toHaveCount(0);
+  await recap.getByRole('button', { name: /Weekly recap/ }).click();
+  await expect(page).toHaveURL(/view=automations&id=/);
+  await expect(page.getByRole('textbox', { name: /name/i }).first()).toHaveValue('Weekly recap');
+  if (process.env.SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, 'season-1712x1000.png') }); }
 });
 
 test('the last run shows its chat as a link, or says the chat was removed', async ({ page }) => {

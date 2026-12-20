@@ -85,7 +85,8 @@ async function deleteByMenu(page, label) {
 
 test('board page opens from the sidebar and shows the vault board', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
-  await page.getByRole('button', { name: 'Board' }).first().click();
+  await page.locator('[data-nav-fold="apps"]').click();
+  await page.locator('[data-nav-id="board"]').click();
   await expect(page).toHaveURL(/view=board/);
   await expect(page.getByRole('heading', { name: 'E2E Board' })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Backlog' }).getByRole('listitem')).toHaveCount(3);

@@ -546,7 +546,7 @@ export function Sidebar(p: {
           {navCompact ? (
             <NavItem id="search" icon={Search} label="Search" current={false} compact onClick={p.onSearch} />
           ) : (
-            <Button icon={Search} data-nav data-nav-id="search" aria-label="Search" title="Search" onClick={p.onSearch} className="aw-nav-btn">
+            <Button icon={Search} data-nav data-nav-id="search" title="Search" onClick={p.onSearch} className="aw-nav-btn">
               <span className="aw-nav-label text-text-2">Search</span>
               {p.searchKeys && <span className="aw-nav-kbd">{p.searchKeys}</span>}
             </Button>

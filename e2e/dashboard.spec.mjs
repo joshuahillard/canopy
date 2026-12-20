@@ -84,7 +84,7 @@ const edit = async (page) => {
   await page.getByRole('menuitem', { name: 'Edit dashboard' }).click();
 };
 const open = async (page, layout = 'Overview') => {
-  await page.goto(`${base}/?view=home`);
+  await page.goto(`${base}/?view=dashboard`);
   await pickLayout(page, layout);
   if (layout === 'Cost') await expect(page.locator('[data-widget="costToday"]')).toBeVisible();
   else await expect(page.locator('[data-widget="usageGraph"] .dg-bg-cell').first()).toBeVisible();
@@ -284,7 +284,7 @@ test.describe('light theme', () => {
 });
 
 test('layout menu lists Overview and Cost, not Everything; Overview has no cost widgets and Cost has them', async ({ page }) => {
-  await page.goto(`${base}/?view=home`);
+  await page.goto(`${base}/?view=dashboard`);
   await page.getByRole('button', { name: 'Layout and edit' }).click();
   await expect(page.getByRole('menuitemradio', { name: 'Overview' })).toBeVisible();
   await expect(page.getByRole('menuitemradio', { name: 'Cost' })).toBeVisible();
@@ -307,7 +307,7 @@ test('layout menu lists Overview and Cost, not Everything; Overview has no cost 
 });
 
 test('layout menu works from the keyboard: focus, arrows, Tab and Shift+Tab leave in order, a pick returns focus', async ({ page }) => {
-  await page.goto(`${base}/?view=home`);
+  await page.goto(`${base}/?view=dashboard`);
   await expect(page.locator('[data-widget="usageGraph"] .dg-bg-cell').first()).toBeVisible();
   const trigger = page.getByRole('button', { name: 'Layout and edit' });
   const items = page.getByRole('menuitemradio');
@@ -355,7 +355,7 @@ test('a saved layout with active Everything loads as Overview', async ({ page })
       localStorage.setItem('canopy.dashboard.layouts.v1', JSON.stringify({ active: 'Everything', saved: {} }));
     }
   });
-  await page.goto(`${base}/?view=home`);
+  await page.goto(`${base}/?view=dashboard`);
   await expect(page.locator('[data-widget="usageGraph"]')).toBeVisible();
   for (const id of COST_WIDGETS) await expect(page.locator(`[data-widget="${id}"]`)).toHaveCount(0);
   await page.getByRole('button', { name: 'Layout and edit' }).click();
@@ -451,7 +451,7 @@ test('a machine with no agent history says so', async ({ page }) => {
   process.env.CLAUDE_PROJECTS = empty;
   process.env.CODEX_SESSIONS = empty;
   process.env.CANOPY_USAGE_CACHE = path.join(empty, 'cache.json');
-  await page.goto(`${base}/?view=home`);
+  await page.goto(`${base}/?view=dashboard`);
   await pickLayout(page, 'Overview');
   await expect(page.locator('[data-widget="usageGraph"]')).toContainText('No agent history on this computer yet', { timeout: 15_000 });
   await expect(page.locator('[data-widget="models"]')).toContainText('No agent history on this computer yet');

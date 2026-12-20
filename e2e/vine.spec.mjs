@@ -175,12 +175,6 @@ test.describe('working chat shimmer', () => {
     await expect(row).toBeVisible();
     await expect(row.locator('[data-shimmer]').first()).toBeVisible();
     await expect(row.locator('.cn-dot.is-busy')).toHaveCount(1);
-    const card = page.getByRole('group', { name: 'Chats working' });
-    await expect(card).toBeVisible();
-    await expect(card.getByText('Working', { exact: true })).toBeVisible();
-    await expect(card.getByRole('img', { name: /^\d+ chats? working$/ })).toBeVisible();
-    const rows = await card.locator('button').count();
-    expect(await card.locator('svg.cm-bloom').count(), 'one plant mark per working row, none duplicated').toBe(rows);
-    expect(await card.locator('svg.duck-waddling').count(), 'one waddling duck per working row').toBe(rows);
+    await expect(row).toHaveAttribute('data-status', 'working');
   });
 });

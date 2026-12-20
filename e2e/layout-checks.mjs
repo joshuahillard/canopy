@@ -77,10 +77,6 @@ export const noOverlap = (page, a, b) => page.evaluate(([sa, sb]) => {
   return bad.slice(0, 5);
 }, [a, b]);
 
-export const tabWidths = (page, selector = '.aw-tabbar button.aw-tab[role="tab"]', min = 120, max = 200) => page.evaluate(([s, lo, hi]) =>
-  [...document.querySelectorAll(s)].map((e) => [e, e.getBoundingClientRect().width]).filter(([, w]) => w > 0 && (w < lo - 0.5 || w > hi + 0.5))
-    .map(([e, w]) => `tab "${e.textContent.trim().slice(0, 25)}" is ${w.toFixed(1)} px (want ${lo} to ${hi})`), [selector, min, max]);
-
 /** Every `inner` inside an `outer` stays within the outer box. */
 export const fitsInside = (page, inner, outer) => page.evaluate(([i, o]) => {
   const bad = [];

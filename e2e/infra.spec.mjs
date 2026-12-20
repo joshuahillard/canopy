@@ -133,9 +133,10 @@ test('Work Memory day opens even when filters match no system', async ({ page })
 
 test('Forest opened from Infrastructure stays open', async ({ page }) => {
   await open(page);
-  await page.locator('button[data-nav][title="Forest"]').click();
-  await expect(page.locator('button[data-nav][title="Forest"]')).toHaveAttribute('aria-current', 'page');
-  await expect(page.locator('button[data-nav][title="Infrastructure"]')).not.toHaveAttribute('aria-current', 'page');
+  await page.locator('[data-nav-fold="apps"]').click();
+  await page.locator('[data-nav-id="forest"]').click();
+  await expect(page.locator('[data-nav-id="forest"]')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('[data-nav-id="infra"]')).not.toHaveAttribute('aria-current', 'page');
   expect(new URL(page.url()).searchParams.get('view')).toBe('forest');
 });
 
@@ -232,6 +233,7 @@ test('actions: Run now confirms inline, Pause confirms in a dialog, Snooze picks
 
 test('cues: failed cards carry the status edge, the nav row and tab show the attention count', async ({ page }) => {
   await open(page);
+  await page.locator('[data-nav-fold="apps"]').click();
   await expect(page.locator('[data-card="job:backup-failed"].cue-failed')).toBeVisible();
   await expect(page.getByRole('radio', { name: new RegExp(`^Systems ${attention()}`) })).toBeVisible();
   await expect(page.getByRole('navigation').getByText(String(attention()), { exact: true }).first()).toBeVisible();

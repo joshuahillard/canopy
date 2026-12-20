@@ -32,28 +32,26 @@ test('the app opens on the new-chat view with the composer focused', async ({ pa
   await page.screenshot({ path: path.join(os.tmpdir(), 'canopy-default', 'start-e2e.png') }).catch(() => {});
 });
 
-test('Home stays reachable and ?view=home skips the new-chat view', async ({ page }) => {
+test('Home is the composer and the stats page is ?view=dashboard', async ({ page }) => {
+  await page.goto(`${base}/?view=dashboard`);
+  await expect(page.getByRole('region', { name: /What should we work on/ })).toHaveCount(0);
   await page.goto(`${base}/?view=home`);
-  await expect(page.getByRole('region', { name: /What should we work on/ })).toHaveCount(0);
-  await page.goto(base);
-  await page.getByRole('button', { name: 'Canopy home' }).first().click();
-  await expect(page.getByRole('region', { name: /What should we work on/ })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: /What should we work on/ })).toBeVisible();
+  await page.goto(`${base}/?view=dashboard`);
+  await page.locator('[data-nav-id="new-chat"]').first().click();
+  await expect(page.getByRole('region', { name: /What should we work on/ })).toBeVisible();
 });
 
-test('Ctrl+N and the canopy:new-chat event open the new-chat view from Home', async ({ page }) => {
-  await page.goto(`${base}/?view=home`);
-  await expect(page.getByRole('button', { name: 'Canopy home' }).first()).toBeVisible();
-  await page.keyboard.press('ControlOrMeta+n');
-  await expect(page.getByRole('region', { name: /What should we work on/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Canopy home' }).first().click();
+test('Ctrl+N and the canopy:new-chat event open the new-chat view from the stats page', async ({ page }) => {
+  await page.goto(`${base}/?view=dashboard`);
   await expect(page.getByRole('region', { name: /What should we work on/ })).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd: 'C:/x/y' } })));
   await expect(page.getByRole('combobox', { name: 'Folder' })).toHaveValue('C:/x/y');
 });
 
 test('the shortcut sheet lists New chat with Ctrl+N', async ({ page }) => {
-  await page.goto(`${base}/?view=home`);
-  await expect(page.getByRole('button', { name: 'Canopy home' }).first()).toBeVisible();
+  await page.goto(`${base}/?view=dashboard`);
+  await expect(page.locator('[data-nav-id="new-chat"]').first()).toBeVisible();
   await page.keyboard.press('Shift+/');
   const sheet = page.getByRole('dialog');
   await expect(sheet).toContainText('New chat');
@@ -115,16 +113,16 @@ test('Enter on a focused engine tab selects the tab and leaves the model picker 
 });
 
 test('Escape that ends an IME composition does not cancel the new chat', async ({ page }) => {
-  await page.goto(`${base}/?view=home`);
-  await expect(page.getByRole('button', { name: 'Canopy home' }).first()).toBeVisible();
+  await page.goto(`${base}/?view=dashboard`);
+  await expect(page.locator('[data-nav-id="new-chat"]').first()).toBeVisible();
   await page.keyboard.press('ControlOrMeta+n');
   const region = page.getByRole('region', { name: /What should we work on/ });
   const prompt = page.getByLabel('First prompt');
   await expect(prompt).toBeFocused();
+  await prompt.fill('keep this');
   await prompt.dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true });
   await expect(region).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(region).toHaveCount(0);
+  await expect(prompt).toHaveValue('keep this');
 });
 
 test('Escape that ends an IME composition in the model search does not close the picker', async ({ page }) => {

@@ -175,7 +175,7 @@ test('slash inserts a saved prompt in the New chat box', async ({ page }) => {
 });
 
 test('? opens the shortcut sheet and j opens a chat', async ({ page }) => {
-  await page.goto(`${base}/?view=home`);
+  await page.goto(`${base}/?view=dashboard`);
   await expect(page.locator('[data-chat]').first()).toBeVisible();
   await page.keyboard.press('Shift+?');
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();

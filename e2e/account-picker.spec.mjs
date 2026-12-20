@@ -42,9 +42,8 @@ test.afterAll(async () => {
 
 async function newChatIn(page, folder) {
   await fetch(`${base}/api/projects`, { method: 'PUT', body: JSON.stringify({ id: localName(), folder }) });
+  // The project folder seeds the New chat composer on Home, which raises the account picker over the page for a workspace root.
   await page.goto(base);
-  // Home's composer may already show its own picker over the sidebar, so the click is dispatched on the button; the New chat page then replaces Home.
-  await page.getByRole('button', { name: /^New chat in / }).dispatchEvent('click');
 }
 const picker = (page) => page.getByRole('dialog', { name: 'Choose an account' });
 const folderBox = (page) => page.getByLabel('Folder', { exact: true });
@@ -89,7 +88,9 @@ test('Esc cancels the new chat', async ({ page }) => {
   await expect(picker(page)).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(picker(page)).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'What should we work on?' })).toHaveCount(0);
+  // Home is the composer, so cancelling leaves it on screen with no chat started.
+  await expect(page.getByRole('heading', { name: 'What should we work on?' })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('chat')).toBeNull();
 });
 
 test('a folder that is not a workspace shows no picker', async ({ page }) => {

@@ -200,7 +200,8 @@ test('Home to chat to Board, then Back twice returns to the chat and Home', asyn
   await page.locator(`[data-chat="${SMALL}"]`).first().click();
   await expect(page).toHaveURL(new RegExp(encodeURIComponent(SMALL)));
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/core release notes/i);
-  await page.getByRole('navigation', { name: 'Canopy' }).getByRole('button', { name: /Board/ }).click();
+  await page.locator('[data-nav-fold="apps"]').click();
+  await page.locator('[data-nav-id="board"]').click();
   await expect(page).toHaveURL(/view=board/);
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(encodeURIComponent(SMALL)));
