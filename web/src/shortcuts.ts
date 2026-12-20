@@ -22,7 +22,7 @@ export type Overrides = Partial<Record<ActionId, string>>;
 export const DEFAULT_BINDINGS: Binding[] = [
   { id: 'app.settings', label: 'Settings', group: 'App', keys: 'Mod+,' },
   { id: 'app.palette', label: 'Command palette', group: 'App', keys: 'Mod+K' },
-  { id: 'app.home', label: 'Home', group: 'App', keys: 'Mod+Shift+H' },
+  { id: 'app.home', label: 'Dashboard', group: 'App', keys: 'Mod+Shift+H' },
   { id: 'app.toggleCanopy', label: 'Toggle Canopy panel', group: 'App', keys: 'Mod+Alt+B' },
   { id: 'app.help', label: 'Keyboard shortcuts', group: 'App', keys: 'Shift+/' },
   { id: 'nav.next', label: 'Next chat in the list', group: 'Navigate', keys: 'J' },

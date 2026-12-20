@@ -36,3 +36,8 @@ test('outside click ignores the open trigger so its own click can close the dial
   assert.match(row.slice(row.indexOf('function ProjectMenu'), row.indexOf('const commitName')), /closest\?\.\(OPEN_TRIGGER\)/);
   assert.match(form, /closest\?\.\(OPEN_TRIGGER\)/);
 });
+
+test('the project page lists own chats newest first', () => {
+  const src = readFileSync(new URL('./pageData.ts', import.meta.url), 'utf8');
+  assert.match(src, /\.sort\(\(a, b\) => b\.last - a\.last\)/);
+});

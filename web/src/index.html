@@ -39,9 +39,6 @@
   d.style.setProperty('--aw-boot-cols', nav + 'px minmax(0, 1fr)' + (dock ? ' ' + dock + 'px' : ''));
   if (dock) d.dataset.bootDock = '1';
   if (chat) d.dataset.boot = 'chat';
-  var tabs = [];
-  try { tabs = JSON.parse(localStorage.getItem('canopy.tabs') || '[]') || []; } catch (e) {}
-  if (!q.get('chat') && !tabs.length && w >= 900) d.dataset.bootTabs = 'none';
 })();
 </script>
 <!-- The body font loads with the page, not after first paint, so text does not reflow when it swaps in. -->
@@ -50,7 +47,19 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to main content</a>
-<script>document.querySelector('.skip-link').addEventListener('click', function () { var m = document.getElementById('main'); if (m) m.focus(); });</script>
+<script>
+(function () {
+  var skip = document.querySelector('.skip-link');
+  skip.addEventListener('click', function () { var m = document.getElementById('main'); if (m) m.focus(); });
+  // The composer takes focus on load; the first Tab still starts at the skip link.
+  function first(e) {
+    if (['Shift', 'Control', 'Alt', 'Meta'].indexOf(e.key) >= 0) return;
+    removeEventListener('keydown', first, true); removeEventListener('pointerdown', first, true);
+    if (e.type === 'keydown' && e.key === 'Tab' && !e.shiftKey && document.activeElement !== skip) { e.preventDefault(); skip.focus(); }
+  }
+  addEventListener('keydown', first, true); addEventListener('pointerdown', first, true);
+})();
+</script>
 <!--
 VISUAL SYSTEM (Canopy): a dark Cupertino-style page. Window #0b0b0c, page #111113, raised #18181b, hover #202024.
 One hairline rgba(255,255,255,0.08). Text #ededef, muted #a0a0a8, faint #6e6e76. Accent fill #215ed7, accent text #6d91e6.
@@ -69,7 +78,6 @@ Boot skeleton: src/ui/boot.css. main.tsx draws the same blocks while a page chun
       <span class="aw-sk aw-boot-row"></span><span class="aw-sk aw-boot-row"></span><span class="aw-sk aw-boot-row"></span>
     </div>
     <div class="aw-boot-center">
-      <div class="aw-boot-tabs" aria-hidden="true"><span class="aw-sk" style="width:120px"></span></div>
       <div class="aw-boot-home" aria-hidden="true">
         <span class="aw-sk aw-boot-title"></span><span class="aw-sk aw-boot-sub"></span>
         <div class="aw-boot-tiles"><span></span><span></span><span></span><span></span></div>

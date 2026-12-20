@@ -256,8 +256,8 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
       </div>
     );
   } else if (connected === false) body = <p className="p-3 text-[var(--text-2)]">{name} is not connected. Use Add connector to set it up.</p>;
-  else if (!list && listError) body = <p role="alert" className="p-3 text-[var(--text-2)]">{listError}</p>;
-  else if (shownError) body = <p role="alert" className="p-3 text-[var(--text-2)]">{shownError} <Button onClick={() => setReload((n) => n + 1)}>Retry</Button></p>;
+  else if (!list && listError) body = <p role="alert" className="min-w-0 p-3 text-[var(--text-2)] [overflow-wrap:anywhere]">{listError}</p>;
+  else if (shownError) body = <p role="alert" className="min-w-0 p-3 text-[var(--text-2)] [overflow-wrap:anywhere]">{shownError} <Button onClick={() => setReload((n) => n + 1)}>Retry</Button></p>;
   else if (!items) body = <p role="status" className="p-3 text-[var(--text-2)]">Loading</p>;
   else if (!shown.length) body = <p className="p-3 text-[var(--text-2)]">No matching items.</p>;
   else body = shown.map((i) => <InboxMiniCard key={inboxKey(i)} item={i} active={current ? inboxKey(i) === inboxKey(current) : false} unseen={isInboxItemUnseen(seen, i)} onSelect={() => setSelected(inboxKey(i))} />);

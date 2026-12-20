@@ -113,3 +113,6 @@
 /* foreman lane */
 /* Palette list height: the 60vh it had, held to what fits under the overlay's 12vh top gap and its search and footer rows, so the last row is never cut off. */
 :root { --pal-list-max: min(60vh, calc(88vh - 9rem)); }
+
+/* nav lane */
+:root { --nav-gap: 2px; --nav-dot: 8px; --nav-chip-max: 96px; --nav-profile-h: 44px; --nav-avatar: 28px; --nav-nest-indent: 18px; }

@@ -263,6 +263,7 @@ export function Settings({ open, onClose, settings, onChange, state, section: re
   const still = useReducedMotion();
   const key = ALIASES[requested ?? ''] ?? requested;
   const section: Section = key && key in SECTIONS ? (key as Section) : 'appearance';
+  const unknownSection = !!requested && !(key && key in SECTIONS);
   // The dialog opens on the selected tab, so only that tab looks selected and focused.
   const focusSelected = useRef<() => void>(() => {});
   focusSelected.current = () => document.getElementById(`st-tab-${section}`)?.focus();
@@ -279,6 +280,7 @@ export function Settings({ open, onClose, settings, onChange, state, section: re
             <h3 className="text-[length:var(--fs-title)] font-semibold text-text">{SECTIONS[section].label}</h3>
             <IconButton icon={X} label="Close settings" onClick={onClose} />
           </div>
+          {unknownSection && <p role="status" className="text-[length:var(--fs-body)] text-text-2">There is no Settings section named "{requested}". Showing Appearance.</p>}
           {section === 'appearance' && <Appearance settings={settings} onChange={onChange} />}
           {section === 'providers' && <ProvidersSection settings={settings} onChange={onChange} />}
           {section === 'inbox' && <InboxSettings />}
@@ -292,7 +294,7 @@ export function Settings({ open, onClose, settings, onChange, state, section: re
           {section === 'health' && <HealthPage embedded />}
           {section === 'onboarding' && (
             <div className="flex flex-col items-start gap-3">
-              <p className="text-[13px] text-text-2">Run the tour and starter board again.</p>
+              <p className="text-[length:var(--fs-body)] text-text-2">Run the tour and starter board again.</p>
               <Button onClick={() => { location.search = '?setup=1'; }}>Run onboarding again</Button>
             </div>
           )}

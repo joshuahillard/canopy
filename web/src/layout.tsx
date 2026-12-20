@@ -2,7 +2,7 @@
 // Drag a divider to resize within limits; collapse any column the way the Canopy panel collapses.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { MessagesSquare, PanelLeftOpen } from 'lucide-react';
+import { PanelLeftOpen } from 'lucide-react';
 import { IconButton } from './ui';
 
 export interface Layout {
@@ -212,22 +212,12 @@ export function Splitter({ left, label, value, min, max, grow = 1, onChange, onD
   );
 }
 
-/** Bring back fully collapsed columns (not used for rail or drawer modes). */
-export function ReopenRail({ layout, onChange, geom, onOpenListDrawer }: {
-  layout: Layout;
-  onChange: (p: Partial<Layout>) => void;
-  geom: ShellGeometry;
-  onOpenListDrawer?: () => void;
-}) {
-  const showNav = !layout.navOpen;
-  const showListDrawer = geom.listDrawer && !!onOpenListDrawer;
-  if (!showNav && !showListDrawer) return null;
+/** Bring back a fully collapsed menu (not used for rail mode). */
+export function ReopenRail({ layout, onChange }: { layout: Layout; onChange: (p: Partial<Layout>) => void }) {
+  if (layout.navOpen) return null;
   return (
     <div className="aw-reopen-rail">
-      {showNav && <IconButton className="aw-reopen-btn" icon={PanelLeftOpen} label="Show sidebar" onClick={() => onChange({ navOpen: true })} />}
-      {showListDrawer && (
-        <IconButton className="aw-reopen-btn" icon={MessagesSquare} label="Open chat list" onClick={onOpenListDrawer} />
-      )}
+      <IconButton className="aw-reopen-btn" icon={PanelLeftOpen} label="Show sidebar" onClick={() => onChange({ navOpen: true })} />
     </div>
   );
 }

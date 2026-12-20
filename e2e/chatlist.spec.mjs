@@ -69,6 +69,8 @@ test('the list is one Tab stop; arrows, Home and End move between rows', async (
   await expect(page.locator('nav[aria-label="Canopy"] [data-more][tabindex="0"]')).toHaveCount(0);
   const stops = await list(page).evaluate((el) => [...el.querySelectorAll('[data-chat],[data-more]')].filter((e) => e.tabIndex >= 0).length);
   expect(stops).toBe(1);
+  // index.html sends the very first Tab to the skip link, so spend it before focusing the list.
+  await page.keyboard.press('Tab');
   await tabbable.focus();
   await expect(page.locator('[data-chat]:focus')).toHaveCount(1);
   const start = await page.locator('[data-chat]:focus').getAttribute('data-chat');
@@ -102,26 +104,30 @@ test('the list is newest first', async ({ page }) => {
   for (let i = 1; i < batch.length; i++) expect(batch[i]).toBeLessThanOrEqual(batch[i - 1]);
 });
 
-test('the search box shows a focus ring for keyboard focus', async ({ page }) => {
+test('the Search row shows a focus ring for keyboard focus', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(base);
-  await page.getByRole('button', { name: 'Search conversations' }).click();
-  await page.getByRole('searchbox', { name: 'Search conversations' }).focus();
-  await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
-  const outline = await page.locator('.aw-list-search').evaluate((el) => getComputedStyle(el).outlineStyle);
+  await page.locator('[data-nav-id="new-chat"]').focus();
+  await page.keyboard.press('Tab');
+  const search = page.locator('[data-nav-id="search"]');
+  await expect(search).toBeFocused();
+  // Buttons draw their ring on ::before (ui/buttons.css).
+  const outline = await search.evaluate((el) => getComputedStyle(el, '::before').outlineStyle);
   expect(outline).toBe('solid');
 });
 
-test('nav has no Archived or Starred button, and Inbox then Chats returns to the chat list', async ({ page }) => {
+test('nav has no Archived or Starred button, and Inbox then New chat returns to the composer with Recents kept', async ({ page }) => {
   await page.setViewportSize({ width: 1712, height: 1000 });
   await page.goto(base);
   await expect(page.locator('[data-chat]').first()).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('[data-nav][title="Archived"], [data-nav][title="Starred"]')).toHaveCount(0);
-  await page.locator('[data-nav][title="Inbox"]').click();
-  await expect(page.locator('[data-nav][title="Inbox"]')).toHaveAttribute('aria-current', 'page');
-  await page.locator('[data-nav][title="Chats"]').click();
-  await expect(page.locator('[data-nav][title="Chats"]')).toHaveAttribute('aria-current', 'page');
-  await expect(page.locator('[data-chat]').first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText('Projects', { exact: true })).toBeVisible();
+  await page.locator('[data-nav-id="inbox"]').click();
+  await expect(page.locator('[data-nav-id="inbox"]')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('[data-nav-recents] [data-chat]').first()).toBeVisible();
+  await page.locator('[data-nav-id="new-chat"]').click();
+  await expect(page.locator('[data-nav-id="new-chat"]')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('[data-nav-id="inbox"]')).not.toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('[data-nav-recents]').getByText('Recents')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Projects', exact: true })).toBeVisible();
 });

@@ -57,13 +57,31 @@ test('a chat that works and then waits on a permission shows as waiting, with or
   assert.equal(mergeLive({ sessions: {} }, [live])[0].status, 'waiting');
 });
 
-test('compact rail has New project and Project settings, and the project count is not gated on busy', async () => {
+test('the project row has settings, a count that is not gated on busy, and marks the open page', async () => {
   const { readFileSync } = await import('node:fs');
   const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
   const side = read('./Sidebar.tsx'), row = read('./projects/ProjectRow.tsx');
-  assert.match(side, /navCompact && serverProjects\.available && \(\s*<div[^>]*>\s*<IconButton icon=\{Plus\} label="New project"/);
-  assert.match(row, /p\.compact && p\.selected[\s\S]*?label=\{`Project settings for \$\{x\.name\}`\}/);
+  assert.match(row, /label=\{`Project settings for \$\{x\.name\}`\}/);
+  assert.match(row, /aria-current=\{p\.selected \? 'page' : undefined\}/);
   assert.doesNotMatch(row, /!p\.busy && p\.count/);
   assert.doesNotMatch(side, /!busy && <Count/);
   assert.doesNotMatch(row + read('./sidebarMenus.tsx'), /text-\[12px\] tabular-nums/);
+});
+
+test('a project row opens only the project page and counts chats in nested projects', async () => {
+  const { readFileSync } = await import('node:fs');
+  const side = readFileSync(new URL('./Sidebar.tsx', import.meta.url), 'utf8');
+  assert.match(side, /onSelect=\{\(\) => \{ if \(f\) openProjectPage\(f\); \}\}/);
+  assert.match(side, /rows\.filter\(\(r\) => inProject\(r, x\)\)/);
+  assert.doesNotMatch(side, /inClosestProject/);
+});
+
+test('mergeLive carries the connector account: the live row first, then the hook session', () => {
+  const t = (ms) => new Date(ms).toISOString();
+  const hook = { key: 'h:1', host: 'h', session_id: 's1', cwd: '/p', project: 'p', started: t(1000), last_seen: t(3000), ask: 'hi', account: 'a2', trail: [], current_tool: null };
+  const live = { id: 'L1', host: 'h', claudeSessionId: 's1', cwd: '/p', created: t(1000), updated: t(3000), account: 'a1' };
+  assert.equal(mergeLive({ sessions: { 'h:1': hook } }, [live])[0].account, 'a1');
+  assert.equal(mergeLive({ sessions: { 'h:1': hook } }, [{ ...live, account: null }])[0].account, 'a2');
+  assert.equal(mergeLive({ sessions: { 'h:1': hook } }, [])[0].account, 'a2');
+  assert.equal(mergeLive({ sessions: {} }, [{ ...live, claudeSessionId: null, account: undefined }])[0].account, undefined);
 });

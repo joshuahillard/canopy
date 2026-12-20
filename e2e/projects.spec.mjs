@@ -49,6 +49,9 @@ test.afterAll(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+// The A1 sidebar starts with the Projects fold closed; these tests need the rows.
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem('canopy.navProjects', '1')); });
+
 const main = (page) => page.getByRole('button', { name: new RegExp(`^${localProject.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) });
 const shot = async (page, name) => { if (process.env.PROJECTS_SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}-${process.env.PROJECTS_THEME ?? 'dark'}.png`) }); };
 
@@ -138,42 +141,41 @@ test('delete asks first and leaves the folder alone', async ({ page }) => {
   expect(fs.existsSync(folder)).toBe(true);
 });
 
-test('a machine project nests only the chats inside its folder', async ({ page }) => {
-  await page.goto(base);
-  await page.getByRole('button', { name: /^Home base/ }).click();
-  const group = page.locator('.aw-proj', { hasText: 'Home base' }).locator('xpath=..');
-  await expect(group.getByText('Inside folder chat')).toBeVisible();
-  await expect(group.getByText('Plan the release')).toHaveCount(0);
-  await expect(page.getByText('Plan the release').first()).toBeVisible();
-});
-
-test('the chevron folds a project and the fold is remembered', async ({ page }) => {
-  await page.goto(base);
-  const group = page.locator('.aw-proj', { hasText: 'Home base' }).locator('xpath=..');
-  await expect(group.getByText('Inside folder chat')).toBeVisible();
-  await group.getByRole('button', { name: /^Collapse Home base/ }).click();
-  await expect(group.getByText('Inside folder chat')).toHaveCount(0);
-  await page.reload();
-  await expect(page.locator('.aw-proj', { hasText: 'Home base' }).locator('xpath=..').getByText('Inside folder chat')).toHaveCount(0);
-  await page.locator('.aw-proj', { hasText: 'Home base' }).getByRole('button', { name: /^Expand Home base/ }).click();
-  await expect(page.getByText('Inside folder chat').first()).toBeVisible();
-});
-
-test('All chats sits in the Projects heading once a project is picked', async ({ page }) => {
+test('a project row opens its page with only the chats inside its folder, and Recents stays whole', async ({ page }) => {
   await page.goto(base);
   const nav = page.getByRole('navigation', { name: 'Canopy' });
-  await expect(nav.getByRole('button', { name: 'All chats' })).toHaveCount(0);
   await page.getByRole('button', { name: /^Home base/ }).click();
-  await nav.getByRole('button', { name: 'All chats' }).click();
+  await expect(page.getByRole('button', { name: /^Home base/ })).toHaveAttribute('aria-current', 'page');
+  const list = page.getByTestId('project-page').getByRole('list', { name: 'Home base chats' });
+  await expect(list.getByText('Inside folder chat')).toBeVisible();
+  await expect(list.getByText('Plan the release')).toHaveCount(0);
+  // Picking a project no longer filters Recents, and the project row has no chat tree of its own.
+  await expect(nav.getByRole('group', { name: 'Recents' }).getByText('Plan the release')).toBeVisible();
   await expect(nav.getByRole('button', { name: 'All chats' })).toHaveCount(0);
+  await expect(page.locator('.aw-proj', { hasText: 'Home base' }).getByRole('button', { name: /^(Collapse|Expand) Home base/ })).toHaveCount(0);
 });
 
-test('the + on the Projects heading creates a project; bad folders show the server message', async ({ page }) => {
+test('the Projects fold hides the project rows and the fold is remembered', async ({ page }) => {
+  await page.goto(base);
+  const fold = page.getByRole('button', { name: 'Projects', exact: true });
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('button', { name: /^Home base/ })).toBeVisible();
+  await fold.click();
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('button', { name: /^Home base/ })).toHaveCount(0);
+  await page.addInitScript(() => localStorage.removeItem('canopy.navProjects'));
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Projects', exact: true })).toHaveAttribute('aria-expanded', 'false');
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Home base/ })).toBeVisible();
+});
+
+test('the New project row in the Projects fold creates a project; bad folders show the server message', async ({ page }) => {
   const made = path.join(dir, 'Side quest');
   fs.mkdirSync(made);
   await page.goto(base);
   const plus = page.getByRole('button', { name: 'New project' });
-  await expect(plus).toHaveAttribute('title', 'New project');
+  await expect(plus).toContainText('New project');
   await plus.focus();
   await page.keyboard.press('Enter');
   const form = page.getByRole('dialog', { name: 'New project' });
@@ -191,7 +193,7 @@ test('the + on the Projects heading creates a project; bad folders show the serv
   await expect(form).toBeHidden();
   const row = page.getByRole('button', { name: /^Side quest/ });
   await expect(row).toBeVisible();
-  await expect(row).toHaveAttribute('aria-pressed', 'true');
+  await expect(row).toHaveAttribute('aria-current', 'page');
   await shot(page, 'projects-after-create');
   const saved = await (await fetch(`${base}/api/projects`)).json();
   expect(saved.projects.find((p) => p.name === 'Side quest')).toMatchObject({ host: localName(), color: 'coral', folder: made.split(path.sep).join('/') });

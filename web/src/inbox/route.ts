@@ -12,7 +12,6 @@ export function legacyInboxTab(search: string): InboxTab | null {
   const p = new URLSearchParams(search);
   const view = p.get('view');
   if (view === 'linear' || view === 'github') return view;
-  if (view === 'settings' && p.get('section') === 'github') return 'github';
   return null;
 }
 

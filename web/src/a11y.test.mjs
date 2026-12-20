@@ -207,7 +207,7 @@ test('animated shell, qol and sidebar css honor prefers-reduced-motion', () => {
   const block = (f) => readFileSync(join(SRC, f), 'utf8').split('@media (prefers-reduced-motion: reduce)').slice(1).join('\n');
   const qol = block('qol/qol.css');
   for (const s of ['.aw-toast', '.aw-reconnect', '.aw-tour', '.aw-findbar', '.aw-away', '.aw-bulkbar', '.aw-jump-flash', '.aw-tour-ring']) assert.ok(qol.includes(s), s);
-  assert.match(block('sidebar.css'), /\.aw-proj-chev svg \{ transition: none/);
+  assert.match(block('sidebar.css'), /\.aw-nav-chev svg \{ transition: none/);
   const shell = block('ui/shell.css');
   for (const s of ['.aw-tab::before', '.aw-splitter::after', '.aw-tb-btn', '.ph-bar-btn', 'details summary svg']) assert.ok(shell.includes(s), s);
 });

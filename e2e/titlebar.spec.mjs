@@ -53,7 +53,7 @@ test('desktop controls sit in the shared top row with no strip of their own', as
   expect(await bar.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
 });
 
-test('blank space in the top row drags and double-click maximizes; tabs do not', async ({ page }) => {
+test('blank space in the top row drags and double-click maximizes; the nav body does not', async ({ page }) => {
   await desktop(page);
   await page.goto(base);
   const head = page.locator('.aw-nav-head').first();
@@ -75,10 +75,11 @@ test('macOS keeps the traffic lights clear and draws no controls', async ({ page
   await page.goto(base);
   await expect(page.locator('.aw-app')).toBeVisible();
   await expect(page.locator('.aw-titlebar')).toHaveCount(0);
-  // The logo is a plain mark on its own row under the lights.
-  const logo = await page.locator('.aw-nav-home').first().boundingBox();
-  expect(logo.y).toBeGreaterThanOrEqual(44);
-  expect(await page.locator('.aw-nav-home').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+  // New chat opens the column under the lights; nothing clickable sits in the lights zone.
+  const first = await page.locator('[data-nav-id="new-chat"]').boundingBox();
+  expect(first.y).toBeGreaterThanOrEqual(44);
+  const hit = await page.evaluate(() => [...document.querySelectorAll('.aw-nav button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.top < 44 && r.left < 80; }).length);
+  expect(hit).toBe(0);
 });
 
 test('the nav head sits at the top and is one shell head tall', async ({ page }) => {
@@ -140,7 +141,8 @@ for (const [name, layout] of MAC_LAYOUTS) {
     await page.addInitScript((l) => localStorage.setItem('canopy.layout.v4', JSON.stringify(l)), layout);
     await page.setViewportSize({ width: 1712, height: 1000 });
     await page.goto(`${base}/?chat=${encodeURIComponent('MAC-PC:mac-a')}`);
-    await expect(page.locator('.aw-tabbar')).toBeVisible();
+    await expect(page.locator('.aw-app')).toBeVisible();
+    await expect(page.locator('.aw-tabbar')).toHaveCount(0);
     await page.waitForTimeout(700);
     const m = await page.evaluate(() => {
       const shown = (sel) => { const el = document.querySelector(sel); return !!el && !el.hasAttribute('inert') && el.getBoundingClientRect().width > 0; };
@@ -149,8 +151,7 @@ for (const [name, layout] of MAC_LAYOUTS) {
       const compact = nav && document.querySelector('.aw-nav').classList.contains('is-compact');
       const row = nav && !compact ? x('.aw-nav-head') : null;
       const rail = document.querySelector('.aw-reopen-btn')?.getBoundingClientRect().left;
-      const tab = document.querySelector('.aw-tab')?.getBoundingClientRect().left;
-      return { nav, compact, list, row, rail, tab };
+      return { nav, compact, list, row, rail };
     });
     if (m.nav) {
       const hit = await page.evaluate(() => [...document.querySelectorAll('.aw-nav button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.top < 44 && r.left < 80; }).length);
@@ -158,6 +159,7 @@ for (const [name, layout] of MAC_LAYOUTS) {
     }
     if (m.nav && !m.compact) { /* full nav: checked above, nothing clickable under the lights */ }
     else if (m.list) expect(m.row).toBeGreaterThanOrEqual(80);
-    else expect(Math.min(m.rail ?? 1e9, m.tab ?? 1e9)).toBeGreaterThanOrEqual(80);
+    else if (m.nav) { /* compact rail: checked above, nothing clickable under the lights */ }
+    else expect(m.rail).toBeGreaterThanOrEqual(80);
   });
 }

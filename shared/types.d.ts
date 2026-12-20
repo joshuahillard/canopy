@@ -73,6 +73,8 @@ export interface Session {
   key: string;
   host: string;
   session_id: string;
+  /** Claude account id whose config folder holds the transcript; the server sets it for chats started elsewhere. */
+  account?: string | null;
   cwd: string | null;
   project: string | null;
   /** Content project (git repo or vault area) from usage facts, when known. */

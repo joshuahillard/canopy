@@ -1,4 +1,4 @@
-// Focus marks: search box and find bar mark focus on their frame; the new-chat text box shows no ring.
+// Focus marks: the palette search input underlines on focus and the find bar marks focus on its frame; the new-chat text box shows no ring.
 // Run from the repo root after `cd web && npm run build`:
 //   web/node_modules/.bin/playwright test e2e/focus.spec.mjs --reporter=line
 import { test, expect as baseExpect } from '../web/node_modules/@playwright/test/index.mjs';
@@ -17,6 +17,7 @@ const hook = (event, body) => fetch(`${base}/hooks/${event}`, {
   method: 'POST', headers: { 'content-type': 'application/json', 'x-agent-host': HOST }, body: JSON.stringify(body),
 });
 const border = (loc) => loc.evaluate((el) => getComputedStyle(el).borderTopColor);
+const underline = (loc) => loc.evaluate((el) => getComputedStyle(el).textDecorationLine);
 
 test.beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'canopy-focus-'));
@@ -35,21 +36,23 @@ test.afterAll(async () => {
 });
 
 for (const scheme of ['dark', 'light']) {
-  test(`the chat list search frame shows focus (${scheme})`, async ({ page }) => {
+  test(`the palette search frame shows focus (${scheme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto(`${base}/?view=home`);
-    await page.getByRole('button', { name: 'Search conversations' }).click();
-    const input = page.getByRole('searchbox', { name: 'Search conversations' });
-    const frame = page.locator('label', { has: input });
-    await expect(input).toBeVisible();
+    await page.locator('[data-nav-id="search"]').click();
+    const input = page.getByRole('combobox', { name: 'Command palette' });
+        await expect(input).toBeVisible();
     await page.waitForTimeout(300);
     await input.blur();
     await page.waitForTimeout(300);
-    const blurred = await border(frame);
+    const blurred = await underline(input);
     await input.focus();
     await page.waitForTimeout(400);
-    const focused = await border(frame);
-    expect(focused).not.toBe(blurred);
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    const focused = await underline(input);
+    expect(focused).toBe('underline');
+    expect(blurred).not.toBe('underline');
     const out = path.join(os.tmpdir(), 'batch3-verify');
     fs.mkdirSync(out, { recursive: true });
     await page.screenshot({ path: path.join(out, `fix-search-${scheme}.png`), clip: { x: 0, y: 0, width: 520, height: 260 } });

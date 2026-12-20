@@ -1,7 +1,7 @@
 import { Shimmer } from '../ui/Shimmer';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { Archive, ChevronDown, ChevronRight, Code2, FolderOpen, Globe, MessageSquarePlus, MoreHorizontal, Pencil, Pin, PinOff, Plus, Trash2 } from 'lucide-react';
+import { Archive, ChevronDown, Code2, FolderOpen, Globe, MessageSquarePlus, MoreHorizontal, Pencil, Pin, PinOff, Plus, Trash2 } from 'lucide-react';
 import { BodyPortal, IconButton } from '../ui';
 import { colorOf, logoUrl, openInEditor, patchProject, reveal, SWATCHES, uploadLogo } from './projects';
 import type { ServerProject } from './projects';
@@ -50,10 +50,10 @@ export function usePlaced(ref: React.RefObject<HTMLElement | null>, inset = 0, a
   }, []);
 }
 
-function ProjectMenu({ project, editor, anchor, onClose, beside = false }: { project: ServerProject; editor: string | null; anchor: () => Element | null; onClose: () => void; beside?: boolean }) {
+function ProjectMenu({ project, editor, anchor, onClose }: { project: ServerProject; editor: string | null; anchor: () => Element | null; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  usePlaced(ref, 0, anchor, undefined, beside);
+  usePlaced(ref, 0, anchor);
   const [name, setName] = useState(project.name);
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -177,10 +177,8 @@ export const OPEN_TRIGGER = '[aria-haspopup="dialog"][aria-expanded="true"]';
 
 /** One machine project row: icon, name, folder, globe for a remote PC, chat count, and the settings menu. */
 export function ProjectRow(p: {
-  project: ServerProject; selected: boolean; compact: boolean; online: boolean; editor: string | null; fallbackColor: string;
+  project: ServerProject; selected: boolean; online: boolean; editor: string | null; fallbackColor: string;
   count: number; busy: number; className: string; onSelect: () => void;
-  /** In the project tree: whether its chats show, and the chevron that folds them. */
-  expanded?: boolean; onToggle?: () => void;
   /** The nav is folded and inert; the portaled settings menu closes with it. */
   folded?: boolean;
 }) {
@@ -191,44 +189,30 @@ export function ProjectRow(p: {
   const close = () => { setOpen(false); rowRef.current?.querySelector<HTMLElement>('[aria-haspopup="dialog"]')?.focus(); };
   return (
     <div ref={rowRef} className="aw-proj group relative" onContextMenu={(e) => { e.preventDefault(); setOpen(true); }}>
-      <button type="button" data-nav aria-pressed={p.selected} title={x.folder ? `${x.name}: ${x.folder}` : x.name} onClick={p.onSelect}
-        className={`aw-proj-btn${p.onToggle ? ' has-chev' : ''} ${p.className} ${p.selected ? 'bg-[var(--raised)] text-text shadow-[inset_0_0_0_1px_var(--border)]' : 'text-text-2'}${p.compact ? ' aw-nav-icon' : ''}`}>
+      <button type="button" data-nav data-project={x.id} aria-current={p.selected ? 'page' : undefined} title={x.folder ? `${x.name}: ${x.folder}` : x.name} onClick={p.onSelect}
+        className={`aw-proj-btn ${p.className} ${p.selected ? 'bg-[var(--raised)] text-text shadow-[inset_0_0_0_1px_var(--border)]' : 'text-text-2'}`}>
         <ProjectIcon project={x} busy={p.busy > 0} />
-        {!p.compact && (
-          <>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate">{p.busy > 0 ? <Shimmer text={x.name}>{x.name}</Shimmer> : x.name}</span>
-              <span className="aw-proj-folder">{baseName(x.folder)}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate">{p.busy > 0 ? <Shimmer text={x.name}>{x.name}</Shimmer> : x.name}</span>
+          <span className="aw-proj-folder">{baseName(x.folder)}</span>
+        </span>
+        <span className="aw-proj-meta flex shrink-0 items-center gap-2">
+          {!x.isLocal && (
+            <span className="aw-proj-globe" data-online={p.online} title={p.online ? 'Connected' : 'Not connected'}>
+              <Globe size={14} aria-hidden />
+              <i aria-hidden />
+              <span className="sr-only">{p.online ? 'Connected' : 'Not connected'}</span>
             </span>
-            <span className="aw-proj-meta flex shrink-0 items-center gap-2">
-              {!x.isLocal && (
-                <span className="aw-proj-globe" data-online={p.online} title={p.online ? 'Connected' : 'Not connected'}>
-                  <Globe size={14} aria-hidden />
-                  <i aria-hidden />
-                  <span className="sr-only">{p.online ? 'Connected' : 'Not connected'}</span>
-                </span>
-              )}
-              {x.pinned && <Pin size={12} aria-label="Pinned" className="text-text-3" />}
-              {p.count > 0 && <span className="text-[length:var(--fs-meta)] tabular-nums text-text-2">{p.count}</span>}
-            </span>
-          </>
-        )}
+          )}
+          {x.pinned && <Pin size={12} aria-label="Pinned" className="text-text-3" />}
+          {p.count > 0 && <span className="text-[length:var(--fs-meta)] tabular-nums text-text-2">{p.count}</span>}
+        </span>
       </button>
-      {p.onToggle && !p.compact && (
-        <IconButton icon={ChevronRight} label={`${p.expanded ? 'Collapse' : 'Expand'} ${x.name}`} className="aw-proj-chev" aria-expanded={p.expanded} onClick={p.onToggle} />
-      )}
-      {!p.compact && cwdOf(x) && (
+      {cwdOf(x) && (
         <IconButton icon={Plus} label={`New chat in ${x.name}`} className="aw-proj-new aw-proj-add" onClick={() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd: cwdOf(x) } }))} />
       )}
-      {!p.compact && (
-        <IconButton icon={MoreHorizontal} label={`Project settings for ${x.name}`} className="aw-proj-more" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)} />
-      )}
-      {p.compact && p.selected && (
-        <div className="flex justify-center">
-          <IconButton icon={MoreHorizontal} label={`Project settings for ${x.name}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)} />
-        </div>
-      )}
-      {open && <ProjectMenu project={x} editor={p.editor} anchor={() => rowRef.current} onClose={close} beside={p.compact} />}
+      <IconButton icon={MoreHorizontal} label={`Project settings for ${x.name}`} className="aw-proj-more" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)} />
+      {open && <ProjectMenu project={x} editor={p.editor} anchor={() => rowRef.current} onClose={close} />}
     </div>
   );
 }

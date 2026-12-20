@@ -1,4 +1,4 @@
-import { chatAliases, openTabFor } from './chatKeys';
+import { chatAliases } from './chatKeys';
 import { cleanTitle, plainChatTitle } from './sessions';
 
 type Lives = Parameters<typeof chatAliases>[1];
@@ -26,29 +26,4 @@ export function unconfirmedPicks(picks: Record<string, ProjectPick>, rows: { key
   const rest = { ...picks };
   for (const r of done) delete rest[r.key];
   return rest;
-}
-
-/** Tabs after opening a chat: automated (headless) chats never get a tab, and a chat with a tab under any alias keeps that one. */
-export function addTab(tabs: string[], key: string, lives: Lives, sessions: Hooks): string[] {
-  if ((sessions as Record<string, { headless?: boolean }>)[rowKeyOf(key, lives, sessions)]?.headless) return tabs;
-  return openTabFor(tabs, key, lives, sessions) ? tabs : [...tabs, key];
-}
-
-/** Drops headless chats and later alias duplicates of an earlier tab. Returns the same array when nothing changes. */
-export function pruneTabs(tabs: string[], lives: Lives, sessions: Hooks): string[] {
-  const out: string[] = [];
-  for (const t of tabs) if (addTab(out, t, lives, sessions) !== out) out.push(t);
-  return out.length === tabs.length ? tabs : out;
-}
-
-export type CloseMode = 'this' | 'others' | 'right' | 'left' | 'all';
-
-/** The tab keys a context-menu close removes. */
-export function tabsToClose(tabs: string[], key: string, mode: CloseMode): string[] {
-  const i = tabs.indexOf(key);
-  if (mode === 'all') return tabs;
-  if (i < 0) return [];
-  if (mode === 'this') return [key];
-  if (mode === 'others') return tabs.filter((t) => t !== key);
-  return mode === 'right' ? tabs.slice(i + 1) : tabs.slice(0, i);
 }

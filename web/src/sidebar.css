@@ -9,71 +9,61 @@
 .aw-center:has(> .aw-reopen-rail) .aw-tabbar { padding-left: 48px; }
 .aw-center:has(> .aw-reopen-rail > :nth-child(2)) .aw-tabbar { padding-left: 84px; }
 
-/* Working and Needs-you card at the foot of the chat list: never taller than min(45%, 14rem) of the column, scrolls inside, so the list above keeps room for rows. */
-.aw-attention.aw-attention-dock { max-height: min(40%, 14rem); overflow-y: auto; overscroll-behavior: contain; }
-
-/* Working card in the nav: capped and scrolls inside, so the Projects list above and Settings below stay on screen. */
-.aw-working-nav { max-height: min(40%, 16rem); overflow-y: auto; overscroll-behavior: contain; }
-
-/* The chat search keeps the app's focus ring for keyboard focus; its inner input has no outline of its own. */
-.aw-list-search:has(input:focus-visible) { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
-
 /* Inbox source buttons drop their names in a narrow column and keep the logos. */
 .cn-inbox-bar { container-type: inline-size; }
 @container (max-width: 230px) { .cn-inbox-label { display: none; } }
-
-/* A scrolling card or list fades its bottom edge while more is below, so a cut row reads as scrolling and not as clipped text.
-   The fade is zero when nothing overflows or the end is reached (scroll timeline); browsers without it show a plain cut. */
-@property --fade-b { syntax: "<length>"; inherits: false; initial-value: 0px; }
-@keyframes aw-fade-b { 0%, 90% { --fade-b: 1.5rem; } 100% { --fade-b: 0px; } }
-@supports (animation-timeline: scroll()) {
-  .aw-attention-dock, .aw-working-nav {
-    animation: aw-fade-b linear both; animation-timeline: scroll(self block);
-    -webkit-mask-image: linear-gradient(to bottom, black calc(100% - var(--fade-b)), transparent); mask-image: linear-gradient(to bottom, black calc(100% - var(--fade-b)), transparent);
-  }
-}
 
 /* Delete forever: the whole chat title wraps instead of truncating. */
 .aw-delete-bubble .aw-delete-bubble__title { white-space: normal; overflow-wrap: anywhere; overflow: visible; text-overflow: clip; }
 
 
-/* One column: the chats of each project nest under it, as rows of status dot, title and time (Variant A, Grove). */
+/* A1 shell: a flat column. New chat, Search, page rows, two folds, then Recents. Rows are one 32 px height. */
+.aw-nav-stack { display: flex; flex-direction: column; gap: var(--nav-gap); }
+.aw-nav-btn { width: 100%; margin: 0; justify-content: flex-start; }
+.aw-nav-btn .aw-nav-kbd { margin-left: auto; }
+.aw-nav-kbd { font-size: var(--fs-chip); color: var(--text-2); border: 1px solid var(--glass-edge); border-radius: var(--r-chip); padding: 0 var(--space-1); }
+.aw-nav-row { display: flex; align-items: center; gap: var(--space-2); width: 100%; height: var(--control-h-lg); padding: 0 var(--space-2); border: 1px solid transparent; border-radius: var(--r-control); color: var(--text-primary); font-size: var(--fs-body); text-align: left; white-space: nowrap; }
+.aw-nav-row > svg { flex: none; color: var(--text-2); }
+.aw-nav-row:hover { background: var(--glass-fill-hover); }
+.aw-nav-row.is-on, .aw-nav-row[aria-current] { background: var(--glass-fill-hover); border-color: var(--glass-edge); box-shadow: var(--glass-highlight); }
+.aw-nav-label { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.aw-nav-badge { font-size: var(--fs-chip); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; color: var(--accent-text); background: color-mix(in srgb, var(--accent-text) 20%, transparent); border-radius: var(--r-chip); padding: 0 var(--space-half); }
+.aw-nav-dot { flex: none; width: var(--nav-dot); height: var(--nav-dot); border-radius: 50%; background: var(--stale); }
+.aw-nav-chev { display: flex; color: var(--text-2); }
+.aw-nav-chev svg { transition: transform 160ms; }
+.aw-nav-row[aria-expanded="true"] .aw-nav-chev svg { transform: rotate(90deg); }
+.aw-nav-nest { margin-left: var(--nav-nest-indent); padding-left: var(--space-1); border-left: 1px solid var(--glass-edge); display: flex; flex-direction: column; gap: var(--nav-gap); position: relative; }
+.aw-nav-recents { display: flex; align-items: center; justify-content: space-between; padding: var(--space-3) var(--space-2) var(--space-1); }
+.aw-nav-recents > span:first-child { font-size: var(--fs-floor); font-weight: var(--fw-medium); text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-2); }
 .aw-nav-section-actions { display: flex; align-items: center; gap: var(--space-1); }
 .aw-nav-section-actions .nk-icon-btn { width: var(--icon-btn); height: var(--icon-btn); }
-.aw-tree { margin-left: 1.25rem; padding-left: var(--space-2); }
-.aw-tree-label { padding: var(--space-2) var(--space-2) var(--space-1); font-size: var(--fs-floor); color: var(--text-2); }
+.aw-nav-profile { display: flex; align-items: center; gap: var(--space-3); height: var(--nav-profile-h); padding: 0 var(--space-2); border: 1px solid var(--glass-edge); border-radius: var(--r-control); background: var(--glass-fill); box-shadow: var(--glass-highlight); }
+.aw-nav-avatar { display: grid; place-items: center; flex: none; width: var(--nav-avatar); height: var(--nav-avatar); border-radius: 50%; background: var(--accent-fill); color: var(--on-accent); }
+.aw-nav.is-compact .aw-nav-row { position: relative; justify-content: center; padding: 0; }
+.aw-nav.is-compact .aw-nav-pip { position: absolute; top: var(--space-1); right: var(--space-1); width: var(--space-2); height: var(--space-2); border-radius: 50%; background: var(--accent-text); }
+.aw-nav.is-compact .aw-nav-pip.is-alert { background: var(--stale); }
 .aw-tree-empty { margin: 0; padding: var(--space-2); font-size: var(--fs-meta); color: var(--text-2); }
 .aw-nav [data-chat] { min-height: var(--row-h-sidebar); }
 .aw-chat-btn { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--row-h-sidebar); padding: 0 var(--space-2); border-radius: var(--r-control); text-align: left; color: var(--text-primary); }
 .aw-chat-btn:hover, .aw-chat-btn.is-on { background: var(--glass-fill-hover); }
+.aw-chat-btn.is-on { box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-highlight); }
 .aw-chat-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-body); font-weight: var(--fw-regular); }
 .aw-chat-title.is-unread { font-weight: var(--fw-semibold); }
-.aw-chat-time { flex: none; font-size: var(--fs-floor); color: var(--text-2); font-variant-numeric: tabular-nums; }
-.group:hover .aw-chat-time, .group:focus-within .aw-chat-time { visibility: hidden; }
+.aw-chat-chips { display: flex; flex: none; align-items: center; gap: var(--space-1); }
+.aw-chip { max-width: var(--nav-chip-max); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-chip); line-height: 1.5; color: var(--text-2); border: 1px solid var(--glass-edge); border-radius: var(--r-chip); padding: 0 var(--space-half); }
+.group:hover .aw-chat-chips, .group:focus-within .aw-chat-chips { visibility: hidden; }
 .aw-chat-btn .aw-unread-dot { margin-right: var(--space-1); }
-/* Project rows in the tree: a chevron folds the chats under the row. */
-.aw-proj-btn.has-chev { padding-left: 2.25rem !important; }
-.aw-proj-chev { position: absolute; left: 0; top: calc(50% - var(--icon-btn) / 2); color: var(--text-2); }
-.aw-proj-chev:hover { color: var(--text); }
-.aw-proj-chev[aria-expanded="true"] svg { transform: rotate(90deg); }
-.aw-proj-chev svg { transition: transform 160ms; }
-.aw-attention button { min-height: var(--row-h-bubble); justify-content: center; }
+.cn-dot.is-none { background: transparent; }
 .aw-chat-title .shimmer-text { display: inline-block; max-width: 100%; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; }
-
-/* Working tray and Needs-you bubble stay neutral: no green pools, no accent hover edge. */
-.aw-nav .aw-attention { --cg-a: transparent; --cg-b: transparent; --cg-d: transparent; border-color: var(--glass-edge); }
-.aw-nav .aw-attention button:hover, .aw-nav .aw-attention button[aria-current="true"] { box-shadow: inset 0 0 0 1px var(--border), var(--glass-highlight); }
-/* New chat in a custom project: sits left of the right edge, shown on hover like the server row's more button. */
+/* New chat in a project: sits left of the right edge, shown on hover like the server row's more button. */
 .aw-nav .aw-proj-new { position: absolute; right: var(--space-half); top: calc(50% - var(--icon-btn) / 2); opacity: 0; background: var(--raised); }
 .aw-nav .aw-proj-new.aw-proj-add { right: calc(var(--space-half) + var(--icon-btn) + 4px); }
 .group:hover > .aw-proj-new, .aw-proj-new:focus-visible { opacity: 1; }
-.aw-tree-seg { display: flex; width: 100%; margin: var(--space-1) 0 var(--space-2); }
-.aw-tree-seg .nk-seg-item { flex: 1; }
 .aw-auto-row { align-items: flex-start; padding-top: var(--space-half); padding-bottom: var(--space-half); }
 .aw-auto-icon { flex: none; margin-top: var(--space-1); color: var(--text-2); }
 .aw-auto-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .aw-auto-sub { display: flex; align-items: center; gap: var(--space-half); min-width: 0; font-size: var(--fs-floor); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .aw-auto-chat { display: flex; align-items: center; gap: var(--space-half); min-height: var(--icon-btn); padding: 0 var(--space-2) 0 calc(var(--space-2) * 4); font-size: var(--fs-floor); color: var(--text-2); }
 .aw-auto-sub .cn-dot { width: 6px; height: 6px; }
-@media (prefers-reduced-motion: reduce) { .aw-proj-chev svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .aw-nav-chev svg { transition: none; } }
 .aw-nav .aw-proj-btn { color: var(--text); }

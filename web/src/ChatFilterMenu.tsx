@@ -4,8 +4,8 @@ import type { SessionStatus } from '../../shared/types';
 import { BodyPortal } from './ui';
 
 export type Show = 'active' | 'archived' | 'both';
-export interface ChatFilter { stages: SessionStatus[]; show: Show; tags: string[] }
-export const NO_FILTER: ChatFilter = { stages: [], show: 'active', tags: [] };
+export interface ChatFilter { stages: SessionStatus[]; show: Show; tags: string[]; logins: string[] }
+export const NO_FILTER: ChatFilter = { stages: [], show: 'active', tags: [], logins: [] };
 
 const STAGES: { id: SessionStatus; label: string; color: string }[] = [
   { id: 'working', label: 'Working', color: 'var(--working)' },
@@ -20,7 +20,7 @@ const SHOWS: { id: Show; label: string }[] = [
   { id: 'both', label: 'Both' },
 ];
 
-export const filterCount = (f: ChatFilter) => f.stages.length + f.tags.length + (f.show === 'active' ? 0 : 1);
+export const filterCount = (f: ChatFilter) => f.stages.length + f.tags.length + f.logins.length + (f.show === 'active' ? 0 : 1);
 
 /** Tags on chats today plus any saved selection, so a stale tag can still be cleared. */
 export function filterTagChoices(tags: { tag: string; count: number }[], selected: string[]) {
@@ -29,8 +29,19 @@ export function filterTagChoices(tags: { tag: string; count: number }[], selecte
   return [...all].sort((a, b) => a.localeCompare(b)).map((tag) => ({ tag, count: by.get(tag) ?? 0 }));
 }
 
-const Item = ({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) => (
-  <button type="button" role="menuitemcheckbox" aria-checked={on} onClick={onClick}
+/** Login tags on chats today, with counts, for the Login section. */
+export function loginChoices(tagOf: (r: { account?: string | null }) => string | null, rows: { account?: string | null }[]) {
+  const counts = new Map<string, number>();
+  for (const r of rows) { const t = tagOf(r); if (t) counts.set(t, (counts.get(t) ?? 0) + 1); }
+  return [...counts].map(([tag, count]) => ({ tag, count }));
+}
+
+/** Rows whose login tag is one of the chosen ones; no choice keeps every row. */
+export const filterByLogin = <T extends { account?: string | null }>(rows: T[], logins: string[], tagOf: (r: T) => string | null): T[] =>
+  logins.length ? rows.filter((r) => { const t = tagOf(r); return !!t && logins.includes(t); }) : rows;
+
+const Item = ({ on, onClick, children, ...rest }: { on: boolean; onClick: () => void; children: React.ReactNode } & Record<`data-${string}`, string>) => (
+  <button type="button" role="menuitemcheckbox" aria-checked={on} onClick={onClick} {...rest}
     className="flex h-8 w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[13px] text-text hover:bg-[var(--glass-fill-hover)]">
     <span className="flex w-4 justify-center text-accent-text">{on && <Check size={14} aria-hidden />}</span>
     {children}
@@ -38,7 +49,7 @@ const Item = ({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 );
 
 /** The chat list's filter: which stages show, and archived or not. A badge counts the filters in use. */
-export function ChatFilterMenu({ value, onChange, tags = [] }: { value: ChatFilter; onChange: (f: ChatFilter) => void; tags?: { tag: string; count: number }[] }) {
+export function ChatFilterMenu({ value, onChange, tags = [], logins = [] }: { value: ChatFilter; onChange: (f: ChatFilter) => void; tags?: { tag: string; count: number }[]; logins?: { tag: string; count: number }[] }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -51,7 +62,7 @@ export function ChatFilterMenu({ value, onChange, tags = [] }: { value: ChatFilt
     el.style.left = `${Math.max(8, Math.min(a.left, innerWidth - el.offsetWidth - 8))}px`;
     el.style.maxHeight = `${Math.max(96, Math.min(448, up ? above : below))}px`;
     if (up) { el.style.top = ''; el.style.bottom = `${innerHeight - a.top + 6}px`; } else { el.style.bottom = ''; el.style.top = `${a.bottom + 6}px`; }
-  }, [open, tags.length, value]);
+  }, [open, tags.length, logins.length, value]);
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => { const t = e.target as Node; if (!root.current?.contains(t) && !menu.current?.contains(t)) setOpen(false); };
@@ -62,8 +73,10 @@ export function ChatFilterMenu({ value, onChange, tags = [] }: { value: ChatFilt
   }, [open]);
   const n = filterCount(value);
   const tagRows = filterTagChoices(tags, value.tags);
+  const loginRows = filterTagChoices(logins, value.logins);
   const toggle = (id: SessionStatus) => onChange({ ...value, stages: value.stages.includes(id) ? value.stages.filter((s) => s !== id) : [...value.stages, id] });
   const toggleTag = (tag: string) => onChange({ ...value, tags: value.tags.includes(tag) ? value.tags.filter((t) => t !== tag) : [...value.tags, tag] });
+  const toggleLogin = (tag: string) => onChange({ ...value, logins: value.logins.includes(tag) ? value.logins.filter((t) => t !== tag) : [...value.logins, tag] });
   return <div ref={root} className="relative shrink-0">
     <button type="button" aria-haspopup="menu" aria-expanded={open} aria-label={n ? `Filter chats, ${n} on` : 'Filter chats'} title="Filter chats"
       onClick={() => setOpen((o) => !o)} className={`nk-icon-btn relative${n || open ? ' is-active' : ''}`}>
@@ -79,6 +92,11 @@ export function ChatFilterMenu({ value, onChange, tags = [] }: { value: ChatFilt
         <div className="my-1.5 border-t border-border" />
         <p className="px-2 pb-1 text-[12px] font-medium text-text-2">Tags</p>
         {tagRows.map(({ tag, count }) => <Item key={tag} on={value.tags.includes(tag)} onClick={() => toggleTag(tag)}>#{tag}<span className="ml-auto tabular-nums text-text-3">{count}</span></Item>)}
+      </>}
+      {loginRows.length > 0 && <>
+        <div className="my-1.5 border-t border-border" />
+        <p className="px-2 pb-1 text-[length:var(--fs-meta)] font-medium text-text-2">Login</p>
+        {loginRows.map(({ tag, count }) => <Item key={tag} on={value.logins.includes(tag)} onClick={() => toggleLogin(tag)} data-login-filter={tag}>#{tag}<span className="ml-auto tabular-nums text-text-3">{count}</span></Item>)}
       </>}
       <div className="my-1.5 border-t border-border" />
       <p className="px-2 pb-1 text-[12px] font-medium text-text-2">Show</p>
