@@ -174,3 +174,21 @@ test('a stale unsigned extra account shows no row; signed-in extras show with th
   await expect(card.getByTestId('account-acct2')).toBeVisible();
   await expect(card).toContainText('2 accounts');
 });
+
+// Josh 2026-12-20: the Connections list ran past the sheet and the wheel could not reach Zendesk or anything below it.
+for (const [width, height] of [[1712, 1000], [2560, 1440]]) {
+  test(`the wheel scrolls Connections to its last row at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const many = Array.from({ length: 24 }, (_, i) => ({ ...CONNECTORS[3], id: `tool${i}`, name: `Tool ${i}`, accounts: [{ ...CONNECTORS[3].accounts[0], id: `tool${i}`, name: `Tool ${i}` }] }));
+    await page.route('**/api/connectors', (r) => r.fulfill({ json: [...CONNECTORS, ...many] }));
+    await page.goto(`${base}/?view=settings&section=connections`);
+    const body = page.locator('.st-body');
+    const last = page.getByTestId('hooks-row');
+    await expect(last).toBeAttached();
+    const box = await body.boundingBox();
+    expect(box.height).toBeLessThanOrEqual(height);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 20_000);
+    await expect.poll(async () => (await last.boundingBox()).y + (await last.boundingBox()).height).toBeLessThanOrEqual(box.y + box.height);
+  });
+}
