@@ -8,14 +8,15 @@ import { createLinearDrafts, chatMessages } from "./linearDrafts.mjs";
 const ISSUE = { id: "iss-1", identifier: "CEPM-1", title: "Fix the thing", url: "https://linear.test/CEPM-1" };
 const commit = [{ type: "tool_use", id: "t", name: "Bash", input: { command: "git commit -m x" } }, { type: "tool_result", toolUseId: "t", content: "[main 1] x", isError: false }];
 
-function setup({ linear = ISSUE } = {}) {
+function setup({ linear = ISSUE, device, hold } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ld-"));
   const calls = [];
   let n = 0;
   const transcript = [{ type: "user", text: "ship it" }, { type: "assistant_text", messageId: "m1", text: "Done." }];
-  const sessions = { get: () => ({ session: { linearIssue: linear }, transcript }) };
-  const action = async (c, name, body) => {
-    calls.push({ name, body });
+  const sessions = { get: () => ({ session: { linearIssue: linear, device }, transcript }) };
+  const action = async (c, name, body, dev) => {
+    calls.push({ name, body, dev });
+    if (name === "comment" && hold) await hold;
     if (name === "draft") return { body: `Status 12/19.\n\nDone:\n- v${++n}`, basis: "fake" };
     return { url: "https://linear.test/c/1" };
   };
@@ -62,7 +63,7 @@ test("drop and post close the draft; post calls the comment action with confirm 
   const a = await d.turnEnd({ sessionId: "s1", events: commit });
   const r = await d.post(a.id);
   assert.equal(r.url, "https://linear.test/c/1");
-  assert.deepEqual(t.calls.at(-1), { name: "comment", body: { issueId: "iss-1", body: a.body, confirm: true } });
+  assert.deepEqual(t.calls.at(-1), { name: "comment", body: { issueId: "iss-1", body: a.body, confirm: true }, dev: "local" });
   await assert.rejects(() => d.post(a.id), /already posted/);
   assert.equal(d.list().length, 0);
   const b = await d.turnEnd({ sessionId: "s1", events: commit });
@@ -79,4 +80,16 @@ test("drafts survive a restart", async () => {
 
 test("chatMessages joins one reply's text blocks", () => {
   assert.deepEqual(chatMessages([{ type: "assistant_text", messageId: "a", text: "x" }, { type: "assistant_text", messageId: "a", text: "y" }]), [{ mine: false, text: "x\ny" }]);
+});
+
+test("a draft cannot change while it posts, and both calls use the chat's device", async () => {
+  let release; const hold = new Promise((r) => { release = r; });
+  const t = setup({ device: "MAIN-PC", hold }); const d = t.make();
+  const got = await d.turnEnd({ sessionId: "s1", events: commit });
+  const posting = d.post(got.id);
+  assert.throws(() => d.edit(got.id, "other"), /already posting/);
+  assert.throws(() => d.drop(got.id), /already posting/);
+  release();
+  assert.equal((await posting).body, got.body);
+  assert.deepEqual(t.calls.map((c) => c.dev), ["MAIN-PC", "MAIN-PC"]);
 });

@@ -191,7 +191,7 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
   useEffect(() => {
     if (id !== 'linear') { setDrafts([]); return; }
     let stale = false;
-    fetchLinearDrafts().then((r) => { if (!stale) setDrafts(r.items); }, () => { if (!stale) setDrafts([]); });
+    fetchLinearDrafts().then((r) => { if (!stale) setDrafts(r.items); }, () => {});
     return () => { stale = true; };
   }, [id, reload]);
   useEffect(() => setPostedUrls({}), [id]);

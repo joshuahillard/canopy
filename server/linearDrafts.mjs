@@ -32,7 +32,12 @@ export function createLinearDrafts({ file, sessions, action, now = () => new Dat
     writeAtomic(file, JSON.stringify(drafts, null, 2));
   };
   const need = (id) => { const d = drafts.find((x) => x.id === id); if (!d) throw fail(404, "No such draft."); return d; };
-  const needPending = (id) => { const d = need(id); if (!pending(d)) throw fail(409, `This draft was already ${d.status}.`); return d; };
+  const needPending = (id) => {
+    const d = need(id);
+    if (!pending(d)) throw fail(409, `This draft was already ${d.status}.`);
+    if (busy.has(d.id)) throw fail(409, "This draft is already posting.");
+    return d;
+  };
 
   /** Called by the session manager when a turn ends. Never throws; a failed draft is skipped. */
   async function turnEnd({ sessionId, events }) {
@@ -46,15 +51,16 @@ export function createLinearDrafts({ file, sessions, action, now = () => new Dat
     if (busy.has(key)) return null;
     busy.add(key);
     try {
-      const { body, basis } = await action("linear", "draft", { issueId: issue.id, messages: chatMessages(info.transcript) });
+      const device = info.session.device ?? "local";
+      const { body, basis } = await action("linear", "draft", { issueId: issue.id, messages: chatMessages(info.transcript) }, device);
       const existing = drafts.find((d) => pending(d) && d.sessionId === sessionId && d.issueId === issue.id);
       if (existing) {
         // Josh's edit stays; otherwise the newer turn's draft replaces the body.
-        if (!existing.edited) Object.assign(existing, { body, basis, reason, createdAt: now().toISOString() });
+        if (!existing.edited && !busy.has(existing.id)) Object.assign(existing, { body, basis, reason, createdAt: now().toISOString() });
         save();
         return existing;
       }
-      const d = { id: newId(), sessionId, issueId: issue.id, issueKey: issue.identifier ?? "", issueTitle: issue.title ?? "", body, basis, reason, createdAt: now().toISOString(), status: "pending", edited: false };
+      const d = { id: newId(), sessionId, issueId: issue.id, issueKey: issue.identifier ?? "", issueTitle: issue.title ?? "", body, basis, reason, device, createdAt: now().toISOString(), status: "pending", edited: false };
       drafts.push(d);
       save();
       return d;
@@ -78,10 +84,9 @@ export function createLinearDrafts({ file, sessions, action, now = () => new Dat
   function drop(id) { const d = needPending(id); d.status = "dropped"; save(); return d; }
   async function post(id) {
     const d = needPending(id);
-    if (busy.has(d.id)) throw fail(409, "This draft is already posting.");
     busy.add(d.id);
     try {
-      const { url } = await action("linear", "comment", { issueId: d.issueId, body: d.body, confirm: true });
+      const { url } = await action("linear", "comment", { issueId: d.issueId, body: d.body, confirm: true }, d.device);
       Object.assign(d, { status: "posted", url, postedAt: now().toISOString() });
       save();
       return d;

@@ -18,8 +18,9 @@ export function DraftPane({ item, onChanged, onPosted }: { item: InboxItem; onCh
     setError('');
     try { await fn(); } catch (e) { setError(e instanceof Error && e.message ? e.message : fallback); } finally { inFlight.current = false; setBusy(false); }
   };
-  const save = () => editLinearDraft(item.id, text.trim());
-  const dirty = text.trim() !== (item.body ?? '').trim();
+  const [saved, setSaved] = useState((item.body ?? '').trim());
+  const save = async () => { const body = text.trim(); await editLinearDraft(item.id, body); setSaved(body); };
+  const dirty = text.trim() !== saved;
   return (
     <article aria-label={`Draft for ${item.identifier}`} className="h-full overflow-y-auto p-6">
       <h2 className="text-[length:var(--fs-page)] font-semibold">Draft for {item.identifier}</h2>

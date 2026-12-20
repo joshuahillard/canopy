@@ -16,7 +16,7 @@ type Issue = LinkedIssue & { state?: string; stateType?: string };
 type Message = { mine: boolean; text: string };
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
-const sentLinks = new Set<string>();
+const sentLinks = new Map<string, string>();
 const picks = new Map<string, Picked<Issue>>();
 
 const exact = async (key: string) => (await runAction<{ issues: Issue[] }>('linear', 'issues', { query: key })).issues.find((i) => i.identifier === key) ?? null;
@@ -47,10 +47,9 @@ export function ChatLinearButton({ sessionKey, liveId, branch, messages, title }
   useEffect(() => {
     if (!liveId || !issue) return;
     const { id, identifier, title, url } = issue;
-    const sent = `${liveId}:${id}`;
-    if (sentLinks.has(sent)) return;
-    sentLinks.add(sent);
-    void request(`/api/sessions/${encodeURIComponent(liveId)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ linearIssue: { id, identifier, title, url } }) }).catch(() => sentLinks.delete(sent));
+    if (sentLinks.get(liveId) === id) return;
+    sentLinks.set(liveId, id);
+    void request(`/api/sessions/${encodeURIComponent(liveId)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ linearIssue: { id, identifier, title, url } }) }).catch(() => { if (sentLinks.get(liveId) === id) sentLinks.delete(liveId); });
   }, [liveId, issue?.id]);
   if (!connected) return null;
   const label = target ? `Comment on ${target.issue.identifier}` : 'Link a Linear issue';
