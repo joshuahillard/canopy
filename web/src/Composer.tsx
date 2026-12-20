@@ -78,7 +78,7 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
     window.addEventListener(COMMAND_EVENT, onCommand);
     return () => window.removeEventListener(COMMAND_EVENT, onCommand);
   }, [active]);
-  // Switching the model or the account always hands the chat off: this chat stops and a new one picks up the conversation.
+  // A model from the same engine switches in place. Another engine or account hands the chat off: this chat stops and a new one picks up the conversation.
   const [askEnd, setAskEnd] = useState(false);
   const [askHandOff, setAskHandOff] = useState<{ model: string; account?: string } | null>(null);
   const openLiveId = useRef(liveId);
@@ -93,7 +93,7 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
     } catch (e) { setError(`Could not hand off: ${errorText(e)}`); }
     finally { setSaving(false); }
   };
-  const choose = async (patch: { mode?: PermissionMode; effort?: Effort; fast?: boolean }) => {
+  const choose = async (patch: { model?: string; mode?: PermissionMode; effort?: Effort; fast?: boolean }) => {
     if (!liveId || saving) return;
     setSaving(true); setError(''); setSaved(false);
     try {
@@ -147,7 +147,7 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
             } if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
           className="block min-h-12 w-full resize-none overflow-hidden border-0 bg-transparent text-[length:var(--fs-title)] leading-[1.6] text-text placeholder:text-text-2" />
         <div className="mt-2">
-          <SessionPickers model={model} mode={mode} account={info?.account} disabled={TEAM || saving || !info} host={info?.host} cwd={info?.cwd ?? cwd} onModel={(value) => { if (value !== model) setAskHandOff({ model: value, ...(engineOf(value) === engineOf(model) && info?.account ? { account: info.account } : {}) }); }} onMode={(value) => void choose({ mode: value })} effort={info?.effort} fast={info?.fast} onEffort={(effort) => void choose({ effort })} onFast={(fast) => void choose({ fast })}
+          <SessionPickers model={model} mode={mode} account={info?.account} disabled={TEAM || saving || !info} host={info?.host} cwd={info?.cwd ?? cwd} onModel={(value) => { if (value === model) return; if (engineOf(value) === engineOf(model)) void choose({ model: value }); else setAskHandOff({ model: value }); }} onMode={(value) => void choose({ mode: value })} effort={info?.effort} fast={info?.fast} onEffort={(effort) => void choose({ effort })} onFast={(fast) => void choose({ fast })}
             onAccount={(account) => { if (account !== (info?.account ?? engineOf(model))) setAskHandOff({ model, account }); }}
             lead={<>{!ended && <IconButton icon={Paperclip} label="Attach files" onClick={() => fileRef.current?.click()} />}{!TEAM && slash.saveButton}</>}
             trail={<>
