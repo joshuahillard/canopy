@@ -67,3 +67,13 @@ test('sign-in recovery and narrow widths skip the day layout, and a stale tab re
   const r = src('./route.ts');
   assert.match(r, /at === nav && route\.open/);
 });
+
+test('a Linear draft posts only from the Approve and post button, after saving any edit', () => {
+  const d = src('./DraftPane.tsx');
+  assert.equal((d.match(/postLinearDraft\(/g) ?? []).length, 1);
+  assert.match(d, /if \(dirty\) await save\(\); onPosted\(\(await postLinearDraft\(item\.id\)\)\.url\)/);
+  assert.match(d, /Approve and post/);
+  assert.match(d, /Save edit/);
+  assert.match(d, /Drop/);
+  assert.match(src('./InboxView.tsx'), /fetchLinearDrafts\(\)/);
+});

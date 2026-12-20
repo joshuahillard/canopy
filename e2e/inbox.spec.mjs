@@ -91,6 +91,39 @@ test('Linear tab lists issues, filters by search and posts a reply', async ({ pa
   expect(posted[0]).toMatchObject({ provider: 'linear', issueId: 'lin-1', body: 'On it.' });
 });
 
+test('a Linear comment draft is approved, edited or dropped from the Inbox, and only a click posts it', async ({ page }) => {
+  const posted = [];
+  const calls = [];
+  const draft = (id, key, body) => ({ provider: 'linear', kind: 'draft', id, identifier: key, number: 0, title: 'Plan the beta rollout', url: '', state: 'Draft', updatedAt: at(2), labels: [], assignees: [], draft: true, repo: '', sessionId: 's1', reason: 'Commit made', body, basis: '' });
+  let items = [draft('d1', 'DEMO-7', 'Status 12/19. Rollout plan committed.'), draft('d2', 'DEMO-8', 'Checklist tidied.')];
+  await mockInbox(page, posted);
+  await page.route('**/api/linear-drafts**', async (r) => {
+    const req = r.request();
+    const id = new URL(req.url()).pathname.split('/')[3];
+    if (req.method() === 'GET') return r.fulfill({ json: { drafts: [], items } });
+    calls.push(`${req.method()} ${new URL(req.url()).pathname}`);
+    if (req.method() === 'PATCH') { items = items.map((i) => (i.id === id ? { ...i, body: req.postDataJSON().body } : i)); return r.fulfill({ json: {} }); }
+    if (req.method() === 'DELETE') { items = items.filter((i) => i.id !== id); return r.fulfill({ json: {} }); }
+    items = items.filter((i) => i.id !== id);
+    return r.fulfill({ json: { url: 'https://example.test/c1', draft: {} } });
+  });
+  await page.goto(`${base}/?view=inbox&tab=linear`);
+  const pane = page.getByRole('article');
+  await expect(pane.getByRole('heading', { name: 'Draft for DEMO-7' })).toBeVisible();
+  await expect(page.getByText('Commit made').first()).toBeVisible();
+  expect(calls).toEqual([]);
+  await pane.getByLabel('Comment').fill('Edited note.');
+  await pane.getByRole('button', { name: 'Save edit' }).click();
+  await expect.poll(() => calls).toContain('PATCH /api/linear-drafts/d1');
+  await pane.getByRole('button', { name: 'Approve and post' }).click();
+  await expect(pane.getByRole('link', { name: 'Open the comment' })).toHaveAttribute('href', 'https://example.test/c1');
+  expect(calls).toContain('POST /api/linear-drafts/d1/post');
+  await page.getByRole('button', { name: /Draft for DEMO-8/ }).click();
+  await pane.getByRole('button', { name: 'Drop' }).click();
+  await expect.poll(() => calls).toContain('DELETE /api/linear-drafts/d2');
+  await expect(page.getByRole('button', { name: /Draft for DEMO-8/ })).toHaveCount(0);
+});
+
 test('tabs switch and Add connector opens Settings > Inbox', async ({ page }) => {
   await mockInbox(page);
   await page.goto(`${base}/?view=inbox&tab=github`);

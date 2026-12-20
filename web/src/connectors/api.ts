@@ -115,3 +115,10 @@ export const linearTeams = async () => (await runAction<{ teams?: LinearTeam[] }
 export const getInboxSeen = () => request<InboxSeenState>('/api/connectors/inbox-seen');
 export const postInboxSeen = (body: { seed?: Record<string, number>; seen?: Record<string, number>; hiddenLinearTeams?: string[]; hiddenLinearProjects?: string[] }) =>
   send<InboxSeenState>('POST', '/api/connectors/inbox-seen', body);
+
+/** Linear comment drafts queued when a linked chat finishes a step. `items` are Inbox-shaped rows (provider linear, kind draft). */
+export interface LinearDraft { id: string; sessionId: string; issueId: string; issueKey: string; issueTitle: string; body: string; basis: string; reason: string; createdAt: string; status: 'pending' | 'posted' | 'dropped'; edited?: boolean; url?: string }
+export const fetchLinearDrafts = () => request<{ drafts: LinearDraft[]; items: InboxItem[] }>('/api/linear-drafts');
+export const editLinearDraft = (id: string, body: string) => send<LinearDraft>('PATCH', `/api/linear-drafts/${id}`, { body });
+export const dropLinearDraft = (id: string) => send<LinearDraft>('DELETE', `/api/linear-drafts/${id}`);
+export const postLinearDraft = (id: string) => send<{ url: string; draft: LinearDraft }>('POST', `/api/linear-drafts/${id}/post`);

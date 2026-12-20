@@ -26,6 +26,9 @@ export interface InboxItem {
   teamName?: string;
   projectId?: string;
   projectName?: string;
+  /** A queued Linear comment draft (kind 'draft'): the proposed comment and why it was drafted. */
+  body?: string;
+  reason?: string;
   /** An email thread: who wrote last, a preview and how many messages it holds. */
   mail?: { from: string; snippet: string; messages: number; unread: boolean };
   /** A calendar meeting. Times are ISO; all-day meetings carry dates. */

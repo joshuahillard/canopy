@@ -2,6 +2,7 @@ import { Circle, CircleCheck, CircleDot, CircleX, GitMerge, GitPullRequest, GitP
 import type { LucideIcon } from 'lucide-react';
 import { inboxItemRef, inboxItemStatus } from '../connectors/inboxFilters';
 import type { InboxItem, InboxLabel } from '../connectors/inboxModel';
+import { safeHref } from '../safeHref';
 import { ago } from '../sidebarRows';
 import { meetingSpan } from './DayView';
 import { InboxProviderMark } from './InboxProviderMark';
@@ -47,5 +48,24 @@ export function InboxMiniCard({ item, active, unseen, onSelect }: CardProps) {
         {item.labels.slice(0, 2).map((l) => <InboxLabelChip key={l.name} label={l} />)}
       </span>
     </button>
+  );
+}
+
+/** A queued Linear comment draft. After posting, `posted` holds the comment url. */
+export function DraftCard({ item, active, posted, onSelect }: { item: InboxItem; active: boolean; posted?: string; onSelect: () => void }) {
+  const href = posted ? safeHref(posted) : '';
+  return (
+    <div className={`flex flex-col gap-1 rounded-[var(--r-control)] px-3 py-2 hover:bg-[var(--hover)] ${active ? 'bg-[var(--hover)]' : ''}`}>
+      <button type="button" onClick={onSelect} aria-current={active ? 'true' : undefined} className="flex flex-col gap-1 text-left">
+        <span className="flex items-center gap-1.5 text-[length:var(--fs-meta)] text-[var(--text-2)]">
+          <InboxProviderMark provider="linear" size={13} />
+          <span className="min-w-0 flex-1 truncate">Draft for {item.identifier}</span>
+          <span className="rounded-[var(--r-chip)] bg-[var(--hover)] px-1.5 text-[length:var(--fs-chip)]">{posted ? 'Posted' : item.reason}</span>
+          <span className="shrink-0">{ago(Date.parse(item.updatedAt) || Date.now(), Date.now())}</span>
+        </span>
+        <span className="line-clamp-1 text-[length:var(--fs-body)] text-[var(--text)]">{item.title}</span>
+      </button>
+      {href && <a className="text-[length:var(--fs-meta)] text-[var(--text)] underline" href={href} target="_blank" rel="noreferrer">Open the comment</a>}
+    </div>
   );
 }
