@@ -55,7 +55,7 @@ test.afterAll(async () => {
 });
 
 const layout = async (page, name) => {
-  await page.goto(`${base}/?view=home`);
+  await page.goto(`${base}/?view=dashboard`); // the stats dashboard; ?view=home is the new chat composer
   await page.getByRole('button', { name: /^Layout/ }).first().click();
   await page.getByRole('menuitemradio', { name }).click();
 };

@@ -106,9 +106,10 @@ export const signOut = () => fetch('auth/logout', JSON_INIT('POST', {})).finally
 
 /** The audit page, open at ?view=audit. */
 const auditUrl = () => new URLSearchParams(location.search).get('view') === 'audit';
-let auditOpen = TEAM && auditUrl();
+let auditOpen = typeof window !== 'undefined' && auditUrl();
 const auditSubs = new Set<() => void>();
 const setAudit = (next: boolean) => { auditOpen = next; auditSubs.forEach((f) => f()); };
+if (typeof window !== 'undefined') window.addEventListener('popstate', () => setAudit(auditUrl()));
 export const useAuditRoute = () => useSyncExternalStore((f) => { auditSubs.add(f); return () => { auditSubs.delete(f); }; }, () => auditOpen);
 export function openAudit() { if (!auditUrl()) history.pushState(null, '', '?view=audit'); setAudit(true); }
 /** Called by app navigation. The caller owns the URL. */
@@ -145,7 +146,6 @@ export function teamSocket(id: string): WebSocket {
 
 if (TEAM) {
   window.fetch = teamFetch(window.fetch.bind(window));
-  window.addEventListener('popstate', () => setAudit(auditUrl()));
   void fetch('api/me').then((r) => (r.ok ? r.json() : null)).then((m) => { me = m; meSubs.forEach((f) => f()); });
   // The hook event stream is local-only; give its readers an open stream with one empty state and nothing after.
   const NativeES = window.EventSource;

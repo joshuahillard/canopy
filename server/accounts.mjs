@@ -143,6 +143,18 @@ export function createAccounts({ file = process.env.CANOPY_ACCOUNTS ?? platform.
       }
       fs.rmSync(home, { recursive: true, force: true });
     },
+    // The Claude account whose config folder holds a transcript (the deepest folder wins), or null when none does.
+    accountOfTranscript(file) {
+      if (typeof file !== "string" || !file) return null;
+      const f = path.resolve(file);
+      let best = null;
+      for (const a of list("claude")) {
+        if (!a.home) continue;
+        const rel = path.relative(path.resolve(a.home), f);
+        if (rel && !rel.startsWith("..") && !path.isAbsolute(rel) && (!best || a.home.length > best.home.length)) best = a;
+      }
+      return best?.id ?? null;
+    },
     // Env for a CLI run on this account. Empty for a default account.
     env(id) {
       if (!id || isDefault(id)) return {};

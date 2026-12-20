@@ -23,6 +23,6 @@ export const useProjectPageData = (folder: string): ProjectPageData | null => {
   return d?.folder === folder ? d : null;
 };
 
-/** Chats Josh typed into: a chat an automation run started is not one. */
+/** Chats Josh typed into, newest first: a chat an automation run started is not one. */
 export const ownChats = (rows: Row[], runIds: ReadonlySet<string>) =>
-  rows.filter((r) => !runIds.has(r.live?.id ?? '') && !runIds.has(liveIdFromKey(r.key) ?? ''));
+  rows.filter((r) => !runIds.has(r.live?.id ?? '') && !runIds.has(liveIdFromKey(r.key) ?? '')).sort((a, b) => b.last - a.last);

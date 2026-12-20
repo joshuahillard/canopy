@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer } from '../server/server.mjs';
-import { noHorizontalScroll, noClipping, noOverlap, tabWidths, fitsInside, minFontSize, primaryTextColor } from './layout-checks.mjs';
+import { noHorizontalScroll, noClipping, noOverlap, fitsInside, minFontSize, primaryTextColor } from './layout-checks.mjs';
 
 const HOST = 'TEST-PC';
 const N = 65;
@@ -57,12 +57,15 @@ test.afterAll(async () => {
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('canopy.seeded', '1');
+    localStorage.setItem('canopy.navProjects', '1'); // the A1 sidebar starts with the Projects fold closed
     localStorage.setItem('canopy.settings', JSON.stringify({ theme: 'dark', followWorkers: false }));
   });
 });
 
 const settle = (page) => page.waitForTimeout(600);
-const WORKING_CARD = '[aria-label="Needs you and working"], [aria-label="Chats working"]';
+// A1 removed the tab bar and the Needs you / Working docks: Inbox and the running and waiting dots on Recents rows carry that state.
+const REMOVED_CHROME = '.aw-tabbar, [role="tablist"][aria-label="Open chats"], [aria-label="Needs you and working"], [aria-label="Chats working"]';
+const noOldChrome = async (page) => expect(page.locator(REMOVED_CHROME)).toHaveCount(0);
 const POPOVERS = '.aw-proj-menu, [role="dialog"], [role="menu"]';
 
 /** Checks every screen shares: scroll, font size, color. Soft so each finding is reported. */
@@ -78,19 +81,20 @@ test('Home', async ({ page }) => {
   await settle(page);
   await commonChecks(page);
   expect.soft(await noClipping(page, 'nav[aria-label="Canopy"]'), 'sidebar clipping').toEqual([]);
-  expect.soft(await noClipping(page, WORKING_CARD), 'Working card clipping').toEqual([]);
-  expect.soft(await tabWidths(page), 'tab widths').toEqual([]);
+  await noOldChrome(page);
 });
 
-test('chat with workers, Working card showing', async ({ page }) => {
+test('chat with workers, running dot on its Recents row', async ({ page }) => {
   await page.goto(`${base}/?chat=${encodeURIComponent(WORKING)}`);
-  await expect(page.locator(WORKING_CARD).first()).toBeVisible({ timeout: 20_000 });
+  const row = page.locator(`nav[aria-label="Canopy"] [data-chat="${WORKING}"]`);
+  await expect(row).toBeVisible({ timeout: 20_000 });
+  await expect(row).toHaveAttribute('data-status', 'working');
+  await expect(row.locator('.cn-dot.is-busy')).toBeVisible();
   await settle(page);
   await commonChecks(page);
   expect.soft(await noClipping(page, 'nav[aria-label="Canopy"]'), 'sidebar clipping').toEqual([]);
-  expect.soft(await noClipping(page, WORKING_CARD), 'Working card clipping').toEqual([]);
-  expect.soft(await noOverlap(page, WORKING_CARD, '[data-chat]'), 'Working card over chat rows').toEqual([]);
-  expect.soft(await tabWidths(page), 'tab widths').toEqual([]);
+  expect.soft(await noOverlap(page, `[data-chat="${WORKING}"]`, '[data-chat]:not([data-chat="' + WORKING + '"])'), 'working row over other rows').toEqual([]);
+  await noOldChrome(page);
 });
 
 test('chat list with 60+ rows', async ({ page }) => {
@@ -100,8 +104,8 @@ test('chat list with 60+ rows', async ({ page }) => {
   await settle(page);
   await commonChecks(page);
   expect.soft(await noClipping(page, 'nav[aria-label="Canopy"]'), 'chat list clipping').toEqual([]);
-  expect.soft(await noOverlap(page, WORKING_CARD, '[data-chat]'), 'Working card over chat rows').toEqual([]);
-  expect.soft(await tabWidths(page), 'tab widths').toEqual([]);
+  expect.soft(await noOverlap(page, '[data-chat]', '[data-chat]'), 'chat rows overlap').toEqual([]);
+  await noOldChrome(page);
 });
 
 test('Board', async ({ page }) => {
@@ -109,7 +113,7 @@ test('Board', async ({ page }) => {
   await settle(page);
   await commonChecks(page);
   expect.soft(await noClipping(page, '[aria-label="Board view controls"]'), 'board toolbar clipping').toEqual([]);
-  expect.soft(await tabWidths(page), 'tab widths').toEqual([]);
+  await noOldChrome(page);
 });
 
 test('Settings', async ({ page }) => {
@@ -121,22 +125,23 @@ test('Settings', async ({ page }) => {
 
 test('popovers: New project and Project settings', async ({ page }) => {
   await page.goto(`${base}/?chat=${encodeURIComponent(WORKING)}`);
-  await expect(page.locator(WORKING_CARD).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(`[data-chat="${WORKING}"]`)).toBeVisible({ timeout: 20_000 });
   const add = page.getByRole('button', { name: 'New project' });
   test.skip(!(await add.count()), 'New project button not shown (server projects unavailable)');
   await add.click();
-  await expect(page.locator('[aria-label="New project"][role="dialog"]')).toBeVisible();
+  const form = '[aria-label="New project"][role="dialog"]';
+  await expect(page.locator(form)).toBeVisible();
   await settle(page);
-  expect.soft(await noOverlap(page, WORKING_CARD, '[aria-label="New project"][role="dialog"]'), 'Working card over New project popover').toEqual([]);
-  expect.soft(await noClipping(page, '[aria-label="New project"][role="dialog"]'), 'New project popover clipping').toEqual([]);
+  // Popovers float over the sidebar rows by design; the Working card they once avoided is gone.
+  expect.soft(await noClipping(page, form), 'New project popover clipping').toEqual([]);
   await page.keyboard.press('Escape');
-  const proj = page.locator('[data-nav][title]').filter({ has: page.locator('.duck-icon') }).first();
+  const proj = page.locator('button[data-project]').first();
   test.skip(!(await proj.count()), 'no custom project exists to open Project settings');
   await proj.click({ button: 'right' });
-  await expect(page.locator('[aria-label="Project settings"][role="dialog"]')).toBeVisible();
+  const menu = '[aria-label="Project settings"][role="dialog"]';
+  await expect(page.locator(menu)).toBeVisible();
   await settle(page);
-  expect.soft(await noOverlap(page, WORKING_CARD, '[aria-label="Project settings"][role="dialog"]'), 'Working card over Project settings popover').toEqual([]);
-  expect.soft(await noClipping(page, '[aria-label="Project settings"][role="dialog"]'), 'Project settings popover clipping').toEqual([]);
+  expect.soft(await noClipping(page, menu), 'Project settings popover clipping').toEqual([]);
 });
 
 test('Follow workers panel', async ({ page }) => {

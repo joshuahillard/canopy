@@ -5,12 +5,14 @@ import { readFileSync } from 'node:fs';
 // Source checks: these paths need a browser and a stalled network to run for real.
 const src = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
-test('legacy automations migration is skipped when the user navigated during the lookup', () => {
-  assert.match(src('automationsRoute.ts'), /const from = location\.href;[\s\S]*if \(replace && location\.href !== from\) return;/);
+test('Seasons opens the global page without redirecting into a Canopy', () => {
+  const s = src('automationsRoute.ts');
+  assert.doesNotMatch(s, /openCanopy|currentCanopyId/);
+  assert.match(s, /export function openAutomations\(\) \{[\s\S]*closeCustomers\(\);[\s\S]*history\.pushState\(null, '', PAGE_URL\)/);
 });
 
-test('legacy automations migration waits for canopies route to finish its circular import', () => {
-  assert.match(src('automationsRoute.ts'), /queueMicrotask\(\(\) => void showAutomations\(true\)\)/);
+test('?view=automations stays on the Seasons page at load', () => {
+  assert.doesNotMatch(src('automationsRoute.ts'), /queueMicrotask|showAutomations/);
 });
 
 test('Explorer keeps listing and creation errors apart and disables the create controls while pending', () => {

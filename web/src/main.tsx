@@ -2,8 +2,7 @@
 import { TEAM, closeAudit, useAuditRoute } from './team';
 import { openTabFor } from './chatKeys';
 import { startPhoneLock } from './phone/lock';
-import { addTab, chatLabel, pruneTabs, rowKeyOf, tabsToClose } from './shell';
-import type { CloseMode } from './shell';
+import { chatLabel, rowKeyOf } from './shell';
 import { STARRED_FILTER } from './qol/chatMarks';
 import { useBuildReload } from './useBuildReload';
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -38,20 +37,20 @@ import { MODELS } from './models';
 import { LIMITS, ReopenRail, Splitter, BP_NAV, BP_LIST, BP_PHONE, FOLLOW_CHAT, shellGeometry, useFollowWorkers, useLayout, usePageLayout, useViewportWidth, centerColumnMin } from './layout';
 import { workingWorkerIds } from './FlowPanel';
 import { resolveStatusSession } from './statusbar/resolveSession';
-import { Tabs } from './Tabs';
 import { ContextMenuHost } from './ui/ContextMenu';
 import { mergeLive } from './Sidebar';
 import { closeBoard, keepBoardUrl, openBoard, useBoardPage } from './board/route'; // board lane
 import { closeInbox, keepInboxUrl, openInbox, useInboxPage } from './inbox/route';
 import { openSettingsSection } from './connectors/route';
 import { closeAutomations, keepAutomationsUrl, openAutomations, useAutomationsRoute } from './automationsRoute';
-import { closeCanopy, keepCanopyUrl, useCanopyRoute, useProjectRoute } from './canopies/route';
+import { closeCanopy, keepCanopyUrl, openCanopy, useCanopyRoute, useProjectRoute } from './canopies/route';
+import { closeCustomers, keepCustomersUrl, openCustomers, useCustomersRoute } from './customers/route';
+import { useAttention } from './attention';
 import { ProjectPage } from './projects/ProjectPage';
 import { closeBreeze, keepBreezeUrl, openBreeze, useBreezeRoute } from './breeze/route';
 import { closeForest, keepForestUrl, openForest, useForestRoute } from './forest/route';
 import { closeInfra, keepInfraUrl, openInfra, useInfraRoute } from './infra/route';
 import { PhoneBar, type PhonePage } from './phone/PhoneBar';
-import { mergeArchived, useArchivedKeys, useDeletedKeys } from './archive';
 import { linkItem } from './breeze/api';
 import type { BreezeLink } from './breeze/BreezePage';
 import { useCanopies } from './canopies/api';
@@ -68,22 +67,22 @@ import {
   type Route,
   NAV_KEY,
   PANEL_KEY,
-  TABS_KEY,
+  type PageId,
   parseRoute,
   syncUrl,
   chatKnown,
-  readTabs,
+  unknownView,
   windowTitle,
 } from './appRoute';
 import { FILTER_KEY } from './sidebarRows';
 import { TeamAudit } from './TeamAudit';
-import { Home, NewChatPage, Settings, ForestPage, InfraPage, BreezePage, AutomationsPage, InboxPage, Board, pageFallback, chatFallback } from './appPages';
+import { Home, NewChatPage, Settings, ForestPage, InfraPage, BreezePage, AutomationsPage, InboxPage, Board, CustomersPage, pageFallback, chatFallback } from './appPages';
 
 const MOCK = new URLSearchParams(location.search).get('mock') === '1';
 // ?setup=1 forces setup; e2e browsers skip it otherwise so scratch servers are not blocked.
 const FORCE_SETUP = new URLSearchParams(location.search).get('setup') === '1';
 
-const LOCAL_ONLY = new Set(['board', 'health', 'github', 'linear', 'automations', 'breeze', 'forest', 'infra', 'panel']);
+const LOCAL_ONLY = new Set(['board', 'health', 'github', 'linear', 'automations', 'customers', 'dashboard', 'breeze', 'forest', 'infra', 'panel']);
 
 function App() {
   useBuildReload();
@@ -94,8 +93,8 @@ function App() {
   const initialRoute = parseRoute();
   const chatParam = new URLSearchParams(location.search).get('chat');
   const [active, setActive] = useState(chatParam ? 'home' : initialRoute.active);
-  // A linked chat gets its tab now, so the tab bar does not appear later and push the page down.
-  const [tabKeys, setTabKeys] = useState(() => { const tabs = readTabs(); return chatParam ? addTab(tabs, chatParam, [], {}) : tabs; });
+  const [dashboard, setDashboard] = useState(initialRoute.dashboard || (MOCK && !chatParam));
+  const [badView, setBadView] = useState(() => unknownView(location.search));
   const [listFilter, setListFilter] = useState(initialRoute.listFilter);
   const [settingsOpen, setSettingsOpen] = useState(initialRoute.settingsOpen);
   const [settingsSection, setSettingsSection] = useState(initialRoute.settingsSection);
@@ -106,11 +105,8 @@ function App() {
   useEffect(() => { const t = setTimeout(() => setLinkSettled(true), 3000); return () => clearTimeout(t); }, []);
   const activeRef = useRef(active);
   activeRef.current = active;
-  // A chat is the page on screen (not Home, New chat, Board, Inbox, Automations or a Canopy), so Ctrl+W may close its tab.
+  // A chat is the page on screen (not Home, New chat, Board, Inbox, Seasons or a Canopy), so Cmd+W may leave it.
   const chatShownRef = useRef(false);
-  const linkTabbed = useRef<string | null>(null); // the ?chat= link whose tab is already added
-  const tabKeysRef = useRef(tabKeys);
-  tabKeysRef.current = tabKeys;
   const routeRef = useRef<Route>({ ...initialRoute, active: initialRoute.active });
   // qol lane: an older chat that is still loading, and a count that changes only when the user navigates.
   const opening = useRef<{ key: string } | null>(null);
@@ -120,11 +116,8 @@ function App() {
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem(PANEL_KEY) !== '0');
   const [palette, setPalette] = useState(false);
   const [termOpen, setTermOpen] = useState(false);
-  // With no chat, view or settings page in the URL, the app opens on the new-chat view; Home stays in the sidebar.
-  const [newChat, setNewChatPage] = useState<{ cwd?: string; prompt?: string; breeze?: BreezeLink } | null>(() => {
-    const p = new URLSearchParams(location.search);
-    return MOCK || p.has('chat') || p.has('view') ? null : {};
-  });
+  // Home is the composer. This holds a composer opened with a folder, prompt or Breeze item; a bare Home draws the plain one.
+  const [newChat, setNewChatPage] = useState<{ cwd?: string; prompt?: string; breeze?: BreezeLink } | null>(null);
   const [wall, setWall] = useState(Date.now());
   const [savedLayout, setSavedLayout] = useLayout();
   const vw = useViewportWidth();
@@ -137,12 +130,9 @@ function App() {
   const [sheetWanted, setSheetWanted] = useState(false);
   const narrowRef = useRef(false);
   useEffect(() => setSheetWanted(false), [active]);
-  const [listDrawerOpen, setListDrawerOpen] = useState(false);
   // At phone width the sidebar is a drawer and a bottom bar reaches the pages.
   const phone = vw < BP_PHONE;
   const [phoneNav, setPhoneNav] = useState(false);
-  const archivedKeys = useArchivedKeys();
-  const deletedKeys = useDeletedKeys();
   const [dragging, setDragging] = useState(false);
   useAgentSounds(state, live && settings.sound);
   useNotifications(state, live);
@@ -157,17 +147,17 @@ function App() {
       navGen.current++;
       applyingHistory.current = true;
       setNewChatPage(null);
+      setBadView(unknownView(location.search));
       const route = parseRoute();
       routeRef.current = route;
+      setDashboard(route.dashboard);
       setListFilter(route.listFilter);
       setSettingsOpen(route.settingsOpen);
       setSettingsSection(route.settingsSection);
       const key = route.active;
       const show = () => {
         setChatNotFound(null);
-        const tab = key === 'home' ? key : openTabFor(tabKeysRef.current, key, lives, state.sessions) ?? key;
-        setActive(tab);
-        if (key !== 'home') setTabKeys((tabs) => addTab(tabs, key, lives, state.sessions));
+        setActive(key);
       };
       if (key !== 'home' && !chatKnown(key, state, lives)) {
         setActive('home');
@@ -175,7 +165,6 @@ function App() {
           if (parseRoute().active !== key) return;
           if (r === 'ok') return show();
           setChatNotFound({ key, error: r === 'error' });
-          setTabKeys((tabs) => tabs.filter((k) => k !== key));
         });
         applyingHistory.current = false;
         return;
@@ -191,8 +180,8 @@ function App() {
   }, []);
   const board = useBoardPage(); // board lane
   const inbox = useInboxPage();
-  useEffect(() => { if (board.open) closeInbox(); }, [board.open]);
   const autoOpen = useAutomationsRoute();
+  const customers = useCustomersRoute();
   const breezeOpen = useBreezeRoute();
   const auditOpen = useAuditRoute();
   const forestOpen = useForestRoute();
@@ -201,14 +190,21 @@ function App() {
   const [canopyList] = useCanopies();
   const projectFolder = useProjectRoute();
   const openCanopyRow = canopyId && !projectFolder ? canopyList?.canopies.find((c) => c.id === canopyId) ?? null : null;
-  useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen || forestOpen || infraOpen) closeCanopy(); }, [board.open, inbox.open, autoOpen, breezeOpen, forestOpen, infraOpen]);
-  const [layout, setLayout] = usePageLayout(savedLayout, setSavedLayout, board.open || inbox.open || !!autoOpen || breezeOpen || forestOpen || infraOpen); // Settings is an overlay, not a page
-  useEffect(() => { if (board.open || inbox.open) closeAutomations(); }, [board.open, inbox.open]);
-  useEffect(() => { if (board.open || inbox.open || autoOpen || canopyId) closeBreeze(); }, [board.open, inbox.open, autoOpen, canopyId]);
-  useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen || infraOpen || canopyId) closeForest(); }, [board.open, inbox.open, autoOpen, breezeOpen, infraOpen, canopyId]);
-  useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen || forestOpen || canopyId) closeInfra(); }, [board.open, inbox.open, autoOpen, breezeOpen, forestOpen, canopyId]);
-  // A page opened from the nav replaces the new-chat screen; it is the default on a bare load and otherwise wins over pages.
-  useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen || forestOpen || infraOpen || canopyId || auditOpen) setNewChatPage(null); }, [board.open, inbox.open, autoOpen, breezeOpen, forestOpen, infraOpen, canopyId, auditOpen]);
+  const customersOpen = customers.open;
+  const auditMissing = auditOpen && !TEAM;
+  const auditShown = auditOpen && !auditMissing;
+  const gridPage = board.open || inbox.open || !!autoOpen || customersOpen || breezeOpen || forestOpen || infraOpen;
+  const anyPage = gridPage || !!canopyId || auditShown;
+  useEffect(() => { if (board.open) closeInbox(); }, [board.open]);
+  useEffect(() => { if (gridPage) closeCanopy(); }, [gridPage]);
+  const [layout, setLayout] = usePageLayout(savedLayout, setSavedLayout, gridPage); // Settings is an overlay, not a page
+  useEffect(() => { if (board.open || inbox.open || customersOpen) closeAutomations(); }, [board.open, inbox.open, customersOpen]);
+  useEffect(() => { if (board.open || inbox.open || autoOpen || customersOpen || canopyId) closeBreeze(); }, [board.open, inbox.open, autoOpen, customersOpen, canopyId]);
+  useEffect(() => { if (board.open || inbox.open || autoOpen || customersOpen || breezeOpen || infraOpen || canopyId) closeForest(); }, [board.open, inbox.open, autoOpen, customersOpen, breezeOpen, infraOpen, canopyId]);
+  useEffect(() => { if (board.open || inbox.open || autoOpen || customersOpen || breezeOpen || forestOpen || canopyId) closeInfra(); }, [board.open, inbox.open, autoOpen, customersOpen, breezeOpen, forestOpen, canopyId]);
+  useEffect(() => { if (board.open || inbox.open) closeCustomers(); }, [board.open, inbox.open]);
+  // A page opened from the nav replaces the composer opened with a folder or prompt.
+  useEffect(() => { if (anyPage) { setNewChatPage(null); setBadView(false); } }, [anyPage]);
   const machines = useMachines();
   const [forceSetup, setForceSetup] = useState(FORCE_SETUP);
   useEffect(() => {
@@ -217,11 +213,9 @@ function App() {
     if (chatKnown(chat, state, lives)) {
       setLinkChat(null);
       setChatNotFound(null);
-      const tab = openTabFor(tabKeysRef.current, chat, lives, state.sessions) ?? chat;
-      setActive(tab);
-      if (linkTabbed.current !== chat) { linkTabbed.current = chat; setTabKeys((tabs) => addTab(tabs, chat, lives, state.sessions)); }
-      routeRef.current = { ...routeRef.current, active: tab };
-      syncUrl({ ...routeRef.current, active: tab }, false);
+      setActive(chat);
+      routeRef.current = { ...routeRef.current, active: chat };
+      syncUrl(routeRef.current, false);
       return;
     }
     if (justStarted.current === chat) return; // started a moment ago; the next session poll lists it
@@ -234,7 +228,6 @@ function App() {
       if (r === 'ok' || stale || opening.current || new URLSearchParams(location.search).get('chat') !== chat) return;
       setLinkChat(null);
       setActive('home');
-      setTabKeys((tabs) => tabs.filter((k) => k !== chat));
       setChatNotFound({ key: chat, error: r === 'error' });
       routeRef.current = { ...routeRef.current, active: 'home', settingsOpen: false, settingsSection: null };
       syncUrl(routeRef.current, false);
@@ -263,33 +256,33 @@ function App() {
     localStorage.setItem(NAV_KEY, active);
     localStorage.setItem(FILTER_KEY, listFilter);
   }, [active, listFilter]);
-  useEffect(() => { localStorage.setItem(TABS_KEY, JSON.stringify(tabKeys)); }, [tabKeys]);
-  useEffect(() => keepOldChats([...tabKeys, active]), [tabKeys, active, keepOldChats]);
+  useEffect(() => keepOldChats([active]), [active, keepOldChats]);
 
-  const pushRoute = useCallback((patch: Partial<Route>) => {
+  const pushRoute = useCallback((patch: Partial<Route>, how: 'push' | 'replace' = 'push', state: unknown = null) => {
     setLinkChat(null);
     navGen.current++;
     if (applyingHistory.current) return;
-    if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeInbox(); closeAutomations(); closeBreeze(); closeForest(); closeInfra(); closeCanopy(); closeAudit(); } // board lane
-    const next: Route = { ...routeRef.current, ...patch };
+    if (patch.active !== undefined || patch.listFilter !== undefined || patch.dashboard !== undefined) {
+      closeBoard(); closeInbox(); closeAutomations(); closeCustomers(); closeBreeze(); closeForest(); closeInfra(); closeCanopy(); closeAudit(); setBadView(false); // board lane
+    }
+    const next: Route = { ...routeRef.current, ...patch, dashboard: patch.dashboard ?? (patch.active !== undefined ? false : routeRef.current.dashboard) };
     routeRef.current = next;
-    syncUrl(next, true);
-    if (!next.settingsOpen) { keepBoardUrl(); keepInboxUrl(); keepAutomationsUrl(); keepBreezeUrl(); keepForestUrl(); keepInfraUrl(); keepCanopyUrl(); } // board lane
+    setDashboard(next.dashboard);
+    syncUrl(next, how === 'push', state);
+    if (!next.settingsOpen) { keepBoardUrl(); keepInboxUrl(); keepAutomationsUrl(); keepCustomersUrl(); keepBreezeUrl(); keepForestUrl(); keepInfraUrl(); keepCanopyUrl(); } // board lane
   }, []);
 
-  const home = active === 'home';
-  const notFound = chatNotFound && (
-                <p className="cg-glass-sm mx-auto mt-[var(--space-3)] w-fit rounded-[var(--r-card)] px-[var(--space-4)] py-[var(--space-2)] text-center text-[length:var(--fs-body)] text-text" role="status">
-                  {chatNotFound.error ? <>Could not load this chat from the server. <button type="button" className="font-medium text-accent-text underline underline-offset-2" onClick={() => openChat(chatNotFound.key)}>Try again</button></> : 'Chat not found.'}
-                </p>
-              );
+  const home = active === 'home' || badView || auditMissing;
+  const missing = chatNotFound ? (
+    chatNotFound.error ? <>Could not load this chat from the server. <button type="button" className="font-medium text-accent-text underline underline-offset-2" onClick={() => openChat(chatNotFound.key)}>Try again</button></> : 'Chat not found.'
+  ) : badView ? 'That link does not match a page in Canopy.' : auditMissing ? 'Audit is not available here.' : null;
+  const notice = missing && (
+    <p className="cg-glass-sm mx-auto mt-[var(--space-3)] w-fit rounded-[var(--r-card)] px-[var(--space-4)] py-[var(--space-2)] text-center text-[length:var(--fs-body)] text-text" role="status">{missing}</p>
+  );
   const openChat = useCallback((key: string, justCreated = false) => {
     if (justCreated) justStarted.current = key;
     const show = () => {
       setChatNotFound(null);
-      const existing = openTabFor(tabKeysRef.current, key, lives, state.sessions);
-      if (existing) { setActive(existing); setNewChatPage(null); pushRoute({ active: existing, settingsOpen: false, settingsSection: null }); return; }
-      setTabKeys((tabs) => addTab(tabs, key, lives, state.sessions));
       setActive(key);
       setNewChatPage(null);
       pushRoute({ active: key, settingsOpen: false, settingsSection: null });
@@ -319,15 +312,22 @@ function App() {
     window.addEventListener('canopy:open-chat', onOpen);
     return () => window.removeEventListener('canopy:open-chat', onOpen);
   }, [openChat]);
+  // Home is the composer: New chat, the logo and Cmd+N all land here.
   const goHome = useCallback(() => {
-    if (['archived', STARRED_FILTER].includes(routeRef.current.listFilter ?? '')) {
+    if (routeRef.current.listFilter === STARRED_FILTER) {
       setListFilter('all');
       routeRef.current = { ...routeRef.current, listFilter: 'all' };
     }
     setActive('home');
+    setNewChatPage({});
+    setChatNotFound(null);
+    pushRoute({ active: 'home', dashboard: false, settingsOpen: false, settingsSection: null });
+  }, [pushRoute]);
+  const openDashboard = useCallback(() => {
+    setActive('home');
     setNewChatPage(null);
     setChatNotFound(null);
-    pushRoute({ active: 'home', settingsOpen: false, settingsSection: null });
+    pushRoute({ active: 'home', dashboard: true, settingsOpen: false, settingsSection: null });
   }, [pushRoute]);
   const changeListFilter = useCallback((filter: string) => {
     setListFilter(filter);
@@ -335,37 +335,11 @@ function App() {
     if (activeRef.current === 'home') pushRoute({ listFilter: filter, active: 'home', settingsOpen: false, settingsSection: null });
   }, [pushRoute]);
   useEffect(() => listenForNewChat((d) => setNewChatPage({ cwd: d.cwd, prompt: d.prompt })), []);
-  const closeTab = useCallback((key: string) => {
-    if (key === 'home') return;
-    const tabs = tabKeysRef.current;
-    const i = tabs.indexOf(key);
-    if (i < 0) return;
-    if (activeRef.current === key) {
-      const next = tabs[i + 1] ?? tabs[i - 1] ?? 'home';
-      setActive(next);
-      pushRoute({ active: next, settingsOpen: false, settingsSection: null });
-    }
-    setTabKeys(tabs.filter((k) => k !== key));
-  }, [pushRoute]);
-  useEffect(() => { setTabKeys((tabs) => pruneTabs(tabs, lives, state.sessions)); }, [state, lives]);
-  useEffect(() => {
-    const h = (e: Event) => {
-      const { key, mode } = (e as CustomEvent<{ key: string; mode: CloseMode }>).detail;
-      const tabs = tabKeysRef.current;
-      const gone = tabsToClose(tabs, key, mode);
-      if (!gone.length) return;
-      if (gone.includes(activeRef.current)) {
-        const i = tabs.indexOf(activeRef.current);
-        const next = tabs.slice(i + 1).find((t) => !gone.includes(t)) ?? tabs.slice(0, i).reverse().find((t) => !gone.includes(t)) ?? 'home';
-        setActive(next);
-        pushRoute({ active: next, settingsOpen: false, settingsSection: null });
-      }
-      setTabKeys(tabs.filter((k) => !gone.includes(k)));
-    };
-    window.addEventListener('canopy:close-tabs', h);
-    return () => window.removeEventListener('canopy:close-tabs', h);
-  }, [pushRoute]);
-  // A chat deleted in the sidebar closes its tab and leaves the palette.
+  // A chat deleted or archived in the sidebar, or closed with Cmd+W, leaves the screen for New chat.
+  const leaveChat = useCallback((key?: string) => {
+    if (!chatShownRef.current) return;
+    if (key === undefined || openTabFor([activeRef.current], key, lives, state.sessions)) goHome();
+  }, [goHome, lives, state.sessions]);
   const [deleted, setDeleted] = useState<Set<string>>(() => {
     try { return new Set(JSON.parse(localStorage.getItem('canopy.deleted') ?? '[]') as string[]); } catch { return new Set(); }
   });
@@ -373,88 +347,97 @@ function App() {
     const onDeleted = (e: Event) => {
       const key = (e as CustomEvent<string>).detail;
       setDeleted((d) => new Set(d).add(key));
-      // The sidebar sends the row key; a chat started here has its tab under live:<id>.
-      const tab = openTabFor(tabKeysRef.current, key, lives, state.sessions);
-      if (tab) closeTab(tab);
+      leaveChat(key);
+    };
+    const onClose = (e: Event) => {
+      const { key, mode } = (e as CustomEvent<{ key: string; mode: string }>).detail;
+      if (mode === 'this') leaveChat(key);
+      else if (mode === 'all') leaveChat();
     };
     window.addEventListener('canopy:deleted', onDeleted);
-    return () => window.removeEventListener('canopy:deleted', onDeleted);
-  }, [closeTab, lives, state.sessions]);
+    window.addEventListener('canopy:close-tabs', onClose);
+    return () => { window.removeEventListener('canopy:deleted', onDeleted); window.removeEventListener('canopy:close-tabs', onClose); };
+  }, [leaveChat]);
   const paletteSessions = useMemo(() => Object.fromEntries(Object.entries(state.sessions).filter(([k]) => !deleted.has(k))), [state.sessions, deleted]);
   // While Follow workers holds the screen, the Canopy toggle leaves it instead.
   const leaveFollowRef = useRef<(() => void) | null>(null);
   const togglePanel = useCallback(() => leaveFollowRef.current ? leaveFollowRef.current() : (narrowRef.current ? setSheetWanted : setPanelOpen)((o) => !o), []);
-  const openNewChat = useCallback(() => { closeBoard(); closeInbox(); closeAutomations(); closeBreeze(); closeForest(); closeInfra(); closeCanopy(); closeAudit(); setNewChatPage({}); }, []);
+  const settingsRef = useRef(settingsOpen);
+  settingsRef.current = settingsOpen;
+  // Settings opens with its own history entry and closes by going back, so Back never reopens it.
+  const showSettings = useCallback((patch: Partial<Route> = {}) => {
+    setSettingsOpen(true);
+    if (patch.settingsSection !== undefined) setSettingsSection(patch.settingsSection);
+    const was = settingsRef.current;
+    pushRoute({ settingsOpen: true, ...patch }, was ? 'replace' : 'push', was ? history.state : { settings: 1 });
+  }, [pushRoute]);
   const openSettings = useCallback(() => {
     setPalette(false);
-    setSettingsOpen(true);
-    pushRoute({ settingsOpen: true });
-  }, [pushRoute]);
+    if (!settingsRef.current) showSettings();
+  }, [showSettings]);
   const closeSettings = useCallback(() => {
     setSettingsOpen(false);
-    pushRoute({ settingsOpen: false, settingsSection: null });
+    if (history.state?.settings) history.back();
+    else pushRoute({ settingsOpen: false, settingsSection: null }, 'replace');
   }, [pushRoute]);
   const closePalette = useCallback(() => setPalette(false), []);
   useEffect(() => { // board lane: pages ask for a settings section with canopy:open-settings
-    const h = (e: Event) => { const id = (e as CustomEvent<string>).detail; setSettingsOpen(true); setSettingsSection(id); pushRoute({ settingsOpen: true, settingsSection: id }); };
+    const h = (e: Event) => showSettings({ settingsSection: (e as CustomEvent<string>).detail });
     window.addEventListener('canopy:open-settings', h);
     return () => window.removeEventListener('canopy:open-settings', h);
-  }, [pushRoute]);
+  }, [showSettings]);
   useEffect(() => { // the automation sign-in callout closes Settings before it opens the failed runs
     window.addEventListener('canopy:close-settings', closeSettings);
     return () => window.removeEventListener('canopy:close-settings', closeSettings);
   }, [closeSettings]);
+  // Closing the palette or Settings returns focus to what opened it, unless the dialog already did.
+  const opener = useRef<HTMLElement | null>(null);
+  const overlay = palette || settingsOpen;
+  useEffect(() => {
+    if (overlay) {
+      const el = document.activeElement;
+      if (!opener.current && el instanceof HTMLElement && el !== document.body) opener.current = el;
+      return;
+    }
+    const el = opener.current;
+    opener.current = null;
+    if (el) requestAnimationFrame(() => { if (el.isConnected && (!document.activeElement || document.activeElement === document.body)) el.focus(); });
+  }, [overlay]);
 
   const handlers = useMemo<Handlers>(() => ({
     'app.settings': openSettings,
-    'app.palette': () => { if (!settingsOpen) setPalette((p) => !p); },
-    'app.home': goHome,
+    'app.palette': () => { if (settingsRef.current) { closeSettings(); setPalette(true); } else setPalette((p) => !p); },
+    'app.home': openDashboard,
     'app.toggleCanopy': togglePanel,
-    'session.new': openNewChat,
-  }), [openSettings, goHome, togglePanel, openNewChat, settingsOpen]);
+    'session.new': goHome,
+  }), [openSettings, closeSettings, openDashboard, goHome, togglePanel]);
   useShortcuts(handlers, settings.bindings);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (document.body.dataset.awCapturing === '1') return;
       if (e.isComposing) return;
-      // Close is Cmd+W on a Mac, where Ctrl+W deletes a word in text fields; switching is Ctrl+Tab everywhere.
-      const close = (e.key === 'w' || e.key === 'W') && (isMac() ? e.metaKey : e.ctrlKey);
-      if (!close && !(e.key === 'Tab' && e.ctrlKey)) return;
+      // Close is Cmd+W on a Mac, where Ctrl+W deletes a word in text fields.
+      if (!((e.key === 'w' || e.key === 'W') && (isMac() ? e.metaKey : e.ctrlKey))) return;
       if (document.querySelector('[role="dialog"],[aria-modal="true"]')) return;
-      // The shell in the terminal needs Ctrl+W (delete word) and Ctrl+Tab.
+      // The shell in the terminal needs Ctrl+W (delete word).
       if ((e.target as Element | null)?.closest?.('.term-panel')) return;
-      const tabs = tabKeysRef.current;
-      const cur = activeRef.current;
-      if (e.key === 'Tab' && tabs.length === 0) return;
-      if (close && chatShownRef.current) {
+      if (chatShownRef.current) {
         e.preventDefault();
         e.stopPropagation();
-        closeTab(cur);
-        return;
-      }
-      if (e.key === 'Tab') {
-        const cycle = ['home', ...tabs];
-        const i = cycle.indexOf(cur);
-        if (i < 0) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const next = e.shiftKey ? cycle[(i - 1 + cycle.length) % cycle.length] : cycle[(i + 1) % cycle.length];
-        setNewChatPage(null);
-        setActive(next);
-        pushRoute({ active: next, settingsOpen: false, settingsSection: null });
+        goHome();
       }
     };
     window.addEventListener('keydown', onKey, true);
     // The Mac app menu sends Close Tab and Settings here, so Cmd+W never closes the window.
     const onMenu = (e: Event) => {
       const id = (e as CustomEvent<string>).detail;
-      if (id === 'close-tab' && chatShownRef.current) closeTab(activeRef.current);
+      if (id === 'close-tab' && chatShownRef.current) goHome();
       if (id === 'settings') openSettings();
     };
     window.addEventListener('canopy:menu', onMenu);
     return () => { window.removeEventListener('keydown', onKey, true); window.removeEventListener('canopy:menu', onMenu); };
-  }, [closeTab, pushRoute, openSettings]);
+  }, [goHome, openSettings]);
 
   const clock = MOCK || !live ? t : Math.max(wall, dataAt);
   const chatKey = home ? linkChat : active;
@@ -469,9 +452,14 @@ function App() {
     if (!info?.claudeSessionId) return null;
     return Object.values(state.sessions).find((s) => s.session_id === info.claudeSessionId && s.host === info.host) ?? null;
   }, [chatKey, state, lives]);
-  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !inbox.open && !autoOpen && !breezeOpen && !forestOpen && !infraOpen && !canopyId && !auditOpen && !settingsOpen;
+  const chatRoute = (!home || !!linkChat) && !newChat && !anyPage && !settingsOpen;
   chatShownRef.current = chatRoute && !home;
-  const narrow = shellGeometry(layout, vw, true, listDrawerOpen).panelOverlay;
+  const showDashboard = home && dashboard && !TEAM && !linkChat && !newChat && !anyPage;
+  const composer = newChat ?? (home && !linkChat && !anyPage && !showDashboard ? {} : null);
+  const page: PageId = newChat ? 'home' : board.open ? 'board' : inbox.open ? 'inbox' : customersOpen ? 'customers' : projectFolder ? 'project' : canopyId ? 'canopy'
+    : infraOpen ? 'infra' : forestOpen ? 'forest' : breezeOpen ? 'breeze' : autoOpen ? 'automations' : auditShown ? 'audit'
+    : !home || linkChat ? 'chat' : missing ? 'notfound' : showDashboard ? 'dashboard' : 'home';
+  const narrow = shellGeometry(layout, vw, true, false).panelOverlay;
   narrowRef.current = narrow;
   const [following, leaveFollow] = useFollowWorkers(chatRoute && !!settings.followWorkers && vw >= BP_LIST, workingWorkerIds(session, clock), chatKey ?? active);
   leaveFollowRef.current = following ? leaveFollow : null;
@@ -485,16 +473,18 @@ function App() {
   const navLabel = (phone ? phoneNav : layout.navOpen) ? 'Hide menu panel' : 'Show menu panel';
   const defaultModel = MODELS.find((m) => m.id === settings.sessions.model);
   const commands = ([
-    { id: 'new', label: 'New chat', keys: formatKeys(keys['session.new']), run: openNewChat },
-    { id: 'home', label: 'Home', keys: formatKeys(keys['app.home']), run: goHome },
+    { id: 'new', label: 'New chat', keys: formatKeys(keys['session.new']), run: goHome },
+    { id: 'dashboard', label: 'Open dashboard', keys: formatKeys(keys['app.home']), run: openDashboard },
     { id: 'board', label: 'Open board', run: () => openBoard() }, // board lane
     { id: 'health', label: 'Open health', run: () => openSettingsSection('health') },
     { id: 'github', label: 'Open GitHub', run: () => openInbox('github') },
     { id: 'linear', label: 'Open Linear', run: () => openInbox('linear') },
-    { id: 'automations', label: 'Open automations', run: openAutomations },
+    { id: 'automations', label: 'Open Seasons', run: openAutomations },
+    { id: 'customers', label: 'Open Customers', run: () => openCustomers() },
     { id: 'breeze', label: 'Open Breeze', run: openBreeze },
     { id: 'forest', label: 'Open Forest', run: openForest },
     { id: 'infra', label: 'Open Infrastructure', run: openInfra },
+    ...(TEAM ? [] : (canopyList?.canopies ?? []).map((c) => ({ id: `canopy-${c.id}`, label: `Open ${c.name}`, run: () => openCanopy(c.id) }))),
     { id: 'settings', label: 'Settings', keys: formatKeys(keys['app.settings']), run: openSettings },
     { id: 'panel', label: panelLabel, keys: formatKeys(keys['app.toggleCanopy']), run: togglePanel },
     { id: 'nav', label: navLabel, run: () => (phone ? setPhoneNav((o) => !o) : setLayout({ navOpen: !layout.navOpen, ...(layout.navOpen ? {} : { navPinned: vw < BP_NAV }) })) },
@@ -506,13 +496,9 @@ function App() {
     })),
   ]).filter((c) => !TEAM || !LOCAL_ONLY.has(c.id));
 
-  const geom = shellGeometry(layout, vw, showPanel, listDrawerOpen, following);
+  const geom = shellGeometry(layout, vw, showPanel, false, following);
   const { navW, panelOverlay } = geom;
   const panelGrid = panelOverlay || !showPanel ? '0px' : `${geom.panelW}px`;
-
-  useEffect(() => {
-    if (!geom.listDrawer) setListDrawerOpen(false);
-  }, [geom.listDrawer]);
 
   // The overlay sheet is modal: the rest of the shell goes inert while it is open. Regions already inert stay as React set them.
   const shellRef = useRef<HTMLDivElement>(null);
@@ -525,24 +511,14 @@ function App() {
   }, [sheetOpen]);
 
   useEffect(() => {
-    if (!listDrawerOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.querySelector('[role="dialog"],[aria-modal="true"]')) setListDrawerOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [listDrawerOpen]);
-
-  useEffect(() => {
     const key = rowKeyOf(active, lives, state.sessions);
     const row = home ? undefined : mergeLive(state, lives, titles).find((r) => r.key === key);
-    const archivedHome = home && listFilter === 'archived' && !board.open && !inbox.open && !autoOpen && !breezeOpen && !forestOpen && !infraOpen && !canopyId && !auditOpen && !projectFolder && !newChat;
-    document.title = windowTitle({ settingsOpen, boardOpen: board.open, inboxOpen: inbox.open, home, archived: archivedHome, automationsOpen: !!autoOpen, canopyName: openCanopyRow?.name, chatLabel: home ? '' : chatLabel(row, state.sessions[key]?.ask) });
-  }, [active, home, listFilter, settingsOpen, state, lives, titles, board.open, inbox.open, autoOpen, breezeOpen, forestOpen, infraOpen, canopyId, auditOpen, projectFolder, newChat, openCanopyRow?.name]);
+    document.title = windowTitle({ page, settingsOpen, canopyName: openCanopyRow?.name, projectName: projectFolder?.split(/[\\/]/).filter(Boolean).pop(), chatLabel: home ? '' : chatLabel(row, state.sessions[key]?.ask) });
+  }, [active, home, page, settingsOpen, state, lives, titles, projectFolder, openCanopyRow?.name]);
 
   const newChatInitialHost = hostNames().includes(listFilter) ? listFilter : undefined;
 
-  useEffect(() => setPhoneNav(false), [phone, active, newChat, board.open, inbox.open, autoOpen, breezeOpen, forestOpen, infraOpen, canopyId, projectFolder, settingsOpen]);
+  useEffect(() => setPhoneNav(false), [phone, active, page, settingsOpen]);
   // A pick in the drawer closes it even when it is the page already showing.
   useEffect(() => {
     if (!phoneNav) return;
@@ -550,11 +526,8 @@ function App() {
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);
   }, [phoneNav]);
-  // Counted the way the sidebar's Needs you list counts: no script runs, no archived or deleted chats.
-  const phoneWaiting = useMemo(() => (phone ? mergeLive(state, lives, titles)
-    .filter((r) => r.status === 'waiting' && !r.headless && !mergeArchived(r.key, r.archived, archivedKeys) && !deletedKeys[r.key]).length : 0), [phone, state, lives, titles, archivedKeys, deletedKeys]);
-  const phonePage: PhonePage = newChat ? 'new' : board.open ? 'board' : inbox.open ? 'inbox'
-    : home && !autoOpen && !breezeOpen && !forestOpen && !infraOpen && !canopyId && !projectFolder ? 'dashboard' : null;
+  const attention = useAttention(state, lives, titles);
+  const phonePage: PhonePage = page === 'home' ? 'new' : page === 'dashboard' || page === 'board' || page === 'inbox' ? page : null;
 
   const centerMin = geom.follow ? FOLLOW_CHAT : centerColumnMin(vw);
 
@@ -562,8 +535,6 @@ function App() {
     'aw-app',
     dragging ? 'is-dragging' : '',
     geom.navRail ? 'is-nav-rail' : '',
-    geom.listDrawer ? 'is-list-drawer' : '',
-    listDrawerOpen ? 'is-list-drawer-open' : '',
     panelOverlay ? 'is-panel-overlay' : '',
     geom.follow ? 'is-follow' : '',
     sheetOpen ? 'is-panel-overlay-open' : '',
@@ -587,46 +558,39 @@ function App() {
       } as React.CSSProperties}
     >
       <div className="aw-shell-field" aria-hidden><div className="dg-field" /></div>
-      <Sidebar state={state} ready={ready} now={clock} activeKey={home ? null : active} home={home} settingsOpen={settingsOpen} onHome={goHome}
-        onOpen={(key, justCreated) => { openChat(key, justCreated); if (geom.listDrawer) setListDrawerOpen(false); }}
-        onNewChat={openNewChat} onSettings={openSettings}
+      <Sidebar state={state} ready={ready} now={clock} activeKey={home ? null : active} page={page} settingsOpen={settingsOpen} onDashboard={openDashboard}
+        onOpen={openChat}
+        onNewChat={goHome} onSettings={openSettings}
         onSearch={() => setPalette(true)} searchKeys={formatKeys(keys['app.palette'])}
         listFilter={listFilter} onListFilter={changeListFilter} showArchived={!!settings.showArchivedInSidebar}
-        navOpen={phone ? phoneNav : layout.navOpen} listOpen={!geom.listDrawer && layout.listOpen && !geom.follow} navRail={geom.navRail}
+        navOpen={phone ? phoneNav : layout.navOpen} listOpen={layout.listOpen && !geom.follow} navRail={geom.navRail}
         navPinned={layout.navPinned}
         onPinNav={() => setLayout({ navPinned: !layout.navPinned })}
-        listDrawer={geom.listDrawer} listDrawerOpen={listDrawerOpen}
+        listDrawer={geom.listDrawer}
         navCollapsed={phone ? false : layout.navCollapsed}
         onCollapseNav={() => (phone ? setPhoneNav(false) : setLayout(geom.navRail ? { navOpen: false } : { navCollapsed: true }))}
         onExpandNav={() => setLayout({ navCollapsed: false, navPinned: vw < BP_NAV })}
-        onCloseDrawer={() => setListDrawerOpen(false)}
         footer={<StatusStrip connected={connected} clock={clock} />} />
       {phone && phoneNav && <button type="button" className="aw-drawer-scrim" aria-label="Close menu" onClick={() => setPhoneNav(false)} />}
       <div role="region" aria-label="Resize handles" className="contents">
       {geom.showNavSplitter && <Splitter left={navW} label="Resize menu" value={layout.nav} min={LIMITS.nav[0]} max={LIMITS.nav[1]} onChange={(v) => setLayout({ nav: v })} onDragging={setDragging} />}
       {geom.showPanelSplitter && <Splitter left={`calc(100% - ${geom.panelW}px)`} label="Resize Canopy panel" value={geom.panelW} min={LIMITS.panel[0]} max={LIMITS.panel[1]} grow={-1} onChange={(v) => setLayout({ panel: v })} onDragging={setDragging} />}
       </div>
-      {listDrawerOpen && (
-        <button type="button" className="aw-drawer-scrim" aria-label="Close chat list" onClick={() => setListDrawerOpen(false)} />
-      )}
       {sheetOpen && (
         <button type="button" tabIndex={-1} className="aw-drawer-scrim aw-panel-scrim" aria-label="Close Canopy panel" onClick={closePanel} />
       )}
       <div className="aw-center">
-        {!phone && <ReopenRail layout={layout} onChange={setLayout} geom={geom} />}
-        {chatRoute && !phone && <Tabs active={active} tabKeys={tabKeys} state={state} lives={lives}
-          onActivate={openChat}
-          onClose={closeTab} onReorder={setTabKeys} onNewChat={openNewChat}
-          showNewChat={false}
-          listDrawer={geom.listDrawer}
-          onOpenListDrawer={() => setListDrawerOpen(true)} />}
+        {!phone && <ReopenRail layout={layout} onChange={setLayout} />}
         <TerminalHost open={termOpen} onClose={() => setTermOpen(false)} cwd={session?.cwd ?? undefined}>
         <main id="main" tabIndex={-1} className="flex h-full min-h-0 flex-col outline-none">
-          {newChat ? (
-            <Suspense fallback={pageFallback}>
-              <NewChatPage key={newChat.cwd ?? 'default'} initialCwd={newChat.cwd} initialPrompt={newChat.prompt} initialHost={newChatInitialHost} state={state}
-                onStarted={(key) => { if (newChat.breeze) void linkItem(newChat.breeze.entry, newChat.breeze.item, { chat: key.replace(/^live:/, '') }); openChat(key, true); }} onCancel={() => { const back = newChat.breeze; setNewChatPage(null); if (back) openBreeze(); }} />
-            </Suspense>
+          {composer ? (
+            <>
+              {notice}
+              <Suspense fallback={pageFallback}>
+                <NewChatPage key={composer.cwd ?? 'default'} initialCwd={composer.cwd} initialPrompt={composer.prompt} initialHost={newChatInitialHost} state={state}
+                  onStarted={(key) => { if (composer.breeze) void linkItem(composer.breeze.entry, composer.breeze.item, { chat: key.replace(/^live:/, '') }); openChat(key, true); }} onCancel={() => { const back = composer.breeze; setNewChatPage(null); if (back) openBreeze(); }} />
+              </Suspense>
+            </>
           ) : board.open ? (
             <Suspense fallback={pageFallback}>
               <Board state={state} now={clock} onOpenChat={openChat} />
@@ -634,6 +598,10 @@ function App() {
           ) : inbox.open ? (
             <Suspense fallback={pageFallback}>
               <InboxPage tab={inbox.tab} onTab={openInbox} />
+            </Suspense>
+          ) : customersOpen ? (
+            <Suspense fallback={pageFallback}>
+              <CustomersPage />
             </Suspense>
           ) : projectFolder ? (
             <ProjectPage key={projectFolder} folder={projectFolder} onOpenChat={openChat} />
@@ -660,23 +628,13 @@ function App() {
             <Suspense fallback={pageFallback}>
               <AutomationsPage onOpenChat={openChat} />
             </Suspense>
-          ) : auditOpen ? (
+          ) : auditShown ? (
             <TeamAudit now={clock} />
-          ) : home && linkChat ? chatFallback : home && TEAM ? (
-            <>
-              {notFound}
-              <Suspense fallback={pageFallback}>
-                <NewChatPage state={state} onStarted={(key) => openChat(key, true)} onCancel={() => {}} />
-              </Suspense>
-            </>
-          ) : home ? (
-            <>
-              {notFound}
-              <Suspense fallback={pageFallback}>
-                <Home state={state} events={events} range={range} t={t} live={live} now={clock}
-                  onScrub={setT} onLive={goLive} onOpen={openChat} />
-              </Suspense>
-            </>
+          ) : home && linkChat ? chatFallback : home ? (
+            <Suspense fallback={pageFallback}>
+              <Home state={state} events={events} range={range} t={t} live={live} now={clock}
+                onScrub={setT} onLive={goLive} onOpen={openChat} />
+            </Suspense>
           ) : (
             <Chat session={session} sessionKey={active} state={state} live={live} active mascot={settings.mascot !== false}
               onOpenTree={showPanel ? undefined : togglePanel} canopyOpen={showPanel} onToggleCanopy={togglePanel} />
@@ -684,9 +642,9 @@ function App() {
         </main>
         </TerminalHost>
         {phone ? (
-          <PhoneBar page={phonePage} chatsOpen={phoneNav} waiting={phoneWaiting}
-            onNewChat={openNewChat}
-            onDashboard={goHome}
+          <PhoneBar page={phonePage} chatsOpen={phoneNav} waiting={attention.total}
+            onNewChat={goHome}
+            onDashboard={openDashboard}
             onChats={() => setPhoneNav((o) => !o)}
             onInbox={TEAM ? undefined : () => { setNewChatPage(null); openInbox(); }}
             onBoard={TEAM ? undefined : () => { setNewChatPage(null); openBoard(); }} />
@@ -715,7 +673,7 @@ function App() {
         }} />
       <Suspense fallback={null}>
         <Settings open={settingsOpen} onClose={closeSettings} settings={settings} onChange={updateSettings} state={state}
-          section={settingsSection} onSection={(id) => { setSettingsSection(id); pushRoute({ settingsSection: id }); }} />
+          section={settingsSection} onSection={(id) => showSettings({ settingsSection: id })} />
       </Suspense>
     </div>
     <UpdateBubbles />

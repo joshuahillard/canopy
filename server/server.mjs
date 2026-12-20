@@ -11,6 +11,7 @@ import { createSessionManager } from "./sessions.mjs";
 import { createAutomations } from "./automations.mjs";
 import { createHandoff } from "./handoff.mjs";
 import { createHeadless } from "./headless.mjs";
+import { accounts as sharedAccounts } from "./accounts.mjs";
 import { createMonocodeChats } from "./monocodeChats.mjs";
 import { acceptWebSocket } from "./ws.mjs";
 import { createLimits } from "./limits.mjs";
@@ -252,6 +253,19 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const ovStore = createOverrides({ file: overridesFile, writeAtomic });
   const overrides = ovStore.get;
   const setOverride = (body) => { ovStore.set(body ?? {}); stateMemo = null; };
+  // A chat that has no account of its own takes the one whose config folder holds its transcript.
+  const withAccounts = (st) => {
+    const acct = sharedAccounts();
+    let out = null;
+    for (const [k, ses] of Object.entries(st.sessions)) {
+      if (ses.account || !ses.transcript_path) continue;
+      const account = acct.accountOfTranscript(ses.transcript_path);
+      if (!account) continue;
+      out ??= { ...st, sessions: { ...st.sessions } };
+      out.sessions[k] = { ...ses, account };
+    }
+    return out ?? st;
+  };
   const stateBody = () => {
     settle();
     const runs = automations.runSessions();
@@ -299,7 +313,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       // `ask` is clipped to 300 characters, so a long season prompt matches on that clip.
       const isSeason = (ask) => !!ask && seasonHeads.some((h) => ask.startsWith(h) || (ask.length >= 300 && h.startsWith(ask)));
       const seasonRuns = Object.values(next.sessions).filter((s) => isSeason(s.ask)).map((s) => s.session_id);
-      stateMemo = { state, usage: agentUsage.version, own: ownKey, proj: projVersion, ov: ovStore.version(), tc: topicClassifier.version?.(), next, body: pack(headless.apply(slimState(next), own, [...hidden.claudeIds, ...runIds, ...seasonRuns])), version: ++queryVersion };
+      stateMemo = { state, usage: agentUsage.version, own: ownKey, proj: projVersion, ov: ovStore.version(), tc: topicClassifier.version?.(), next, body: pack(headless.apply(withAccounts(slimState(next)), own, [...hidden.claudeIds, ...runIds, ...seasonRuns])), version: ++queryVersion };
     }
     return stateMemo;
   };

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { BodyPortal } from './ui/BodyPortal';
 
 export interface ToastMessage { id: number; text: string; undo?: () => void; ms?: number }
 
@@ -21,6 +22,7 @@ export function Toast({ toast, onClose }: { toast: ToastMessage; onClose: () => 
     return () => clearInterval(t);
   }, [toast.id, toast.ms, toast.undo]);
   return (
+    <BodyPortal>
     <div
       role="status"
       aria-live="polite"
@@ -39,5 +41,6 @@ export function Toast({ toast, onClose }: { toast: ToastMessage; onClose: () => 
         </button>
       )}
     </div>
+    </BodyPortal>
   );
 }

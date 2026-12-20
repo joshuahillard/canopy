@@ -6,14 +6,7 @@ import { startTour } from './Tour';
 export const PROMPTS_EVENT = 'canopy:prompts';
 const command = (id: string) => () => window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: { id } }));
 
-/** Open a settings section the same way a link would, so the app's router handles it. */
-function openSettings(section: string) {
-  const p = new URLSearchParams(location.search);
-  p.set('view', 'settings');
-  p.set('section', section);
-  history.pushState(null, '', `?${p}`);
-  window.dispatchEvent(new PopStateEvent('popstate'));
-}
+const openSettings = (section: string) => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: section }));
 
 /** Palette entries for the quality-of-life features. */
 export function qolCommands() {

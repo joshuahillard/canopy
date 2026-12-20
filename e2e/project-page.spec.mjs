@@ -74,10 +74,11 @@ const openProject = async (page, name) => {
   await page.locator(`button[title^="${name}:"]`).click();
   await expect(page.getByTestId('project-page').getByRole('heading', { name })).toBeVisible();
 };
-const start = async (page) => { await page.addInitScript(() => localStorage.setItem('canopy.seeded', '1')); await page.goto(base); };
+// The A1 sidebar starts with the Projects fold closed, so the project rows need it open.
+const start = async (page) => { await page.addInitScript(() => { localStorage.setItem('canopy.seeded', '1'); localStorage.setItem('canopy.navProjects', '1'); }); await page.goto(base); };
 const tab = (page, name) => page.getByTestId('project-page').getByRole('tab', { name }).click();
 
-test('each project page lists only its own chats, and not automation run chats', async ({ page }) => {
+test('each project page lists its own chats (a parent includes nested projects), newest first, and not automation run chats', async ({ page }) => {
   await page.route('**/api/sessions', (route) => route.request().method() !== 'GET' ? route.fallback() : route.fulfill({ json: { sessions: [
     { id: 'typed-1', cwd: fwd(alpha), title: 'Typed live chat', status: 'idle', created: new Date().toISOString(), updated: new Date().toISOString() },
     { id: 'run-1', cwd: fwd(alpha), title: 'Automation run chat', status: 'idle', created: new Date().toISOString(), updated: new Date().toISOString() },
@@ -90,8 +91,11 @@ test('each project page lists only its own chats, and not automation run chats',
   await expect(list.getByText('Alpha chat two')).toBeVisible();
   await expect(list.getByText('Typed live chat')).toBeVisible();
   await expect(list.getByText('Automation run chat')).toHaveCount(0);
-  await expect(list.getByText('Webapp only chat')).toHaveCount(0);
   await expect(list.getByText('Elsewhere only chat')).toHaveCount(0);
+  // Bug 12: webapp is a folder inside alpha, so alpha's page counts its chat too. Newest first: webapp chat, then two, then one.
+  await expect(list.getByText('Webapp only chat')).toBeVisible();
+  const hookOrder = (await list.locator('.cn-text').allTextContents()).filter((t) => /^(Alpha chat|Webapp only)/.test(t));
+  expect(hookOrder).toEqual(['Webapp only chat', 'Alpha chat two', 'Alpha chat one']);
   await openProject(page, 'webapp');
   const wlist = page.getByTestId('project-page').getByRole('list', { name: 'webapp chats' });
   await expect(wlist.getByText('Webapp only chat')).toBeVisible();
@@ -128,16 +132,12 @@ test('a message goes only to a new chat in that project folder, and switching cl
   expect(posts[1]).toMatchObject({ cwd: web, prompt: 'hello web' });
 });
 
-test('opening a chat from the page continues it, and the chevron still folds the sidebar tree', async ({ page }) => {
+test('opening a chat from the page continues it', async ({ page }) => {
   await start(page);
   await openProject(page, 'elsewhere');
   await page.getByTestId('project-page').getByRole('button', { name: /Elsewhere only chat/ }).click();
   await expect(page).toHaveURL(/chat=/);
   await expect(page.getByTestId('project-page')).toHaveCount(0);
-  await openProject(page, 'elsewhere');
-  await page.getByRole('button', { name: 'Collapse elsewhere' }).click();
-  await expect(page.getByRole('button', { name: 'Expand elsewhere' })).toBeVisible();
-  await expect(page.getByTestId('project-page')).toBeVisible();
 });
 
 test('automations, board cards and files on each page belong to that project only', async ({ page }) => {

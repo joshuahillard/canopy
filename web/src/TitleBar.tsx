@@ -42,12 +42,12 @@ export default function TitleBar() {
   }, [mac]);
   const toggle = () => { void call('toggle_maximize')?.catch(() => {}); };
   useEffect(() => {
-    // Blank space in the top row (not a control, tab or field) drags the window; a double click there maximizes.
+    // Blank space in the top row (not a control or field) drags the window; a double click there maximizes.
     const blank = (e: MouseEvent) => {
       const t = e.target as Element | null;
       if (!t || e.button !== 0 || e.clientY >= ROW_H) return false;
-      if (!t.closest('.aw-nav-head, .aw-tabbar, .aw-panel-inner')) return false;
-      return !t.closest('button, a, input, textarea, select, [role="tab"], [role="button"], [contenteditable="true"], [role="dialog"], .aw-tab-item');
+      if (!t.closest('.aw-nav-head, .aw-panel-inner')) return false;
+      return !t.closest('button, a, input, textarea, select, [role="tab"], [role="button"], [contenteditable="true"], [role="dialog"]');
     };
     const down = (e: MouseEvent) => { if (e.detail === 1 && blank(e)) void call('start_dragging')?.catch(() => {}); };
     const dbl = (e: MouseEvent) => { if (blank(e)) toggle(); };
