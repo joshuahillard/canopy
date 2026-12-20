@@ -69,11 +69,10 @@ export function RecapCard({ session, onOpenPanel }: { session: Session; onOpenPa
     recap.open.length ? `${recap.open.length} still open` : null,
   ].filter(Boolean).join(' · ');
   const names = recap.docs.slice(0, 3).map((d) => d.name).join(', ');
-  return <section aria-label="Chat recap" className="relative my-4 ml-[20px] rounded-[6px] border border-border px-3 py-2.5">
-    <span aria-hidden className="absolute left-[-20px] top-[18px] h-0 w-0"><VineLeaf index={0} /></span>
+  return <section aria-label="Chat recap" className="relative my-4 rounded-[var(--r-card)] border border-border px-3 py-2.5">
     <div className="flex items-baseline gap-3">
-      <span className="min-w-0 flex-1 text-[14px] font-medium leading-5 text-text">What was done</span>
-      <button type="button" className="shrink-0 text-[13px] text-text underline-offset-2 hover:underline" onClick={() => { onOpenPanel?.(); window.setTimeout(() => requestRecap(session.key), onOpenPanel ? 300 : 0); }}>Open recap</button>
+      <span className="min-w-0 flex-1 text-[length:var(--fs-title)] font-medium leading-5 text-text">What was done</span>
+      <button type="button" className="shrink-0 text-[length:var(--fs-body)] text-text underline-offset-2 hover:underline" onClick={() => { onOpenPanel?.(); window.setTimeout(() => requestRecap(session.key), onOpenPanel ? 300 : 0); }}>Open recap</button>
     </div>
     <span className="mt-0.5 block text-[13px] text-text-3">{parts}</span>
     {names && <span className="mt-1 block truncate text-[13px] leading-[1.45] text-text-2">{names}{recap.docs.length > 3 ? `, and ${recap.docs.length - 3} more` : ''}</span>}

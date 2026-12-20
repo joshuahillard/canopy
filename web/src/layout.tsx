@@ -16,7 +16,7 @@ export const BP_NAV = 1000;
 /** Below this width Canopy uses the phone layout: a bottom bar and the sidebar as a drawer. */
 export const BP_PHONE = 600;
 /** Below this window width the Canopy panel opens as an overlay sheet so the chat keeps its room. */
-export const BP_PANEL = 1800;
+export const BP_PANEL = 1280;
 export const BP_LIST = 900;
 export const NAV_RAIL = 56;
 export const CHAT_MIN = 640;

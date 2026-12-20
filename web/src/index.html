@@ -26,16 +26,16 @@
   if (typeof s.solid === 'number' && isFinite(s.solid)) { var g = Math.min(100, Math.max(0, Math.round(s.solid))); d.style.setProperty('--cg-strength', String((100 - g) / 100)); if (g === 100) d.classList.add('cg-solid'); }
   var w = innerWidth / (parseFloat(d.style.zoom) || 1), q = new URLSearchParams(location.search);
   var chat = !!q.get('chat') && q.get('view') !== 'settings';
-  // Mirrors useLayout (key, defaults, nav limits) and shellGeometry (NAV_RAIL 56, BP_NAV 1000, BP_PANEL 1800, CHAT_MIN 640, panel min 280)
+  // Mirrors useLayout (key, defaults, nav limits) and shellGeometry (NAV_RAIL 56, BP_NAV 1000, BP_PANEL 1280, CHAT_MIN 640, panel min 280)
   // in layout.tsx, so the menu and a linked chat's docked Canopy panel have their columns from the first frame. Chats live in the menu: no list column.
   var panelOpen = false;
   try { panelOpen = chat && localStorage.getItem('canopy.panel') !== '0'; } catch (e) {}
   var navOpen = l.navOpen !== false, navFull = Math.round(Math.min(480, Math.max(260, l.nav || 336)));
   var fits = function (n) { return w - n - 640 >= 280; };
-  var rail = navOpen && (!!l.navCollapsed || !l.navPinned && (w < 1000 || (panelOpen && w >= 1800 && !fits(navFull) && fits(56))));
+  var rail = navOpen && (!!l.navCollapsed || !l.navPinned && (w < 1000 || (panelOpen && w >= 1280 && !fits(navFull) && fits(56))));
   var nav = navOpen ? (rail ? 56 : navFull) : 0;
   var room = w - nav - 640;
-  var dock = panelOpen && w >= 1800 && room >= 280 ? Math.min(l.panel || 300, room) : 0;
+  var dock = panelOpen && w >= 1280 && room >= 280 ? Math.min(l.panel || 300, room) : 0;
   d.style.setProperty('--aw-boot-cols', nav + 'px minmax(0, 1fr)' + (dock ? ' ' + dock + 'px' : ''));
   if (dock) d.dataset.bootDock = '1';
   if (chat) d.dataset.boot = 'chat';

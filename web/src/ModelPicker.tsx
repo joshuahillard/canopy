@@ -196,11 +196,11 @@ export function ModelPicker({ value, onSelect, disabled, host, cwd }: {
         aria-label={`Model: ${label}`}
         title={label}
         onClick={() => { setTab(current); setOpen((o) => !o); }}
-        className="flex min-h-8 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-raised px-2.5 text-[length:var(--fs-body)] text-text hover:bg-hover disabled:opacity-50"
+        className="inline-flex h-[var(--control-h-lg)] min-w-0 shrink items-center gap-1.5 rounded-[var(--radius-s)] border border-border bg-raised px-2.5 text-[length:var(--fs-body)] text-text transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] disabled:opacity-50"
       >
-        <BrandLogo kind={logoFor(value)} size={12} />
-        <span>{label}</span>
-        <ChevronDown size={14} className="text-text-3" aria-hidden />
+        <BrandLogo kind={logoFor(value)} size={16} className="shrink-0" />
+        <span className="aw-pick-label truncate">{label}</span>
+        <ChevronDown size={16} className="shrink-0 text-text-3" aria-hidden />
       </button>
       {createPortal(
         <AnimatePresence>

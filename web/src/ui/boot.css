@@ -46,8 +46,7 @@ html[data-boot="chat"] .aw-boot .aw-boot-chat { display: flex; }
 /* Home keeps its toolbar on its own row so the headline swap from "Loading server data..." does not move the tile grid. */
 .hm-page .nk-page-header-row > :first-child { flex-basis: 100%; }
 
-/* The chat header's labeled Canopy button: pressed look while the panel or sheet is open. */
-.aw-canopy-opener { flex: none; height: 28px; padding: 0 10px; gap: 6px; }
+/* The chat header's Canopy icon button: pressed look while the panel or sheet is open. */
 .aw-canopy-opener[aria-expanded="true"] { background: var(--hover); color: var(--text); }
 /* The docked Canopy panel column for a linked chat; the head script sets data-boot-dock when the panel will dock. */
 .aw-boot-dock { display: none; border-left: 1px solid var(--border); background: var(--surface); }

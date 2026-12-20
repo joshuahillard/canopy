@@ -68,7 +68,7 @@ export function FolderBrowser({ open, start, onClose, onChoose }: { open: boolea
     <ul aria-label="Folders" className="mb-3 max-h-[40vh] min-h-24 overflow-y-auto rounded-[var(--radius-s)] border border-border">
       {dir?.entries.map(e => <li key={e.path}>
         <button type="button" onClick={() => setTarget(e.path)} className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-[length:var(--fs-body)] hover:bg-hover">
-          <Folder size={13} aria-hidden className="shrink-0 text-text-3" /><span className="truncate">{e.name}</span>
+          <Folder size={16} aria-hidden className="shrink-0 text-text-3" /><span className="truncate">{e.name}</span>
         </button>
       </li>)}
       {dir && dir.entries.length === 0 && <li className="px-2 py-3 text-[length:var(--fs-meta)] text-text-3">No subfolders here.</li>}
@@ -96,8 +96,8 @@ export function FolderPickButton({ start, onChoose, disabled, className }: { sta
   };
   return <>
     <button type="button" aria-label="Choose a folder" title="Choose a folder" disabled={disabled || picking} onClick={pick}
-      className={className ?? 'flex h-6 shrink-0 items-center rounded-[var(--radius-s)] px-1.5 text-text-2 hover:bg-hover hover:text-text'}>
-      <FolderOpen size={14} aria-hidden /><span className="ml-1 text-[length:var(--fs-meta)]">Browse</span>
+      className={className ?? 'flex h-[var(--control-h-lg)] shrink-0 items-center rounded-[var(--radius-s)] px-1.5 text-text hover:bg-hover'}>
+      <FolderOpen size={16} aria-hidden /><span className="ml-1 text-[length:var(--fs-meta)]">Browse</span>
     </button>
     <FolderBrowser open={browsing} start={start.trim()} onClose={() => setBrowsing(false)} onChoose={p => { onChoose(p); setBrowsing(false); }} />
   </>;

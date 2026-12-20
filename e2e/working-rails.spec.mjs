@@ -68,6 +68,8 @@ test('working dispatch rails render below the most recent assistant message', as
   await expect(log).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
   const reply = log.getByText(REPLY).last();
   await expect(reply).toBeVisible({ timeout: 20_000 });
+  // Dispatch rows sit inside the turn's one Worked line, so open it first.
+  await log.locator('button[aria-expanded="false"]').filter({ hasText: /^(Working|Worked) · / }).last().click();
   await expect(page.locator('[data-dispatch-agent="ag1"]').first()).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('[data-dispatch-agent="ag2"]').first()).toBeVisible({ timeout: 20_000 });
 
