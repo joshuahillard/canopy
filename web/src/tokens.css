@@ -109,3 +109,7 @@
 
 /* Chat lane (bug bash 2026-12-19): one transcript and composer column width shared by a chat and New chat. */
 :root { --chat-col: 760px; }
+
+/* foreman lane */
+/* Palette list height: the 60vh it had, held to what fits under the overlay's 12vh top gap and its search and footer rows, so the last row is never cut off. */
+:root { --pal-list-max: min(60vh, calc(88vh - 9rem)); }

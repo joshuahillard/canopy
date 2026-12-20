@@ -7,8 +7,14 @@ import { emptyState, reduce, type HookEvent, type Session } from './shared';
 import { listEvents, liveIdFromKey } from './api';
 import { useLiveSessions } from './useSession';
 import { useServerStatus } from './useLive';
-import { IconButton } from './ui';
+import { IconButton, Segmented } from './ui';
+import { useAccountOf } from './customers/accounts';
+import { AccountContext } from './customers/AccountContext';
 import { trapTab } from './ui/GlassOverlay';
+
+// An Account request that arrives before the panel is mounted (the strip opens the panel first) is kept for the first render.
+let wantAccount = false;
+window.addEventListener('canopy:account-panel', () => { wantAccount = true; });
 
 const MOCK = new URLSearchParams(location.search).get('mock') === '1';
 
@@ -41,6 +47,13 @@ function useChatHistory(key: string | null): { key: string; session: Session | n
 
 export function RightPanel({ session, open, modal, follow, onClose }: { session: Session | null; open: boolean; modal: boolean; follow?: boolean; onClose: () => void }) {
   const rootRef = useRef<HTMLElement>(null);
+  const [tab, setTab] = useState<'workers' | 'account'>(() => (wantAccount ? 'account' : 'workers'));
+  useEffect(() => {
+    if (wantAccount) { wantAccount = false; setTab('account'); }
+    const on = () => { wantAccount = false; setTab('account'); };
+    window.addEventListener('canopy:account-panel', on);
+    return () => window.removeEventListener('canopy:account-panel', on);
+  }, []);
   const { sessions } = useLiveSessions();
   const status = useServerStatus();
   const chatKey = new URLSearchParams(location.search).get('chat');
@@ -59,6 +72,7 @@ export function RightPanel({ session, open, modal, follow, onClose }: { session:
     key: `live:${managed.id}`, last_seen: managed.updated,
     status: managed.status === 'working' || managed.status === 'starting' ? 'working' : managed.status === 'waiting' ? 'waiting' : 'idle',
   } as Session : null);
+  const account = useAccountOf()(current?.cwd);
   const opened = useRef(open);
   const opener = useRef<HTMLElement | null>(null);
   const openNow = useRef(open);
@@ -95,7 +109,9 @@ export function RightPanel({ session, open, modal, follow, onClose }: { session:
     },
   } : {};
   return <aside ref={rootRef} tabIndex={-1} aria-label="Canopy panel" {...sheet} className="outline-none flex h-full min-h-0 min-w-0 shrink-0 flex-col border-l border-border bg-surface" style={{ width: 'min(var(--panel-w, 300px), 100vw)' }}>
-    {current ? <><div className="min-h-0 flex-1"><FlowPanel key={current.key} session={current} load={load} follow={follow} onClose={onClose} /></div><PrStrip key={current.key} branch={current.git_branch} cwd={current.cwd} />{current.cwd && <Explorer cwd={current.cwd} />}</>
+    {current && account && <div className="shrink-0 p-2"><Segmented label="Panel" value={tab} onChange={setTab} options={[{ value: 'workers', label: 'Workers' }, { value: 'account', label: 'Account' }]} /></div>}
+    {current && account && tab === 'account' ? <div className="min-h-0 flex-1 overflow-y-auto"><AccountContext folder={account.folder} /></div>
+      : current ? <><div className="min-h-0 flex-1"><FlowPanel key={current.key} session={current} load={load} follow={follow} onClose={onClose} /></div><PrStrip key={current.key} branch={current.git_branch} cwd={current.cwd} />{current.cwd && <Explorer cwd={current.cwd} />}</>
       : <>
         <div className="flex h-9 shrink-0 items-center justify-between border-b border-border pl-3 pr-1">
           <span className="text-[13px] font-medium text-text">Canopy</span>
