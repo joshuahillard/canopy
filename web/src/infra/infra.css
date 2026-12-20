@@ -45,4 +45,5 @@
 /* Work Memory strip. */
 .ifr-bars { display: flex; align-items: flex-end; gap: var(--space-r-1); height: var(--infra-bar-h); }
 .ifr-bar { flex: 1; min-width: 0; height: 100%; display: flex; align-items: flex-end; }
+.ifr-axis { display: flex; justify-content: space-between; margin-top: var(--space-r-1); }
 .ifr-bar-fill { display: block; width: 100%; border-radius: var(--r-chip); background: color-mix(in srgb, var(--accent-text) 70%, transparent); }

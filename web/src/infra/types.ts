@@ -19,7 +19,7 @@ export const logOf = (x: CardExtra | null) => [x?.stdout, x?.stderr].find(hasLin
 export interface DaySession { session: string; source: string; repo: string | null; receipts: number; commits: number; firstAt: number; lastAt: number }
 export interface DayData { date: string; sessions: DaySession[]; note?: string }
 /** Systems filters, read from the URL (status, src, q). */
-export type StatusFilter = 'all' | 'attention' | 'running' | 'ok';
+export type StatusFilter = 'all' | 'attention' | 'running' | 'ok' | 'other';
 export type SrcKey = 'launchd' | 'vercel' | 'lake' | 'dataset' | 'cloud';
 export interface Filters { status: StatusFilter; src: SrcKey | null; q: string }
 export interface Infra { generatedAt: number; cards: Card[]; sources: SourceNote[]; workMemory: WmDay[] }
@@ -38,24 +38,10 @@ export function statusOf(s: string): Status {
   return 'unknown';
 }
 
-const needsAttention = (c: Card) => c.red || c.status === 'late';
 const rank = (c: Card) => (c.red ? 0 : c.status === 'late' ? 1 : 2);
 
 /** Board order: red, then late, then the rest. */
 export const boardOrder = (cards: Card[]) => [...cards].sort((a, b) => rank(a) - rank(b));
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-export function subtitle(cards: Card[]): string {
-  const n = (f: (c: Card) => boolean) => cards.filter(f).length;
-  const parts = [
-    [n((c) => c.kind === 'job'), 'job', 'jobs'], [n((c) => c.kind === 'dashboard'), 'dashboard', 'dashboards'],
-    [n((c) => c.kind === 'lake'), 'lake source', 'lake sources'], [n((c) => c.kind === 'dataset'), 'dataset', 'datasets'],
-    [n((c) => c.kind === 'cloud'), 'cloud agent', 'cloud agents'],
-  ] as const;
-  const what = parts.filter(([k]) => k > 0).map(([k, one, many]) => plural(k, one, many)).join(', ') || 'Nothing read yet';
-  const bad = n(needsAttention);
-  return `${what} · ${bad === 0 ? 'all clear' : `${bad} ${bad === 1 ? 'needs' : 'need'} attention`}`;
-}
 
 /** The rule that put a card in its state, in words. */
 export function ruleOf(c: Card): string {

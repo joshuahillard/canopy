@@ -1,6 +1,7 @@
 // Settings > Connections: the machines Canopy listens to, from canopy.json through the setup API.
 import { useCallback, useEffect, useState } from 'react';
 import { Globe, Plus, Trash2 } from 'lucide-react';
+import { Button, IconButton } from '../ui';
 import { getHealth, getSetup, putSetup } from '../setup/api';
 import { repairHooks } from '../connectors/api';
 import type { Health, Machine } from '../setup/api';
@@ -62,7 +63,7 @@ export function MachinesSection() {
       <section className="flex flex-col gap-2">
         <div className="flex items-end justify-between gap-4">
           <h4 className="text-[length:var(--fs-body)] font-semibold text-text">Your machines</h4>
-          <button type="button" className="pv-ghost" aria-expanded={adding} title="Add a machine Canopy should listen to" onClick={() => setAdding((v) => !v)}><Plus size={13} aria-hidden />Add machine</button>
+          <Button icon={Plus} aria-expanded={adding} title="Add a machine Canopy should listen to" onClick={() => setAdding((v) => !v)}>Add machine</Button>
         </div>
         {error && <p role="alert" className="text-[length:var(--fs-meta)]" style={{ color: 'var(--danger, #e5484d)' }}>{error}</p>}
         <div className="pv-card" data-testid="machines">
@@ -71,8 +72,8 @@ export function MachinesSection() {
               <input className="st-input" aria-label="Machine name" placeholder="Name, e.g. LAPTOP" title="The name the machine reports as its host" value={name} onChange={(e) => setName(e.target.value)} />
               <input className="st-input" aria-label="Host" placeholder="Host, e.g. josh@laptop" title="SSH target, user@host or host. Optional." value={host} onChange={(e) => setHost(e.target.value)} />
               <input className="st-input" aria-label="IP address" placeholder="IP, e.g. 192.168.1.20" title="The address its events come from, so Canopy accepts them. Optional." value={ip} onChange={(e) => setIp(e.target.value)} />
-              <button type="submit" className="pv-ghost" disabled={busy || !machines || !name.trim()}>Save</button>
-              <button type="button" className="pv-ghost" onClick={() => setAdding(false)}>Cancel</button>
+              <Button type="submit" variant="primary" disabled={busy || !machines || !name.trim()}>Save</Button>
+              <Button onClick={() => setAdding(false)}>Cancel</Button>
             </form>
           )}
           {machines?.map((m) => {
@@ -93,11 +94,11 @@ export function MachinesSection() {
                   </span>
                   {!m.local && (confirm === m.name ? (
                     <>
-                      <button type="button" className="pv-ghost" disabled={busy} onClick={() => void remove(m.name)}>Remove {m.name}?</button>
-                      <button type="button" className="pv-ghost" onClick={() => setConfirm(null)}>Cancel</button>
+                      <Button variant="ghost" className="st-danger" disabled={busy} onClick={() => void remove(m.name)}>Remove {m.name}?</Button>
+                      <Button onClick={() => setConfirm(null)}>Cancel</Button>
                     </>
                   ) : (
-                    <button type="button" className="pv-ghost" aria-label={`Remove ${m.name}`} title="Remove this machine" onClick={() => setConfirm(m.name)}><Trash2 size={13} aria-hidden /></button>
+                    <IconButton icon={Trash2} className="st-danger" label={`Remove ${m.name}`} onClick={() => setConfirm(m.name)} />
                   ))}
                 </div>
               </div>
@@ -110,12 +111,12 @@ export function MachinesSection() {
               <p className="pv-sub" style={{ marginTop: 0 }} role="status">{hooks || 'Agent activity comes in through hooks.'}</p>
             </div>
             <div className="pv-controls">
-              <button type="button" className="pv-ghost" disabled={busy} title="Check the hooks and fix any that are missing" onClick={async () => {
+              <Button disabled={busy} title="Check the hooks and fix any that are missing" onClick={async () => {
                 setBusy(true);
                 try { const r = await repairHooks(); setHooks(hooksMessage(r)); }
                 catch (e) { setHooks(e instanceof Error ? e.message : 'Hook repair failed.'); }
                 finally { setBusy(false); }
-              }}>Repair hooks</button>
+              }}>Repair hooks</Button>
             </div>
           </div>
         </div>

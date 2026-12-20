@@ -60,6 +60,11 @@ test.beforeAll(async () => {
   expect(put.ok).toBe(true);
   const post = await fetch(`${base}/api/projects`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Beta', host: localName(), folder: beta, color: 'purple' }) });
   expect(post.ok).toBe(true);
+  // Gamma has no chats; the time panel lists it on one line instead of a row.
+  const gammaDir = path.join(dir, 'Gamma');
+  fs.mkdirSync(gammaDir);
+  const gamma = await fetch(`${base}/api/projects`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Gamma', host: localName(), folder: gammaDir, color: 'blue' }) });
+  expect(gamma.ok).toBe(true);
   for (let i = 0; i < 50; i++) {
     const u = await (await fetch(`${base}/api/usage`)).json();
     if (!u.scanning && u.days.length) break;
@@ -96,6 +101,8 @@ test('Home leads with productivity and the time per project and topic', async ({
   await expect(projects.locator('li').nth(0)).toContainText('67%');
   await expect(projects.locator('li').nth(1)).toContainText('Beta');
   await expect(projects.locator('li').nth(2)).toContainText('No project');
+  await expect(where.locator('.tp-idle')).toContainText('No chats: Gamma');
+  await expect(where.getByText('No chats', { exact: true })).toHaveCount(0);
   const topics = where.getByRole('list', { name: /time by (folder|topic)/i });
   await expect(where.getByRole('heading', { name: 'By folder' })).toBeVisible();
   await expect(topics.locator('li').first()).toContainText('src');

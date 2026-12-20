@@ -90,6 +90,16 @@ const open = async (page, layout = 'Overview') => {
   else await expect(page.locator('[data-widget="usageGraph"] .dg-bg-cell').first()).toBeVisible();
 };
 const COST_WIDGETS = ['costToday', 'costByDay', 'topChats', 'cache', 'month', 'costByProject'];
+const pickMenu = async (scope, page, name, option) => {
+  await scope.getByRole('button', { name: new RegExp(`^${name}`) }).click();
+  await page.getByRole('menuitemradio', { name: option, exact: true }).click();
+};
+const pickDate = async (page, name, ymd) => {
+  await page.getByRole('button', { name: new RegExp(`^${name}:`) }).click();
+  const day = page.getByRole('button', { name: new Date(`${ymd}T00:00:00`).toDateString(), exact: true });
+  for (let i = 0; i < 3 && !(await day.isVisible()); i++) await page.getByRole('button', { name: 'Previous month' }).click();
+  await day.click();
+};
 const dialogAxe = async (page) => (await new AxeBuilder({ page }).analyze()).violations
   .filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`);
 const factsJson = () => {
@@ -159,7 +169,8 @@ test('header range sets every widget and Mixed returns after one changes', async
   await expect(seven).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('[data-widget="costToday"]')).toContainText('Estimated cost, 7 days');
   await edit(page);
-  await page.locator('[data-widget="costByDay"]').getByRole('combobox', { name: /time range$/ }).selectOption('days90');
+  await page.locator('[data-widget="costByDay"]').getByRole('button', { name: /time range/ }).click();
+  await page.getByRole('menuitemradio', { name: '90 days', exact: true }).click();
   await page.getByRole('button', { name: 'Done' }).last().click();
   await expect(seven).toHaveAttribute('aria-checked', 'false');
 });
@@ -167,13 +178,16 @@ test('header range sets every widget and Mixed returns after one changes', async
 test('edit mode resizes, makes a list Tall, removes and re-adds a widget, and saves a layout that survives reload', async ({ page }) => {
   await open(page);
   await edit(page);
-  await page.getByRole('button', { name: 'By model size Large' }).click();
+  await page.getByRole('radiogroup', { name: 'By model size' }).getByRole('radio', { name: 'L', exact: true }).click();
   await expect(page.locator('[data-widget="models"]')).toHaveAttribute('data-size', '3');
   await page.getByRole('button', { name: 'Tall Busiest folders' }).click();
   await expect(page.getByRole('button', { name: 'Tall Busiest folders' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Remove Tools agents use from dashboard' }).click();
   await expect(page.locator('[data-widget="tools"]')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Add Tools agents use' }).click();
+  await page.getByRole('button', { name: 'Add widget' }).first().click();
+  await page.getByRole('dialog', { name: 'Add widget' }).getByRole('button', { name: 'Add Tools agents use' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Add widget' })).toHaveCount(0);
   await expect(page.locator('[data-widget="tools"]')).toHaveCount(1);
   await page.getByRole('button', { name: 'Save as new' }).click();
   await page.getByRole('textbox', { name: 'New layout name' }).fill('E2E layout');
@@ -184,6 +198,45 @@ test('edit mode resizes, makes a list Tall, removes and re-adds a widget, and sa
   await expect(page.getByRole('menuitemradio', { name: 'E2E layout' })).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-widget="models"]')).toHaveAttribute('data-size', '3');
+});
+
+test('Add widget is always available, opens a dialog, adds a hidden widget and closes on Escape', async ({ page }) => {
+  await open(page);
+  const add = page.getByRole('button', { name: 'Add widget' }).first();
+  await expect(add).toBeVisible();
+  await edit(page);
+  await expect(add).toBeVisible();
+  await add.click();
+  const dlg = page.getByRole('dialog', { name: 'Add widget' });
+  await expect(dlg).toBeVisible();
+  const first = dlg.getByRole('button', { name: /^Add / }).first();
+  if (await first.count()) {
+    const name = (await first.getAttribute('aria-label')).replace(/^Add /, '');
+    const before = await page.locator('[data-widget]').count();
+    await first.click();
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+    expect(await page.locator('[data-widget]').count()).toBe(before + 1);
+    expect(name.length).toBeGreaterThan(0);
+  } else {
+    await expect(dlg).toContainText('Every widget is already on the dashboard.');
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+  }
+});
+
+test('info buttons are at least 32 px square', async ({ page }) => {
+  await open(page);
+  const box = await page.locator('.dg-info-btn').first().boundingBox();
+  expect(box.width).toBeGreaterThanOrEqual(32);
+  expect(box.height).toBeGreaterThanOrEqual(32);
+});
+
+test('the Usage model filter is a menu', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: /^Model filter/ }).click();
+  await expect(page.getByRole('menuitemradio', { name: 'All models' })).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
 });
 
 test('a copied layout pastes back under a free name and bad text is refused', async ({ page, context }) => {
@@ -269,6 +322,7 @@ test('dashboard, edit mode, Data sets and Add chart have no serious or critical 
   await page.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'Add chart' }).click();
   await expect(page.getByRole('dialog', { name: 'Add chart' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Add chart' })).toHaveCSS('opacity', '1');
   expect(await dialogAxe(page)).toEqual([]);
 });
 
@@ -371,23 +425,25 @@ test('data sets: create, list, point a widget at it, rename, delete, survive rel
   await open(page);
   await edit(page);
   await page.getByRole('button', { name: 'Data sets', exact: true }).click();
-  const dlg = page.locator('dialog.ds-dialog');
+  const dlg = page.locator('.ds-dialog');
+  await expect(dlg).toHaveClass(/glass/);
+  await expect(dlg.locator('select, input[type="checkbox"], input[type="date"]')).toHaveCount(0);
   await dlg.getByRole('button', { name: 'New data set' }).click();
   await dlg.getByRole('textbox', { name: 'Name' }).fill('E2E window');
-  await dlg.getByLabel('Time frame').selectOption('custom');
-  await dlg.getByLabel('From', { exact: true }).fill(localDay(10));
-  await dlg.getByLabel('To', { exact: true }).fill(localDay(0));
+  await pickMenu(dlg, page, 'Time frame', 'Custom');
+  await pickDate(page, 'From', localDay(10));
+  await pickDate(page, 'To', localDay(0));
   await dlg.getByRole('button', { name: 'Save data set' }).click();
   await expect(page.locator('.ds-list')).toContainText('E2E window');
   await dlg.getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('combobox', { name: 'By model data' }).selectOption({ label: 'E2E window' });
+  await pickMenu(page, page, 'By model data', 'E2E window');
   await expect(page.locator('[data-widget="models"]')).toContainText('E2E window');
   await page.getByRole('button', { name: 'Done' }).last().click();
   await page.reload();
   await expect(page.locator('[data-widget="models"]')).toContainText('E2E window');
   await edit(page);
   await page.getByRole('button', { name: 'Data sets', exact: true }).click();
-  const dlg2 = page.locator('dialog.ds-dialog');
+  const dlg2 = page.locator('.ds-dialog');
   await dlg2.getByRole('button', { name: 'Edit E2E window' }).click();
   await dlg2.getByRole('textbox', { name: 'Name' }).fill('E2E renamed');
   await dlg2.getByRole('button', { name: 'Save data set' }).click();
@@ -405,21 +461,38 @@ test('chart builder: add a bar chart that survives reload, then a single number 
   const add = async (title, metric, by, type) => {
     await page.getByRole('button', { name: 'Add chart' }).click();
     const dlg = page.getByRole('dialog', { name: 'Add chart' });
-    await dlg.getByLabel('Metric').selectOption(metric);
-    await dlg.getByLabel('Breakdown').selectOption(by);
+    await expect(dlg).toHaveClass(/glass/);
+    await expect(dlg.locator('select')).toHaveCount(0);
+    await pickMenu(dlg, page, 'Metric', metric);
+    await pickMenu(dlg, page, 'Breakdown', by);
     await dlg.getByRole('radio', { name: type, exact: true }).click();
     await dlg.getByLabel('Title').fill(title);
     await dlg.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.locator('[data-widget^="chart:"]').filter({ hasText: title })).toHaveCount(1);
   };
-  await add('E2E tokens per day', 'tokens', 'day', 'Bars');
+  await add('E2E tokens per day', 'Tokens, all kinds', 'Day', 'Bars');
   await page.getByRole('button', { name: 'Done' }).last().click();
   await page.reload();
   await expect(page.locator('[data-widget^="chart:"]').filter({ hasText: 'E2E tokens per day' })).toHaveCount(1);
   await edit(page);
-  await add('E2E total chats', 'chats', 'none', 'Single number');
-  await add('E2E tokens by project', 'tokens', 'project', 'Donut');
+  await add('E2E total chats', 'Chats', 'Total', 'Single number');
+  await add('E2E tokens by project', 'Tokens, all kinds', 'Project', 'Donut');
   await expect(page.locator('[data-widget^="chart:"]')).toHaveCount(3);
+});
+
+test('chart builder: the type picker stays on one row and a disabled Donut says why', async ({ page }) => {
+  await open(page);
+  await edit(page);
+  await page.getByRole('button', { name: 'Add chart' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Add chart' });
+  const tops = await dlg.getByRole('radio').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+  expect(tops).toHaveLength(5);
+  expect(new Set(tops).size).toBe(1);
+  await expect(dlg.getByRole('radio', { name: 'Donut' })).toBeDisabled();
+  await expect(dlg.getByRole('radio', { name: 'Donut' })).toHaveAttribute('title', /other than Day or Hour/);
+  await expect(dlg).toContainText('Donut needs a breakdown other than Day or Hour.');
+  await pickMenu(dlg, page, 'Breakdown', 'Project');
+  await expect(dlg.getByRole('radio', { name: 'Donut' })).toBeEnabled();
 });
 
 test('the facts route feeds Where your time went and shows subscription for Codex cost', async ({ page }) => {

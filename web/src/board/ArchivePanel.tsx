@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Archive, Check, RotateCcw, X } from 'lucide-react';
 import { Button } from '../ui/buttons';
+import { Menu } from '../ui/Menu';
 import { GlassOverlay } from '../ui/GlassOverlay';
 import type { ArchivedCard } from './archive';
 import { cardLabel } from './cardText';
@@ -33,12 +34,11 @@ export function ArchivePanel(p: ArchivePanelProps) {
           <p className="bd-archive-hint">Open a card and press Archive, or pick Archive done cards from a list menu.</p>
         </div>
       ) : <>
-        <label className="bd-archive-target st-row">
+        <div className="bd-archive-target st-row">
           <span className="bd-detail-label">Restore to</span>
-          <select className="bd-detail-select" value={listId} aria-label="Restore to list" onChange={(e) => setTarget(e.target.value)}>
-            {p.lists.map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}
-          </select>
-        </label>
+          <Menu label="Restore to list" trigger={<span className="truncate">{p.lists.find((l) => l.id === listId)?.title}</span>} entries={p.lists.map((l) => ({ value: l.id, label: l.title }))}
+            value={listId} onSelect={setTarget} width={240} className="bd-pick" />
+        </div>
         <ul className="bd-archive-list" aria-label="Archived cards" tabIndex={0}>
           {p.cards.map((c) => {
             const t = cardLabel(c.text) || 'Untitled card';

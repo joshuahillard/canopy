@@ -9,7 +9,8 @@
 .ifr-a-list { overflow-y: auto; min-height: 0; padding: 0 var(--space-r-2) var(--space-r-2); }
 .ifr-a-list:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
 .ifr-a-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: var(--space-r-3) var(--space-r-2) var(--space-r-1);
-  font-size: var(--fs-body); font-weight: var(--fw-semibold); color: var(--text-primary); background: var(--raised); }
+  font-size: var(--fs-body); font-weight: var(--fw-semibold); color: var(--text-primary); }
+.ifr-a-head.glass { --cg-pt: 94; --cg-bt: 16; border-radius: var(--r-control); margin-top: var(--space-r-1); }
 
 /* Rows read like Settings rows: name and last run on the first line, the run strip under it. */
 .ifr-a-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "dot name when" ". strip qa" ". bar bar"; align-items: center; column-gap: var(--space-r-2); row-gap: var(--space-r-1);
@@ -28,4 +29,6 @@
 .ifr-a-pane-head { display: flex; align-items: center; gap: var(--space-r-3); min-width: 0; flex: none; }
 .ifr-a-pane-head .ifr-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ifr-a-pane-head button:last-child { margin-left: auto; }
-.ifr-a-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; max-width: var(--infra-detail-max); }
+.ifr-a-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; max-width: var(--infra-detail-max); }
+.ifr-a-body > .ifr-detail { flex: 1 0 auto; }
+.ifr-a-body > .ifr-day { display: flex; flex-direction: column; gap: var(--space-r-3); }

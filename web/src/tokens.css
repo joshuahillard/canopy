@@ -93,10 +93,20 @@
 }
 
 /* Infrastructure page sizes. */
-:root { --infra-cell-w: 8px; --infra-cell-h: 16px; --infra-dot: 8px; --infra-bar-h: 56px; --infra-list-w: clamp(320px, 30vw, 520px); --infra-log-h: 240px; --infra-detail-max: 880px; }
+:root { --infra-cell-w: 8px; --infra-cell-h: 16px; --infra-dot: 8px; --infra-bar-h: 56px; --infra-list-w: clamp(320px, 30vw, 520px); --infra-log-h: 240px; --infra-detail-max: clamp(880px, 62vw, 1800px); }
 
 /* Work graph sizes: stat and name text, focus panel width, drawer and scrubber heights, heatmap cell, space the page chrome takes above the graph. */
 :root { --fs-stat: 20px; --fs-name: 18px; --wg-panel-w: clamp(320px, 16vw, 400px); --wg-scrub-h: 64px; --wg-drawer-h: 176px; --wg-cell: 11px; --wg-chrome: 13rem; --wg-min-h: 30rem; --wg-search-w: 220px; --wg-when-w: 150px; --wg-track-h: 44px; --wg-thumb: 14px; --wg-flow-min: 26rem; --wg-chip-h: 28px; --wg-hits-w: 320px; --wg-hint-w: calc(100% - 2 * var(--space-4)); --wg-busy-w: 11rem; --wg-list-h: 16rem; }
 /* Work graph cues and motion (F5). --dur-panel and --dur-settle are shared with the Systems tab (DECISIONS Q7b). */
 :root { --dur-panel: var(--dur-base); --dur-settle: 600ms; --wg-fade-ms: 200ms; --wg-appear-ms: 160ms; --wg-attn-pulse: 2400ms; --wg-glow-24h: 0.5; --wg-glow-7d: 0.22; --wg-stale-a: 0.3; --wg-ring-w: 2px; --wg-panel-slide: 12px; --wg-attn: var(--amber); --wg-lens-w: 22rem; }
 @media (prefers-reduced-motion: reduce) { :root { --dur-panel: 0ms; --dur-settle: 0ms; --wg-fade-ms: 0ms; --wg-appear-ms: 0ms; --wg-attn-pulse: 0ms; } }
+/* visual lane: B2 board */
+:root { --board-pop-reserve: 220px; }
+/* visual lane: B5 onboarding, forest, breeze */
+:root { --su-w: clamp(34rem, 42vw, 52rem); --fr-join-w: clamp(28rem, 36vw, 44rem); --bz-rail-w: clamp(18rem, 16vw, 26rem); }
+/* visual lane: B1b home page and widgets */
+:root { --dg-page-max: 2800px; --cell-empty: color-mix(in srgb, var(--text-3) 14%, transparent); --space-2xs: 2px; --space-10: 10px; --space-14: 14px; --space-axis: 36px;
+  --fs-num-xl: 44px; --fs-num-lg: 34px; --fs-num-md: 28px; --fs-num-sm: 26px; --fs-num-xs: 22px; }
+:root[data-theme="light"] { --cell-empty: color-mix(in srgb, var(--text-3) 32%, transparent); }
+/* visual lane: B4 settings, vault, themes, updates */
+:root { --settings-w: clamp(1040px, 50vw, 1320px); --settings-h: clamp(880px, 66vh, 1100px); --settings-min-h: 640px; --st-fade: 12px; --pv-meter-w: 12.5rem; --st-label-w: 11rem; --st-indent: 56px; --st-list-max: 18rem; }

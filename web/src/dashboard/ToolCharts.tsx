@@ -27,29 +27,16 @@ export function ToolTable({ rows, total }: { rows: ToolRow[]; total: number }) {
     ...top.map((r) => ({ key: r.name, label: toolDisplayName(r.name), value: r.calls, color: nameColor(r.name) })),
     ...(rest > 0 ? [{ key: 'Other', label: 'Other', value: rest, color: 'var(--cc-other)' }] : []),
   ];
+  const byName = new Map(rows.map((r) => [r.name, r]));
+  const detail = (d: { key: string }) => {
+    const r = byName.get(d.key);
+    return r ? [`${r.calls.toLocaleString()} calls, ${fmtPct((r.calls / (total || 1)) * 100)} of all calls`, errorRateWords(r.calls, r.errors)] : [];
+  };
+  const failing = rows.filter((r) => r.errors > 0).sort((a, b) => b.errors / b.calls - a.errors / a.calls).slice(0, 3);
   return (
     <div className="dt-tools-wrap">
-      <Donut rows={slices} format={(v) => v.toLocaleString()} total={total} totalLabel="calls" />
-      <div className="dt-tool dt-tool-head" aria-hidden>
-        <span>Tool</span><span className="dt-tool-n">Calls</span><span className="dt-tool-err">Error rate</span>
-      </div>
-      <ol className="dt-tools" aria-label="Tool calls by tool, with error rate">
-        {rows.map((r) => {
-          const label = toolDisplayName(r.name);
-          const sep = label.indexOf(': ');
-          const words = errorRateWords(r.calls, r.errors);
-          const aria = `${label}: ${r.calls.toLocaleString()} calls, ${fmtPct((r.calls / (total || 1)) * 100)} of all calls, ${words}`;
-          return (
-            <li key={r.name} className="dt-tool" aria-label={aria} title={`${aria}${r.errors > 0 ? ` (${r.errors.toLocaleString()} failed)` : ''}`} tabIndex={0}>
-              <span className="dt-tool-name" aria-hidden>
-                {sep > 0 ? <><span>{label.slice(0, sep + 1)}</span> {label.slice(sep + 2)}</> : label}
-              </span>
-              <span className="dt-tool-n" aria-hidden>{r.calls.toLocaleString()}</span>
-              <span className={`dt-tool-err${r.errors > 0 ? ' is-err' : ''}`} aria-hidden>{words}</span>
-            </li>
-          );
-        })}
-      </ol>
+      <Donut rows={slices} format={(v) => v.toLocaleString()} total={total} totalLabel="calls" detail={detail} label="Tool calls by tool" />
+      {failing.length > 0 && <p className="dt-tool-fail">{`Errors: ${failing.map((r) => `${toolDisplayName(r.name)} ${errorRateWords(r.calls, r.errors)}`).join(', ')}`}</p>}
     </div>
   );
 }

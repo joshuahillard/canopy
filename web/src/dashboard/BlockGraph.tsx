@@ -47,7 +47,7 @@ const levelOf = (v: number, t: number[]) => (v <= 0 ? 0 : v >= t[3] ? 4 : v >= t
 
 const shade = (color: string, level: number) =>
   level === 0
-    ? 'color-mix(in srgb, var(--text-3) 14%, transparent)'
+    ? 'var(--cell-empty)'
     : `color-mix(in srgb, ${color} ${[0, 32, 55, 78, 100][level]}%, var(--raised))`;
 
 /**

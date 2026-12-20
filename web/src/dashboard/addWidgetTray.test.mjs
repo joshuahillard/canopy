@@ -15,3 +15,13 @@ test('every widget can be added back from the tray once hidden', () => {
   assert.deepEqual(WIDGET_IDS.filter((id) => !listed.includes(id)), []);
   assert.equal(new Set(listed).size, listed.length, 'each widget appears once');
 });
+
+test('Home always offers an Add widget button that opens the tray in a glass overlay', async () => {
+  const { readFileSync } = await import('node:fs');
+  const home = readFileSync(new URL('../Home.tsx', import.meta.url), 'utf8');
+  assert.match(home, /const addWidget = <Button[\s\S]*?>Add widget<\/Button>/);
+  assert.equal((home.match(/\{addWidget\}/g) ?? []).length, 2, 'shown in view and edit mode');
+  assert.match(home, /<GlassOverlay open=\{adding\}[\s\S]*<AddWidgetTray/);
+  const tray = readFileSync(new URL('./AddWidgetTray.tsx', import.meta.url), 'utf8');
+  assert.match(tray, /Every widget is already on the dashboard/);
+});

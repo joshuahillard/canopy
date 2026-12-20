@@ -1,4 +1,5 @@
-// Fails on raw font-size px, hex colors and px margin/padding/gap in web/src css and tsx that are not in check-tokens.allow.json.
+// Fails on raw font-size px, hex colors and px margin/padding/gap in web/src css, tsx and CSS-in-TS files (*Css.ts, *Styles.ts)
+// that are not in check-tokens.allow.json.
 // Usage: node scripts/check-tokens.mjs [--update] (--update rewrites the baseline).
 import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -17,7 +18,7 @@ function* walk(d) {
   for (const e of readdirSync(d, { withFileTypes: true })) {
     const p = join(d, e.name);
     if (e.isDirectory()) yield* walk(p);
-    else if (/\.(css|tsx)$/.test(e.name)) yield p;
+    else if (/\.(css|tsx)$|(Css|Styles)\.ts$/.test(e.name)) yield p;
   }
 }
 const hits = [];

@@ -14,7 +14,7 @@ const hourTick = (h: number) => `${h % 12 === 0 ? 12 : h % 12}${h < 12 ? 'a' : '
 /** Same 5-step scale as BlockGraph: level 0 is a neutral well, 1..4 mix the accent into the tile. */
 const shade = (level: number) =>
   level === 0
-    ? 'color-mix(in srgb, var(--text-3) 14%, transparent)'
+    ? 'var(--cell-empty)'
     : `color-mix(in srgb, ${ACCENT} ${[0, 32, 55, 78, 100][level]}%, var(--raised))`;
 
 function thresholds(values: number[]): number[] {

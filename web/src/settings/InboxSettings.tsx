@@ -14,7 +14,7 @@ function Source({ kind, title, hint, children }: { kind: string; title: string; 
         <h4 className="flex items-center gap-2 text-[length:var(--fs-body)] font-semibold text-text"><ConnectorIcon id={kind} icon="" size={16} />{title}</h4>
         <p className="pv-sub">{hint}</p>
       </div>
-      <div className="pv-card cg-glass">{children}</div>
+      <div className="pv-card">{children}</div>
     </section>
   );
 }

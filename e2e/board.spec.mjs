@@ -162,6 +162,7 @@ test('a save after an Obsidian edit merges both changes', async ({ page }) => {
 });
 
 test('card drawer edits title, tag and due date in the markdown file, Escape returns focus', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2030-02-10T12:00:00'));
   await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   const card = page.getByRole('listitem').filter({ hasText: 'Second card' });
   await card.focus();
@@ -174,7 +175,8 @@ test('card drawer edits title, tag and due date in the markdown file, Escape ret
   await page.keyboard.press('Enter');
   await dialog.getByLabel('Add tag, Enter adds').fill('release');
   await page.keyboard.press('Enter');
-  await dialog.getByLabel('Due date').fill('2030-02-01');
+  await dialog.getByRole('button', { name: /^Due date/ }).click();
+  await page.getByRole('button', { name: 'Fri Feb 01 2030' }).click();
   const line = () => fileText().split('\r\n').find((l) => l.includes('Second card renamed')) ?? '';
   await expect.poll(() => ['- [ ] ', '[[Team Notes]]', '#release', '@{2030-02-01}'].every((t) => line().includes(t))).toBe(true);
   await page.keyboard.press('Escape');
@@ -201,7 +203,8 @@ test('archive done cards writes the Obsidian archive section and restore brings 
   await page.getByRole('button', { name: 'Board menu' }).click();
   await page.getByRole('menuitem', { name: /^Archived cards \(\d+\)/ }).click();
   const panel = page.getByRole('dialog');
-  await panel.getByLabel('Restore to list').selectOption({ label: 'Backlog' });
+  await panel.getByRole('button', { name: /^Restore to list/ }).click();
+  await page.getByRole('menuitemradio', { name: 'Backlog' }).click();
   await panel.getByRole('button', { name: 'Restore Shipped' }).click();
   await expect.poll(() => /## Backlog[\s\S]*- \[x\] Shipped[\s\S]*## Done/.test(fileText())).toBe(true);
   expect(fileText()).not.toMatch(/## Archive[\s\S]*Shipped/);
@@ -511,9 +514,8 @@ test('settings Detected vaults links a vault with a visible Link action', async 
   await fetch(`${base}/api/vault`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: null }) });
   await page.goto(`${base}/?view=settings&section=vault`);
   await expect(page.getByRole('status').filter({ hasText: 'vault detected, not linked.' })).toBeVisible();
-  const row = page.getByRole('list', { name: 'Detected vaults' }).getByRole('button', { name: /vault/ });
-  await expect(row).toContainText('Link');
-  await row.click();
+  const row = page.getByRole('list', { name: 'Detected vaults' }).getByRole('listitem').filter({ hasText: /vault/ });
+  await row.getByRole('button', { name: /^Link / }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Linked to vault' })).toBeVisible();
   await expect(row).toContainText('Linked');
   await expect(row).toHaveAttribute('aria-current', 'true');
@@ -973,10 +975,12 @@ test('a date token that is not a real day shows a Not a date chip and drawer war
   await card.focus();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: /Card details/ });
-  const due = dialog.getByLabel('Due date');
-  await expect(due).toHaveValue('');
-  await expect(due).toHaveAccessibleDescription('The card says @{2026-13-01}, which is not a real day. Pick a date to replace it.');
-  await due.fill('2026-12-01');
+  const due = dialog.getByRole('button', { name: /^Due date/ });
+  await expect(due).toHaveAccessibleName('Due date: No date');
+  await expect(dialog.locator('.bd-detail-warn')).toHaveText('The card says @{2026-13-01}, which is not a real day. Pick a date to replace it.');
+  await due.click();
+  await page.getByRole('button', { name: 'Next month' }).click();
+  await page.getByRole('button', { name: 'Tue Dec 01 2026' }).click();
   await expect.poll(() => fileText().includes('- [ ] Renew passport @{2026-12-01}\r\n')).toBe(true);
   expect(fileText()).not.toContain('2026-13-01');
   await expect(dialog.locator('.bd-detail-warn')).toHaveCount(0);
@@ -997,14 +1001,14 @@ test('a card with a real due date and a bad date token shows both chips, names b
   await card.focus();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: /Card details/ });
-  const due = dialog.getByLabel('Due date');
-  await expect(due).toHaveValue('2026-11-05');
-  await expect(due).toHaveAccessibleDescription('The card also says @{2026-02-30}, which is not a real day, so the board ignores it.');
+  const due = dialog.getByRole('button', { name: /^Due date/ });
+  await expect(due).toHaveAccessibleName('Due date: Thu Nov 05 2026');
+  await expect(dialog.locator('.bd-detail-warn')).toHaveText('The card also says @{2026-02-30}, which is not a real day, so the board ignores it.');
   await dialog.getByRole('button', { name: 'Remove bad date' }).click();
   await expect.poll(() => fileText().includes('- [ ] Pay bill @{2026-11-05}\r\n')).toBe(true);
   await expect(dialog.locator('.bd-detail-warn')).toHaveCount(0);
   await expect(due).toBeFocused();
-  await expect(due).toHaveValue('2026-11-05');
+  await expect(due).toHaveAccessibleName('Due date: Thu Nov 05 2026');
   await page.keyboard.press('Escape');
   await expect(card.locator('.bd-due')).toHaveText(['Nov 5']);
   writeAtomic(path.join(dir, 'vault', BOARD), before);
@@ -1094,7 +1098,8 @@ test('editing a field in card detail saves the field line and keeps unknown line
     await page.goto(`${base}/?view=board&board=${encodeURIComponent(file)}`);
     await page.locator('[data-card-id]').filter({ hasText: 'Alpha card' }).click();
     const dialog = page.getByRole('dialog', { name: /Card details/ });
-    await dialog.getByLabel('Owner', { exact: true }).selectOption('Ravi Okafor');
+    await dialog.getByRole('button', { name: /^Owner: / }).click();
+    await page.getByRole('menuitemradio', { name: 'Ravi Okafor' }).click();
     await expect.poll(() => /owner:: Ravi Okafor/.test(fs.readFileSync(abs, 'utf8'))).toBe(true);
     const saved = fs.readFileSync(abs, 'utf8');
     expect(saved).not.toContain('owner:: Ada Park');
@@ -1106,4 +1111,34 @@ test('editing a field in card detail saves the field line and keeps unknown line
   } finally {
     fs.rmSync(abs, { force: true });
   }
+});
+
+test('right-clicking a card opens its card actions, not the app menu', async ({ page }) => {
+  fs.writeFileSync(path.join(vaultDir(), BOARD), boardText);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
+  await page.getByRole('listitem').filter({ hasText: 'First card' }).locator('.bd-card-title').click({ button: 'right' });
+  const menu = page.getByRole('menu', { name: 'Card actions for First card' });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Archive' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Delete' })).toBeVisible();
+  await expect(page.getByRole('menu', { name: 'Context menu' })).toHaveCount(0);
+});
+
+test('Add list asks for a name, Escape cancels, Enter creates the list and scrolls it into view', async ({ page }) => {
+  const before = fileText();
+  await page.setViewportSize({ width: 760, height: 900 });
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
+  await page.locator('.bd-col-new').click();
+  const name = page.getByLabel('New list name');
+  await expect(name).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(name).toHaveCount(0);
+  expect(fileText()).toBe(before);
+  await page.locator('.bd-col-new').click();
+  await name.fill('Parked');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => fileText().includes('## Parked')).toBe(true);
+  expect(fileText()).not.toContain('List 3');
+  await expect(page.getByRole('region', { name: /^Parked,/ })).toBeInViewport();
+  writeAtomic(path.join(dir, 'vault', BOARD), before);
 });

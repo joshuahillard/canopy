@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { attentionCount } from './model';
+import { infraAttentionCount } from './model';
 import type { Card } from './types';
 
 const STALE_MS = 60_000;
@@ -24,7 +24,7 @@ const json = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : null)).c
 async function poll() {
   const fresh = Date.now() - fedAt < STALE_MS;
   const [infra, graph] = await Promise.all([fresh ? null : json('api/infra'), json('api/workgraph/attention')]);
-  if (!fresh) set({ systems: Array.isArray(infra?.cards) ? attentionCount(infra.cards as Card[]) : 0 });
+  if (!fresh) set({ systems: Array.isArray(infra?.cards) ? infraAttentionCount(infra.cards as Card[]) : 0 });
   set({ graph: typeof graph?.count === 'number' ? graph.count : 0 });
 }
 

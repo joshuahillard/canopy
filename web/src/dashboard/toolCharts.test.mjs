@@ -19,5 +19,12 @@ test('donut slices are shares of every call, not of the listed tools', () => {
   assert.ok(legend.length > 0);
   for (const [key, text] of legend) if (key !== 'Other') assert.match(text, /· 9%$/, key);
   assert.match(Object.fromEntries(legend).Other, /^6 · 55%$/, 'tools past the list and past the ring fold into Other');
-  assert.match(out, /9\.1% of all calls/);
+  assert.doesNotMatch(out, /<ol|dt-tool-head/, 'the legend is the only list; no second table repeats it');
+});
+
+test('tools with errors get one line under the ring', () => {
+  const rows = [{ name: 'Bash', calls: 10, errors: 5 }, { name: 'Read', calls: 10, errors: 0 }];
+  const out = renderToStaticMarkup(createElement(ToolTable, { rows, total: 20 }));
+  assert.match(out, /Errors: Bash 50% errors/);
+  assert.doesNotMatch(renderToStaticMarkup(createElement(ToolTable, { rows: [rows[1]], total: 10 })), /Errors:/);
 });

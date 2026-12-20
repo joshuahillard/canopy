@@ -7,7 +7,7 @@ export const SRC_LABEL: Record<SrcKey, string> = { launchd: 'launchd', vercel: '
 export const srcLabel = (k: SrcKey, cards: Card[]) =>
   k === 'launchd' && cards.some((c) => c.kind === 'job' && c.source === 'Task Scheduler') ? 'Task Scheduler' : SRC_LABEL[k];
 export type Bucket = 'attention' | 'running' | 'ok' | 'other';
-const STATUSES: StatusFilter[] = ['all', 'attention', 'running', 'ok'];
+const STATUSES: StatusFilter[] = ['all', 'attention', 'running', 'ok', 'other'];
 export interface Group { key: string; title: string; cards: Card[] }
 
 export function readFilters(p: URLSearchParams): Filters {
@@ -39,10 +39,12 @@ const hasText = (c: Card, q: string) => !q.trim() || [c.name, c.source, c.detail
 export const filterCards = (cards: Card[], f: { status?: StatusFilter; src?: SrcKey | null; q: string }) =>
   cards.filter((c) => (!f.status || f.status === 'all' || bucketOf(c) === f.status) && (!f.src || srcOf(c) === f.src) && hasText(c, f.q));
 
+/** All is the sum of the four buckets, so the chips always add up. */
 export function statusCounts(cards: Card[], f: Filters): Record<StatusFilter, number> {
   const base = filterCards(cards, { src: f.src, q: f.q });
   const n = (b: Bucket) => base.filter((c) => bucketOf(c) === b).length;
-  return { all: base.length, attention: n('attention'), running: n('running'), ok: n('ok') };
+  const counts = { attention: n('attention'), running: n('running'), ok: n('ok'), other: n('other') };
+  return { all: counts.attention + counts.running + counts.ok + counts.other, ...counts };
 }
 
 export function srcCounts(cards: Card[], f: Filters): Record<SrcKey, number> {
@@ -76,7 +78,18 @@ export function infraCardFor(note: { path: string; title: string }, cards: Card[
   return hits[0]?.id ?? null;
 }
 
-export const attentionCount = (cards: Card[], now = Date.now()) => cards.filter((c) => bucketOf(c, now) === 'attention').length;
+/** The one needs-attention number: header, chip, Systems tab and sidebar all read this. */
+export const infraAttentionCount = (cards: Card[], now = Date.now()) => cards.filter((c) => bucketOf(c, now) === 'attention').length;
+
+const PLURAL: Record<SrcKey, [string, string]> = { launchd: ['job', 'jobs'], vercel: ['dashboard', 'dashboards'], lake: ['lake source', 'lake sources'], dataset: ['dataset', 'datasets'], cloud: ['cloud agent', 'cloud agents'] };
+
+/** Header line. Kinds are grouped with srcOf, so each count equals its source chip. */
+export function subtitle(cards: Card[], now = Date.now()): string {
+  const what = SRC_KEYS.map((k) => [cards.filter((c) => srcOf(c) === k).length, ...PLURAL[k]] as const)
+    .filter(([n]) => n > 0).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`).join(', ') || 'Nothing read yet';
+  const bad = infraAttentionCount(cards, now);
+  return `${what} · ${bad === 0 ? 'all clear' : `${bad} ${bad === 1 ? 'needs' : 'need'} attention`}`;
+}
 
 /** How many cadences have passed since the last run. Null when either is unknown. */
 export const overdue = (c: Card, now: number): number | null =>
@@ -101,7 +114,7 @@ export function fixPrompt(c: Card, x: CardExtra | null): string {
   return [
     `Systems card: ${c.name} (${c.kind})`,
     `Status: ${STATUS_LABEL[c.status]}. ${ruleOf(c)}`,
-    `Last exit: ${c.detail || 'unknown'}`,
+    `Last exit: ${c.detail.replace(/^Last exit:?\s*/i, '') || 'unknown'}`,
     `Last run: ${c.lastRunAt == null ? 'never' : exact(c.lastRunAt)}`,
     `Schedule: ${x?.schedule ?? c.cadence ?? 'unknown'}`,
     `Plist: ${x?.plistPath ?? 'n/a'}`,

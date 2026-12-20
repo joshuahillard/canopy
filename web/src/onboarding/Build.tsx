@@ -6,9 +6,9 @@ import { LeafBreeze } from '../LeafBreeze';
 import { DuckArt, DUCK_YELLOW } from '../mascot/Duck';
 import { useReducedMotionLive } from '../ui/motion';
 import { saveVault } from '../vault/store';
-import { postScaffold, type Choice, type ScaffoldResult } from '../setup/api';
+import { postScaffold, SAVE_LOCATION_ERROR, type Choice, type ScaffoldResult } from '../setup/api';
 
-const message = (e: unknown) => (e instanceof Error ? e.message : 'Could not reach the Canopy server.');
+const message = (e: unknown) => (e instanceof TypeError ? SAVE_LOCATION_ERROR : e instanceof Error ? e.message : 'Could not reach the Canopy server.');
 
 export function Build({ choice, onDone, onBack }: { choice: Choice; onDone: (made: string[]) => void; onBack: () => void }) {
   const reduced = useReducedMotionLive();

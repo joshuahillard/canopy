@@ -4,6 +4,8 @@ import type { State } from '../shared';
 import { cleanTitle } from '../sessions';
 import { statusColor } from '../StatusBadge';
 import { Button } from '../ui/buttons';
+import { Menu } from '../ui/Menu';
+import { DateField } from '../components/DateField';
 import { FIELD_KEYS, parseFields, setField, stripFields, type FieldKey } from './fields';
 import type { BoardCfg, Opt } from './boardCfg';
 import { GlassOverlay } from '../ui/GlassOverlay';
@@ -38,22 +40,19 @@ const withBodyKeepingFields = (text: string, body: string) => {
   return [first, ...fields, ...other].join('\n');
 };
 
-function Pick({ id, label, value, opts, onPick }: { id: string; label: string; value: string | null; opts: Opt[]; onPick: (v: string | null) => void }) {
+function Pick({ label, value, opts, onPick }: { label: string; value: string | null; opts: Opt[]; onPick: (v: string | null) => void }) {
   const known = !value || opts.some((o) => o.name === value);
+  const entries = [{ value: '', label: 'None' }, ...(known ? [] : [{ value: value!, label: value! }]), ...opts.map((o) => ({ value: o.name, label: o.name }))];
   return (
     <div className="bd-detail-fld">
-      <label htmlFor={id} className="bd-detail-label">{label}</label>
-      <select id={id} className="st-input bd-detail-select" value={value ?? ''} onChange={(e) => onPick(e.target.value || null)}>
-        <option value="">None</option>
-        {!known && <option value={value!}>{value}</option>}
-        {opts.map((o) => <option key={o.name} value={o.name}>{o.name}</option>)}
-      </select>
+      <span className="bd-detail-label">{label}</span>
+      <Menu label={label} trigger={<span className="truncate">{value ?? 'None'}</span>} entries={entries} value={value ?? ''} onSelect={(v) => onPick(v || null)} width={240} className="w-full justify-between" />
     </div>
   );
 }
 
 /** Commits on blur or Enter, only after the user changed the field. Remounts when the stored value changes from outside.
- * A stored date a date input cannot show (not YYYY-MM-DD) shows as text, so leaving the field never erases it. */
+ * A stored date that is not YYYY-MM-DD shows as the picker's placeholder and is only replaced when a day is picked. */
 function Typed({ id, label, value, type = 'text', multiline, onCommit, className }: { id: string; label: string; value: string | null; type?: string; multiline?: boolean; onCommit: (v: string | null) => void; className?: string }) {
   const touched = useRef(false);
   const commit = (el: HTMLInputElement | HTMLTextAreaElement) => {
@@ -62,17 +61,25 @@ function Typed({ id, label, value, type = 'text', multiline, onCommit, className
     const v = el.value.trim();
     if (v !== (value ?? '')) onCommit(v || null);
   };
-  const shownType = type === 'date' && value && !/^\d{4}-\d{2}-\d{2}$/.test(value) ? 'text' : type;
   const onKey = (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (e.key === 'Escape') e.currentTarget.value = value ?? '';
     else if (e.key === 'Enter' && !multiline) { e.preventDefault(); commit(e.currentTarget); }
   };
+  if (type === 'date') {
+    const real = !!value && /^\d{4}-\d{2}-\d{2}$/.test(value);
+    return (
+      <div className={`bd-detail-fld ${className ?? ''}`}>
+        <span className="bd-detail-label">{label}</span>
+        <DateField id={id} label={label} value={real ? value! : ''} placeholder={value || 'No date'} onChange={(v) => onCommit(v || null)} />
+      </div>
+    );
+  }
   return (
     <label className={`bd-detail-fld ${className ?? ''}`} htmlFor={id}>
       <span className="bd-detail-label">{label}</span>
       {multiline
         ? <textarea key={value ?? ''} id={id} className="st-input bd-detail-area" rows={3} defaultValue={value ?? ''} onChange={() => { touched.current = true; }} onBlur={(e) => commit(e.currentTarget)} onKeyDown={onKey} />
-        : <input key={value ?? ''} id={id} type={shownType} className="st-input bd-detail-select" defaultValue={value ?? ''} {...(type === 'number' ? { min: 0, step: 'any' } : {})} onChange={() => { touched.current = true; }} onBlur={(e) => commit(e.currentTarget)} onKeyDown={onKey} />}
+        : <input key={value ?? ''} id={id} type={type} className="st-input bd-detail-select" defaultValue={value ?? ''} {...(type === 'number' ? { min: 0, step: 'any' } : {})} onChange={() => { touched.current = true; }} onBlur={(e) => commit(e.currentTarget)} onKeyDown={onKey} />}
     </label>
   );
 }
@@ -82,7 +89,6 @@ export function CardDetail(p: CardDetailProps) {
   const { card } = p;
   const id = useId();
   const titleEl = useRef<HTMLInputElement>(null);
-  const dueEl = useRef<HTMLInputElement>(null);
   const links = useMemo(() => parseCardLinks(card.text), [card.text]);
   const meta = useMemo(() => parseCardMeta(card.text, '1970-01-01'), [card.text]);
   const badDue = badDueDate(card.text);
@@ -92,8 +98,6 @@ export function CardDetail(p: CardDetailProps) {
   const [bodyDraft, setBodyDraft] = useState(body);
   const [rawDraft, setRawDraft] = useState(card.text);
   const [tagDraft, setTagDraft] = useState('');
-  // A date input reports '' while one part is being retyped; only a whole date is saved, and only Clear removes the due date and time.
-  const [dueDraft, setDueDraft] = useState(meta.due ?? '');
   const [raw, setRaw] = useState(false);
   const skip = useRef(false);
 
@@ -103,8 +107,7 @@ export function CardDetail(p: CardDetailProps) {
     if (a?.id !== `${id}-title`) setTitleDraft(title);
     if (a?.id !== `${id}-body`) setBodyDraft(body);
     if (a?.id !== `${id}-raw`) setRawDraft(card.text);
-    if (a?.id !== `${id}-due`) setDueDraft(meta.due ?? '');
-  }, [card.text, title, body, id, meta.due]);
+  }, [card.text, title, body, id]);
 
   // Caret at the end, not the whole title selected, so a stray keystroke cannot replace the title.
   useEffect(() => { const t = titleEl.current; t?.focus(); t?.setSelectionRange(t.value.length, t.value.length); }, []);
@@ -163,12 +166,11 @@ export function CardDetail(p: CardDetailProps) {
             <span className={`bd-check ${card.checked ? 'is-on' : ''}`} aria-hidden><Check size={10} strokeWidth={3} /></span>
             {card.checked ? 'Done' : 'Mark done'}
           </button>
-          <label className="bd-detail-inline">
+          <div className="bd-detail-inline">
             <span className="bd-detail-label">List</span>
-            <select className="st-input bd-detail-select" value={p.listId} onChange={(e) => { if (e.target.value !== p.listId) p.onMove(e.target.value); }} aria-label="List">
-              {p.lists.map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}
-            </select>
-          </label>
+            <Menu label="List" trigger={<span className="truncate">{p.lists.find((l) => l.id === p.listId)?.title}</span>} entries={p.lists.map((l) => ({ value: l.id, label: l.title }))}
+              value={p.listId} onSelect={(v) => { if (v !== p.listId) p.onMove(v); }} width={240} />
+          </div>
         </div>
 
         <div className="bd-detail-field">
@@ -180,25 +182,23 @@ export function CardDetail(p: CardDetailProps) {
         <div className="bd-detail-field">
           <span className="bd-detail-label" id={`${id}-fields`}>Fields</span>
           <div className="bd-detail-grid" role="group" aria-labelledby={`${id}-fields`}>
-            <Pick id={`${id}-owner`} label="Owner" value={fields.owner} opts={p.cfg.people} onPick={(v) => setF('owner', v)} />
-            <Pick id={`${id}-owner2`} label="Second owner" value={fields.owner2} opts={p.cfg.people} onPick={(v) => setF('second-owner', v)} />
-            <Pick id={`${id}-client`} label="Client" value={fields.client} opts={p.cfg.options.client} onPick={(v) => setF('client', v)} />
-            <Pick id={`${id}-type`} label="Type" value={fields.type} opts={p.cfg.options.type} onPick={(v) => setF('type', v)} />
-            <Pick id={`${id}-priority`} label="Priority" value={fields.priority} opts={p.cfg.options.priority} onPick={(v) => setF('priority', v)} />
+            <Pick label="Owner" value={fields.owner} opts={p.cfg.people} onPick={(v) => setF('owner', v)} />
+            <Pick label="Second owner" value={fields.owner2} opts={p.cfg.people} onPick={(v) => setF('second-owner', v)} />
+            <Pick label="Client" value={fields.client} opts={p.cfg.options.client} onPick={(v) => setF('client', v)} />
+            <Pick label="Type" value={fields.type} opts={p.cfg.options.type} onPick={(v) => setF('type', v)} />
+            <Pick label="Priority" value={fields.priority} opts={p.cfg.options.priority} onPick={(v) => setF('priority', v)} />
             <div className="bd-detail-fld">
               <label htmlFor={`${id}-due`} className="bd-detail-label">Due</label>
               <div className="bd-detail-row">
-                <input ref={dueEl} id={`${id}-due`} type="date" className="st-input bd-detail-select" value={dueDraft} aria-label="Due date" aria-describedby={badDue ? `${id}-bad-due` : undefined}
-                  onChange={(e) => { setDueDraft(e.target.value); if (e.target.value) p.onText(setCardDue(card.text, e.target.value)); }}
-                  onBlur={() => setDueDraft(meta.due ?? '')} />
-                {meta.due && <Button variant="ghost" onClick={() => { setDueDraft(''); p.onText(setCardDue(card.text, null)); dueEl.current?.focus(); }}>Clear</Button>}
-                {badDue && <Button variant="ghost" onClick={() => { p.onText(setCardDue(card.text, meta.due)); dueEl.current?.focus(); }}>Remove bad date</Button>}
+                <DateField id={`${id}-due`} label="Due date" value={meta.due ?? ''} onChange={(v) => p.onText(setCardDue(card.text, v || null))} />
+                {meta.due && <Button variant="ghost" onClick={() => { p.onText(setCardDue(card.text, null)); document.getElementById(`${id}-due`)?.focus(); }}>Clear</Button>}
+                {badDue && <Button variant="ghost" onClick={() => { p.onText(setCardDue(card.text, meta.due)); document.getElementById(`${id}-due`)?.focus(); }}>Remove bad date</Button>}
               </div>
             </div>
             {badDue && <p id={`${id}-bad-due`} className="bd-detail-warn bd-detail-wide">{meta.due
               ? <>The card also says @{'{'}{badDue}{'}'}, which is not a real day, so the board ignores it.</>
               : <>The card says @{'{'}{badDue}{'}'}, which is not a real day. Pick a date to replace it.</>}</p>}
-            <Pick id={`${id}-health`} label="Health" value={fields.health} opts={p.cfg.options.health} onPick={(v) => setF('health', v)} />
+            <Pick label="Health" value={fields.health} opts={p.cfg.options.health} onPick={(v) => setF('health', v)} />
             <Typed id={`${id}-size`} label="Size (points)" type="number" value={fields.size == null ? null : String(fields.size)} onCommit={(v) => setF('size', v)} />
             <Typed id={`${id}-start`} label="Start" type="date" value={fields.start} onCommit={(v) => setF('start', v)} />
             <Typed id={`${id}-baseline`} label="Baseline due" type="date" value={fields.baseline} onCommit={(v) => setF('baseline-due', v)} />

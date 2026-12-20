@@ -6,6 +6,7 @@ import { useChatMarks, setMark } from '../qol/chatMarks';
 import { ModelLogo, ago } from '../sidebarRows';
 import type { State } from '../shared';
 import type { AppSettings } from '../Settings';
+import { Button } from '../ui';
 import { Hint, Switch } from './ui';
 
 const Empty = ({ children }: { children: ReactNode }) => <div className="pv-row text-[length:var(--fs-meta)] text-text-2">{children}</div>;
@@ -14,13 +15,13 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="flex flex-col gap-2">
       <h4 className="text-[length:var(--fs-body)] font-semibold text-text">{title}</h4>
-      <div className="pv-card cg-glass">{children}</div>
+      <div className="pv-card">{children}</div>
     </section>
   );
 }
 
 const Ghost = ({ danger, ...rest }: { danger?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) => (
-  <button type="button" className="pv-ghost" style={danger ? { color: 'var(--stale)' } : undefined} {...rest} />
+  <Button variant={danger ? 'ghost' : 'default'} className={danger ? 'st-danger' : ''} {...rest} />
 );
 
 export function ArchivePage({ state, settings, onChange }: { state: State; settings: AppSettings; onChange: (p: Partial<AppSettings>) => void }) {

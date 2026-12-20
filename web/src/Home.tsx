@@ -1,8 +1,9 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Activity, CircleAlert, CircleCheck, Coins, Hash, Hourglass, Monitor, Timer, type LucideIcon } from 'lucide-react';
+import { Activity, CircleAlert, CircleCheck, Coins, Hash, Hourglass, Monitor, Plus, Timer, type LucideIcon } from 'lucide-react';
 import { getSetup } from './setup/api';
 import type { State } from './shared';
 import { PageHeader } from './ui/PageHeader';
+import { Button, GlassOverlay } from './ui';
 import type { HomeBucket } from './Charts';
 import { Donut } from './dashboard/Donut';
 // recharts loads in its own chunk so the dashboard paints before the charts arrive.
@@ -185,6 +186,7 @@ export function Home(props: HomeProps) {
   const usage = useUsage();
   const facts = useFacts();
   const [managing, setManaging] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [builder, setBuilder] = useState<{ initial?: CustomChart } | null>(null);
   // Each data set a visible widget reads becomes usage-shaped data and filtered facts once per minute, not once per second.
   const setSources = useMemo(() => {
@@ -469,19 +471,22 @@ export function Home(props: HomeProps) {
   const picker = <LayoutPicker names={dash.layoutNames} active={dash.activeLayout} custom={dash.isCustom} editing={dash.editing}
     onPick={dash.applyLayout} onSaveAs={dash.saveAs} onDelete={dash.removeLayout} onExport={dash.exportLayout} onImport={dash.importLayout} />;
   const offlineInfo = unavailable ? <Info text="Server cannot be reached. Retrying automatically." label="About the connection" /> : null;
+  const addWidget = <Button icon={Plus} onClick={() => setAdding(true)}>Add widget</Button>;
   const headerActions = dash.editing ? (
     <div className="hm-dash-actions">
       {offlineInfo}
       {picker}
-      <button type="button" className="dg-layout-action" onClick={() => setManaging(true)}>Data sets</button>
-      <button type="button" className="dg-layout-action" onClick={() => setBuilder({})}>Add chart</button>
-      <button type="button" className="dg-layout-action" onClick={dash.reset}>Reset</button>
-      <button type="button" className="hm-dash-primary" onClick={() => dash.setEditing(false)}>Done</button>
+      {addWidget}
+      <Button onClick={() => setManaging(true)}>Data sets</Button>
+      <Button onClick={() => setBuilder({})}>Add chart</Button>
+      <Button onClick={dash.reset}>Reset</Button>
+      <Button variant="primary" className="hm-dash-primary" onClick={() => dash.setEditing(false)}>Done</Button>
     </div>
   ) : (
     <div className="hm-dash-actions">
       {offlineInfo}
       <RangeSegment value={dash.commonRange} onChange={dash.setAllRanges} />
+      {addWidget}
       <LayoutMenu names={dash.layoutNames} active={dash.activeLayout} onPick={dash.applyLayout} onEdit={() => dash.setEditing(true)} label="Layout and edit" />
     </div>
   );
@@ -511,7 +516,9 @@ export function Home(props: HomeProps) {
             {dash.visible.map((row, index) => renderWidget(row.id, index))}
           </div>
         </div>
-        {dash.editing && <AddWidgetTray hidden={dash.hidden} onAdd={dash.show} labelOf={dash.labelOf} />}
+        <GlassOverlay open={adding} onClose={() => setAdding(false)} labelledBy="hm-dash-tray-title" className="dt-tray-overlay">
+          <AddWidgetTray hidden={dash.hidden} onAdd={dash.show} labelOf={dash.labelOf} onClose={() => setAdding(false)} />
+        </GlassOverlay>
         {managing && <DataSetManager dataSets={dash.dataSets} facts={facts} onSave={dash.saveDataSet} onDelete={dash.deleteDataSet} onClose={() => setManaging(false)} />}
         {builder && (
           <CustomChartBuilder dataSets={dash.dataSets} facts={facts} initial={builder.initial} full={dash.charts.length >= MAX_SETS}

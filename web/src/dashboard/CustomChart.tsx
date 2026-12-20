@@ -101,7 +101,7 @@ function Columns({ rows, metric, stacked }: { rows: BreakdownRow[]; metric: Metr
               <div className="cc-stack" style={{ height: `${(r.value / max) * 100}%` }}>
                 {stacked
                   ? [...segs].reverse().map(s => <span key={s[0]} className="cc-seg" style={{ flexGrow: s[1], background: colorOf(keys, s[0]) }} />)
-                  : <span className="cc-seg" style={{ flexGrow: 1, background: 'var(--cc-1)' }} />}
+                  : <span className="cc-seg" style={{ flexGrow: 1, background: 'var(--accent-fill)' }} />}
               </div>
               {ticks.has(i) && <span className="cc-xl">{axisLabel(r)}</span>}
             </div>
@@ -134,7 +134,7 @@ function Rows({ rows, metric, stacked }: { rows: BreakdownRow[]; metric: Metric;
                 <span className="cc-bar" style={{ width: `${(r.value / max) * 100}%` }}>
                   {stacked
                     ? segs.map(s => <span key={s[0]} className="cc-seg" style={{ flexGrow: s[1], background: colorOf(keys, s[0]) }} />)
-                    : <span className="cc-seg" style={{ flexGrow: 1, background: 'var(--cc-1)' }} />}
+                    : <span className="cc-seg" style={{ flexGrow: 1, background: 'var(--accent-fill)' }} />}
                 </span>
               </span>
               <b className="cc-rv dg-num">{formatMetric(metric, r.value)}</b>
@@ -163,7 +163,7 @@ function Line({ rows, metric }: { rows: BreakdownRow[]; metric: Metric }) {
       <YGrid metric={metric} max={max} />
       <div className="cc-line" onMouseLeave={off}>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          <polyline points={pts} fill="none" stroke="var(--cc-1)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+          <polyline points={pts} fill="none" stroke="var(--accent-fill)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
         </svg>
         {at !== null && <span className="cc-guide" style={{ left: `${px(at)}%` }} />}
         {rows.map((r, i) => {

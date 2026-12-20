@@ -1,7 +1,23 @@
 /* Home header: the headline keeps one line beside the toolbar when both fit; otherwise the toolbar drops to the next row. */
-.hm-page .nk-page-header-row { flex-wrap: wrap; row-gap: 16px; }
+.hm-page .nk-page-header-row { flex-wrap: wrap; row-gap: var(--space-4); }
 .hm-page .nk-page-header-row > :first-child { flex: 1 1 auto; max-width: 100%; }
 .hm-page .nk-page-title { text-wrap: balance; }
 
 /* Metric tiles wrap their text instead of cutting it off. */
 .hm-tile .hm-label, .hm-tile .hm-context { white-space: normal; overflow-wrap: anywhere; }
+
+/* DateField: the kit date picker (components/DateField.tsx). */
+.df-field { display: inline-flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--control-h-lg); cursor: pointer; text-align: left; }
+.df-field svg { color: var(--text-3); flex-shrink: 0; }
+.df-empty { color: var(--text-3); }
+.df-pop { position: fixed; z-index: 1000; width: 264px; padding: var(--space-2); border-radius: var(--radius-s); }
+.df-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2); }
+.df-month { font-size: var(--fs-body); color: var(--text); }
+.df-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--space-half); }
+.df-dow { text-align: center; font-size: var(--fs-floor); color: var(--text-3); padding: var(--space-half) 0; }
+.df-day { height: var(--control-h-lg); border-radius: var(--radius-s); font-size: var(--fs-meta); color: var(--text); font-variant-numeric: tabular-nums; }
+.df-day:hover { background: var(--hover); }
+.df-day[data-out] { color: var(--text-3); }
+.df-day[data-today] { box-shadow: inset 0 0 0 1px var(--border); }
+.df-day[aria-pressed="true"] { background: var(--accent-fill); color: var(--on-accent); }
+.df-foot { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }

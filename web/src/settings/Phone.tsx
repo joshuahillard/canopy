@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Smartphone, Trash2 } from 'lucide-react';
 import QRCode from 'qrcode';
-import { Button } from '../ui';
+import { Button, IconButton } from '../ui';
 import { call, Hint } from './ui';
 
 type PhoneRow = { id: string; name: string; remember: boolean; created: string; lastUsed: string | null; signedIn: boolean };
@@ -109,12 +109,12 @@ export function PhoneSection() {
                   <Hint>Finish on the phone: tap Set up phone unlock.</Hint>
                 </div>
               ) : (
-                <div className="flex items-center gap-6">
+                <div className="ph-pair-row">
                   <img src={qr} width={232} height={232} alt="QR code that opens the pairing page on your phone" className="ph-qr" />
-                  <div className="flex flex-col gap-2">
+                  <div className="ph-pair-text">
                     <div className="text-[length:var(--fs-body)] font-semibold text-text">Scan with your phone camera</div>
                     <Hint>Turn on Tailscale on the phone first. The code works once and expires in {left(pending.expires)}.</Hint>
-                    <div><Button variant="ghost" onClick={() => void cancel()}>Cancel</Button></div>
+                    <div><Button onClick={() => void cancel()}>Cancel</Button></div>
                   </div>
                 </div>
               )}
@@ -126,7 +126,7 @@ export function PhoneSection() {
       <section className="flex flex-col gap-2">
         <div className="flex items-end justify-between gap-4">
           <h4 className="text-[length:var(--fs-body)] font-semibold text-text">Paired phones</h4>
-          {!!phones?.length && <button type="button" className="pv-ghost" onClick={() => void signOut()}>Sign out all phones</button>}
+          {!!phones?.length && <Button variant="ghost" className="st-danger" onClick={() => void signOut()}>Sign out all phones</Button>}
         </div>
         <div className="pv-card" data-testid="phones">
           {phones?.map((p) => (
@@ -142,11 +142,11 @@ export function PhoneSection() {
                 <span className="flex items-center gap-2 text-[length:var(--fs-meta)] text-text-2"><span className={`pv-dot${p.signedIn ? ' is-ok' : ''}`} aria-hidden />{p.signedIn ? 'Signed in' : 'Locked'}</span>
                 {confirm === p.id ? (
                   <>
-                    <button type="button" className="pv-ghost" onClick={() => void remove(p.id)}>Remove {p.name}?</button>
-                    <button type="button" className="pv-ghost" onClick={() => setConfirm(null)}>Cancel</button>
+                    <Button variant="ghost" className="st-danger" onClick={() => void remove(p.id)}>Remove {p.name}?</Button>
+                    <Button onClick={() => setConfirm(null)}>Cancel</Button>
                   </>
                 ) : (
-                  <button type="button" className="pv-ghost" aria-label={`Remove ${p.name}`} title="Remove this phone" onClick={() => setConfirm(p.id)}><Trash2 size={13} aria-hidden /></button>
+                  <IconButton icon={Trash2} className="st-danger" label={`Remove ${p.name}`} onClick={() => setConfirm(p.id)} />
                 )}
               </div>
             </div>

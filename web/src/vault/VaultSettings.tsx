@@ -47,7 +47,7 @@ export function VaultSection() {
           </Button>
         )}
       </div>
-      {err && <p role="alert" className="text-[12px] text-stale">{err}</p>}
+      {err && <p role="alert" className="text-[length:var(--fs-meta)] text-stale">{err}</p>}
 
       <Field label="Detected vaults">
         {known === null && <Hint>Looking for vaults...</Hint>}
@@ -63,15 +63,13 @@ export function VaultSection() {
             {known.map((k) => {
               const on = same(vault.path, k.path) && vault.ok;
               return (
-                <li key={k.path}>
-                  <button type="button" aria-disabled={busy || on} aria-current={on || undefined} className={`vt-pick w-full ${on ? 'is-on' : ''}`}
-                    onClick={() => { if (!busy && !on) { setLinking(k.path); void save({ path: k.path }); } }}>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] text-text" title={k.name}>{k.name}</span>
-                      <span className="block truncate text-[12px] text-text-2" title={k.path}>{k.path}</span>
-                    </span>
-                    <span className="vt-go">{on ? 'Linked' : busy && linking === k.path ? 'Linking...' : 'Link'}</span>
-                  </button>
+                <li key={k.path} className={`vt-pick ${on ? 'is-on' : ''}`} aria-current={on || undefined}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[length:var(--fs-body)] text-text" title={k.name}>{k.name}</span>
+                    <span className="block truncate text-[length:var(--fs-meta)] text-text-2" title={k.path}>{k.path}</span>
+                  </span>
+                  {on ? <span className="vt-go">Linked</span>
+                    : <Button aria-label={`Link ${k.name}`} disabled={busy} onClick={() => { setLinking(k.path); void save({ path: k.path }); }}>{busy && linking === k.path ? 'Linking...' : 'Link'}</Button>}
                 </li>
               );
             })}
@@ -79,25 +77,25 @@ export function VaultSection() {
         )}
       </Field>
 
-      <Row label="Vault folder">
-        <form className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2" onSubmit={(e) => { e.preventDefault(); if (path.trim()) void save({ path: path.trim() }); }}>
-          <input className="st-input min-w-0 flex-1 basis-48" aria-label="Vault folder path" placeholder="C:/Users/you/Documents/My Vault" value={path} onChange={(e) => setPath(e.target.value)} />
+      <Row label="Vault folder" className="vt-row">
+        <form className="vt-fields" onSubmit={(e) => { e.preventDefault(); if (path.trim()) void save({ path: path.trim() }); }}>
+          <input className="st-input" aria-label="Vault folder path" placeholder="C:/Users/you/Documents/My Vault" value={path} onChange={(e) => setPath(e.target.value)} />
           <FolderPickButton className="nk-btn nk-btn-default" start={path} disabled={busy} onChoose={(p) => { setPath(p); void save({ path: p }); }} />
-          <Button type="submit" disabled={busy || !path.trim() || same(vault.path, path.trim())}>Save</Button>
+          <Button type="submit" variant="primary" disabled={busy || !path.trim() || same(vault.path, path.trim())}>Save</Button>
         </form>
       </Row>
 
       {vault.path && (
         <>
-          <Row label="Boards folder" hint="New boards are created here.">
-            <input className="st-input vt-short" aria-label="Boards folder" value={boardsFolder} onChange={(e) => setBoardsFolder(e.target.value)}
+          <Row label="Boards folder" hint="New boards are created here." className="vt-row">
+            <input className="st-input" aria-label="Boards folder" value={boardsFolder} onChange={(e) => setBoardsFolder(e.target.value)}
               onBlur={() => boardsFolder !== vault.boardsFolder && save({ boardsFolder })} />
           </Row>
-          <Row label="Notes folder" hint="Saved chats go here.">
-            <input className="st-input vt-short" aria-label="Notes folder" value={notesFolder} onChange={(e) => setNotesFolder(e.target.value)}
+          <Row label="Notes folder" hint="Saved chats go here." className="vt-row">
+            <input className="st-input" aria-label="Notes folder" value={notesFolder} onChange={(e) => setNotesFolder(e.target.value)}
               onBlur={() => notesFolder !== vault.notesFolder && save({ notesFolder })} />
           </Row>
-          <Row label="Default board" hint={boards.length ? 'Opens first on the board page.' : 'No Kanban boards found in this vault yet.'}>
+          <Row label="Default board" className="vt-row" hint={boards.length ? 'Opens first on the board page.' : 'No Kanban boards found in this vault yet.'}>
             <Menu
               label="Default board"
               disabled={busy || !boards.length}

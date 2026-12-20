@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { MessageSquare, Plus, Settings2, Trash2 } from 'lucide-react';
-import { Button, GlassOverlay, IconButton, PageHeader, Segmented } from '../ui';
-import { call } from '../settings/ui';
+import { Button, GlassOverlay, IconButton, Menu, PageHeader, Segmented } from '../ui';
+import { call, Switch } from '../settings/ui';
 import { CanopyMark } from '../CanopyMark';
 import { useProjects } from '../projects/projects';
 import { canManage, canWrite, personColor, STATUS_LABEL, STATUSES, useForest, type Activity, type HostState, type Invite, type Member, type Plan, type PlanStatus, type Role } from './api';
@@ -198,7 +198,7 @@ function NewPlan({ open, act, onClose }: { open: boolean; act: Act; onClose: () 
   );
 }
 
-const ROLES: Role[] = ['admin', 'member', 'viewer'];
+const ROLE_ENTRIES = (['admin', 'member', 'viewer'] as Role[]).map((r) => ({ value: r, label: r }));
 /** Invites that can still be used: uses left and not expired. */
 const live = (list: Invite[] | undefined) => (list ?? []).filter((i) => i.usesLeft > 0 && Date.parse(i.expiresAt) > Date.now());
 
@@ -241,10 +241,10 @@ function TeamSettings({ open, s, shareProjects, act, onClose }: { open: boolean;
         {projects.map((p) => {
           const name = folderOf(p);
           return (
-            <label key={p.id + p.name} className="st-row fr-check">
+            <div key={p.id + p.name} className="st-row">
               <span className="fr-body">{p.name}</span>
-              <input type="checkbox" checked={shareProjects.includes(name)} onChange={(e) => void share(name, e.target.checked)} />
-            </label>
+              <Switch on={shareProjects.includes(name)} label={`Share ${p.name}`} onChange={(on) => void share(name, on)} />
+            </div>
           );
         })}
 
@@ -258,9 +258,7 @@ function TeamSettings({ open, s, shareProjects, act, onClose }: { open: boolean;
             </div>
           ))}
           <div className="fr-row">
-            <select className="st-input fr-select" value={role} onChange={(e) => setRole(e.target.value as Role)} aria-label="Invite role">
-              {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
-            </select>
+            <Menu label="Invite role" trigger={role} entries={ROLE_ENTRIES} value={role} onSelect={(v) => setRole(v as Role)} width={160} />
             <Button icon={Plus} onClick={invite}>Make invite</Button>
           </div>
           {newCode && <p className="fr-body" role="status">Send this code: <code className="fr-code">{newCode}</code></p>}
@@ -272,9 +270,7 @@ function TeamSettings({ open, s, shareProjects, act, onClose }: { open: boolean;
             <span className="fr-row"><Mark color={personColor(s.members, m.id)} size={18} /><span className="fr-body">{m.name}</span></span>
             {s.me?.role === 'owner' && m.role !== 'owner'
               ? <span className="fr-row">
-                  <select className="st-input fr-select" value={m.role} aria-label={`Role for ${m.name}`} onChange={async (e) => setErr(await act(`api/forest/members/${m.id}`, 'PATCH', { role: e.target.value }))}>
-                    {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
-                  </select>
+                  <Menu label={`Role for ${m.name}`} trigger={m.role} entries={ROLE_ENTRIES} value={m.role} onSelect={async (v) => setErr(await act(`api/forest/members/${m.id}`, 'PATCH', { role: v }))} width={160} />
                   <IconButton icon={Trash2} label={`Remove ${m.name}`} onClick={async () => setErr(await act(`api/forest/members/${m.id}`, 'DELETE'))} />
                 </span>
               : <span className="fr-quiet">{m.role}</span>}

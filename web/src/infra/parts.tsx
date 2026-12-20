@@ -107,6 +107,8 @@ export const lastRunText = (c: Card, now: number) => {
   return s === 'failed' || s === 'late' || s === 'running' || s === 'not-connected' ? `${STATUS_LABEL[s]}${c.lastRunAt ? ` · ${when}` : ''}` : when;
 };
 
+const dayLabel = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
 /** Last 30 days of Work Memory as one bar per day. */
 export function WorkMemory({ days, sources, day, onDay }: { days: WmDay[]; sources: SourceNote[]; day: string | null; onDay: (d: string | null) => void }) {
   const note = workMemoryNote(sources);
@@ -116,6 +118,7 @@ export function WorkMemory({ days, sources, day, onDay }: { days: WmDay[]; sourc
   return (
     <Panel glass title="Work Memory" className="ifr-wm" actions={days.length ? <span className="ifr-meta">{total.toLocaleString('en-US')} receipts, {commits.toLocaleString('en-US')} commits, last {days.length} days</span> : undefined}>
       {days.length ? (
+        <>
         <div className="ifr-bars" role="group" aria-label={`Work Memory receipts per day, last ${days.length} days`}>
           {days.map((d) => (
             <button key={d.date} type="button" className={`ifr-bar${d.date === day ? ' is-on' : ''}`} aria-pressed={d.date === day} aria-label={`${d.date}: ${d.total} receipts, ${d.commits} commits`} title={`${d.date}: ${d.total} receipts, ${d.commits} commits, ${d.sessions} sessions`} onClick={() => onDay(d.date === day ? null : d.date)}>
@@ -123,6 +126,8 @@ export function WorkMemory({ days, sources, day, onDay }: { days: WmDay[]; sourc
             </button>
           ))}
         </div>
+        <div className="ifr-axis ifr-meta" aria-hidden><span>{dayLabel(days[0].date)}</span><span>{dayLabel(days[Math.floor(days.length / 2)].date)}</span><span>{dayLabel(days[days.length - 1].date)}</span></div>
+        </>
       ) : <p className="ifr-quiet">{note?.note ?? 'No Work Memory days read. Set your vault folder in Settings > Vault.'}</p>}
     </Panel>
   );

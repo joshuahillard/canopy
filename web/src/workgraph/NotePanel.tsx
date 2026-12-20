@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { AlertTriangle, ArrowLeft, ArrowRight, BellOff, Check, ExternalLink, FolderOpen, Link2, MessageSquare, X } from 'lucide-react';
-import { IconButton, Menu } from '../ui';
+import { AlertTriangle, ArrowLeft, ArrowRight, BellOff, Check, ExternalLink, FolderOpen, Link2, MessageSquare, MoreHorizontal, X } from 'lucide-react';
+import { Button, IconButton, Menu } from '../ui';
 import { ageLabel, attnOf, type NoteActions } from './actions';
 import { WINDOW_DAYS, varFor, type GraphModel } from './model';
 import { activeDays, focusLists, type CommitRow } from './FocusPanel';
@@ -10,8 +10,22 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const SNOOZE = [{ value: '1', label: '1 day' }, { value: '7', label: '7 days' }, { value: '30', label: '30 days' }];
 
 /** Open, Reveal, Copy link, Ask agent and Snooze for one note path; shared by the note panel and the attention list. */
-export function ActionButtons({ path, actions }: { path: string; actions: NoteActions }) {
+const MORE = [
+  { value: 'reveal', label: 'Reveal in Finder' }, { value: 'copy', label: 'Copy link' }, { value: 'ask', label: 'Ask agent about this' },
+  { value: '1', label: 'Snooze 1 day' }, { value: '7', label: 'Snooze 7 days' }, { value: '30', label: 'Snooze 30 days' },
+];
+
+export function ActionButtons({ path, actions, compact = false }: { path: string; actions: NoteActions; compact?: boolean }) {
   const copied = actions.copied === path;
+  if (compact) {
+    const pick = (v: string) => (v === 'reveal' ? void actions.reveal(path) : v === 'copy' ? void actions.copyLink(path) : v === 'ask' ? actions.ask(path) : void actions.snooze(path, Number(v)));
+    return (
+      <div className="np-actions" role="group" aria-label="Note actions">
+        <Button icon={ExternalLink} onClick={() => actions.open(path)}>Open</Button>
+        <Menu label="More actions" title="More actions" iconOnly trigger={<MoreHorizontal size={16} />} entries={MORE} onSelect={pick} />
+      </div>
+    );
+  }
   return (
     <div className="np-actions" role="group" aria-label="Note actions">
       <IconButton icon={ExternalLink} label="Open in Obsidian" onClick={() => actions.open(path)} />

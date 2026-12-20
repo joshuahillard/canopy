@@ -10,3 +10,4 @@
 .th-card[aria-pressed="true"] { border-color: var(--accent-fill); box-shadow: 0 0 0 2px var(--accent-fill); }
 .th-thumb { display: flex; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--r-control); background: var(--bg); border: 1px solid var(--border); overflow: hidden; }
 .th-swatches i { flex: 1; }
+.th-action { display: flex; align-items: center; gap: var(--space-3); }
