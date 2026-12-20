@@ -88,6 +88,19 @@ test("POSIX probe finds CLIs and parses models with an injected runner", async (
   assert.equal(JSON.parse(await probePosix({ exec, plat })).grok, undefined);
 });
 
+test("POSIX probe runs the newest of two installs and finds an nvm-only install without a login PATH", async () => {
+  const { probePosix } = await import("./engines.mjs");
+  const { makePlatform } = await import("./platform.mjs");
+  const plat = makePlatform({ platform: "linux", env: {}, home: "/h", hostname: "box", exists: () => false });
+  const ver = { "/old/bin/claude": "2.1.75 (Claude Code)\n", "/n/bin/claude": "2.1.323 (Claude Code)\n" };
+  const exec = async (cmd, args) => cmd === "/bin/sh" ? (args[1].startsWith("which -a") ? "/old/bin/claude\n/n/bin/claude\n" : "/old/bin/claude\n") : ver[cmd] ?? null;
+  assert.equal(JSON.parse(await probePosix({ exec, plat })).claude.path, "/n/bin/claude");
+  plat.cliDirs = () => ["/nvm/versions/node/v22.1.0/bin/claude"];
+  const only = async (cmd) => cmd === "/nvm/versions/node/v22.1.0/bin/claude" ? "2.1.323 (Claude Code)\n" : null;
+  const r = JSON.parse(await probePosix({ exec: only, plat, exists: () => true }));
+  assert.equal(r.claude.path, "/nvm/versions/node/v22.1.0/bin/claude");
+});
+
 test("engines cache saves whole with no tmp file left behind", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "engines-atomic-"));
   const file = path.join(dir, "engines.json");

@@ -85,6 +85,14 @@ test("update names the other install when claude update lands somewhere else (CE
   assert.match(r.error, /different install: \/n\/bin\/claude is on 2\.1\.323.*runs \/opt\/homebrew\/bin\/claude, still on 2\.1\.75/);
 });
 
+test("list stops offering claude once the refreshed probe reports the updated install", async () => {
+  let v = "2.1.75 (Claude Code)";
+  const h = createHarnessUpdates({ installed: async () => ({ claude: v }), fetchImpl: feed({ "@anthropic-ai/claude-code": "2.1.323" }), run: async () => { v = "2.1.323 (Claude Code)"; }, pathOf: async () => "/n/bin/claude" });
+  assert.equal((await h.list()).updates.length, 1);
+  assert.deepEqual(await h.update("claude"), { ok: true, version: "2.1.323" });
+  assert.deepEqual(await h.list(), { updates: [] });
+});
+
 import { makePlatform } from "./platform.mjs";
 
 const hung = (calls) => (url, opts) => new Promise((_, reject) => { calls.push(opts); opts.signal.addEventListener("abort", () => reject(opts.signal.reason)); });
