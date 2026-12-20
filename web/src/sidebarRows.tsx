@@ -59,7 +59,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
     const last = Date.parse(s.last_seen);
     rows.set(s.key, {
       key: s.key, title: plainChatTitle(titles[s.key] ?? sessionTitle({ ...s, ask: firstAsk(s) ?? s.ask })), host: s.host, project: s.content_project ?? s.project ?? 'Unknown project', cwd: s.cwd ?? '',
-      model: s.model, branch: s.git_branch ?? null, tool: s.current_tool, status: statuses.get(s.key)!, last,
+      model: s.model, branch: s.git_branch ?? null, tool: s.current_tool, status: (s as { flag?: string | null }).flag ? 'waiting' : statuses.get(s.key)!, last,
       since: Date.parse(s.ask_at ?? s.started) || last,
       started: Date.parse(s.started) || last,
       // Blank Stop messages (a hook round-trip test) are not activity; a tool call is, even without text.

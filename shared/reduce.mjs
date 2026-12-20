@@ -27,7 +27,10 @@ const COMPACT_SUMMARY = /^This session is being continued from a previous conver
 // Claude Code sends `model` with SessionStart only in an interactive session, so a start without it is a print-mode
 // (`claude -p`) or SDK run. Remote Control sessions are typed from the phone or Duet, so they stay chats.
 const REMOTE = /[\\/]remote-control[\\/]/;
-const headlessOf = (ses) => TEMP_DIR.test(ses.cwd ?? "") || (ses.ran && !ses.typed) || (ses.print && !REMOTE.test(ses.transcript_path ?? ""));
+// A background run that failed, stalled, waits on you, or ended on a NEEDS JOSH or HARNESS PROBLEM line stays in Recents.
+const MARK = /^(NEEDS JOSH|HARNESS PROBLEM):.*$/m;
+const needsYou = (ses) => !!ses.flag || ses.status === "waiting" || ses.status === "stale";
+const headlessOf = (ses) => TEMP_DIR.test(ses.cwd ?? "") || (ses.ran && !ses.typed) || (ses.print && !REMOTE.test(ses.transcript_path ?? "") && !needsYou(ses));
 const PERMISSION = "permission_prompt";
 
 export const emptyState = () => ({ sessions: {}, updated: new Date(0).toISOString() });
@@ -86,7 +89,7 @@ function newSession(key, host, sessionId, ts) {
     permission_mode: null, source: null, started: ts, last_seen: ts, status: "idle",
     ask: null, ask_at: null, current_tool: null, tool_count: 0, last_message: null,
     subagents: {}, pending_dispatches: [], trail: [], iterations: 0, waiting_reason: null, waiting_type: null, waiting_tool: null,
-    entrypoint: null, transcript_path: null, headless: false, typed: false, ran: false, print: false, empty: true,
+    entrypoint: null, transcript_path: null, headless: false, typed: false, ran: false, print: false, flag: null, empty: true,
   };
 }
 
@@ -309,6 +312,10 @@ function applyEvent(s, ev, maxTrail) {
       ses.current_tool = null;
       ses.last_message = clip(ev.last_assistant_message, 500);
       put(ses.trail, { ts, kind: "message", text: ses.last_message });
+      ses.flag = clip(MARK.exec(ev.last_assistant_message ?? "")?.[0], 200) || ses.flag;
+      break;
+    case "StopFailure":
+      if (!sub) ses.flag = clip(`Failed: ${ev.error ?? "the turn ended on an error"}`, 200);
       break;
     case "AssistantText": {
       if (ev.usage && !duplicateUsage) {
@@ -401,7 +408,7 @@ export function markStale(state, nowIso) {
     if (!staleChat && !quiet.length) continue;
     next ??= { ...state, sessions: { ...state.sessions } };
     const copy = { ...ses, subagents: { ...ses.subagents } };
-    if (staleChat) copy.status = "stale";
+    if (staleChat) { copy.status = "stale"; copy.headless = copy.headless && headlessOf(copy); }
     for (const [id, w] of quiet) copy.subagents[id] = { ...w, status: "done", current_tool: null };
     next.sessions[k] = copy;
   }

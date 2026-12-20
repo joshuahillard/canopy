@@ -653,3 +653,21 @@ test("a print-mode start (no model) is a background run; interactive and Remote 
   const resumed = run([ev("SessionStart", { source: "resume", model: "claude-opus-5-5" })], run([ev("SessionStart", { source: "startup" })]));
   assert.equal(resumed.sessions["H:w"].headless, false, "opened interactively later");
 });
+
+test("a background run that needs you stays in Recents: a NEEDS JOSH line, a failure, or a stall", () => {
+  const start = ev("SessionStart", { source: "startup", transcript_path: "/u/.claude/projects/-u/w.jsonl" });
+  const prompt = ev("UserPromptSubmit", { prompt: "sweep the memory notes" });
+  const stop = (text) => ev("Stop", { last_assistant_message: text });
+  const clean = run([start, prompt, stop("Swept 40 notes, no conflicts."), ev("SessionEnd")]).sessions["H:w"];
+  assert.equal(clean.headless, true, "a receipt stays hidden");
+  const flagged = run([start, prompt, stop("Swept 40 notes.\nNEEDS JOSH: two notes disagree on the Dell owner"), ev("SessionEnd")]).sessions["H:w"];
+  assert.equal(flagged.headless, false);
+  assert.equal(flagged.flag, "NEEDS JOSH: two notes disagree on the Dell owner");
+  assert.equal(run([start, prompt, stop("HARNESS PROBLEM: token missing")]).sessions["H:w"].headless, false);
+  const failed = run([start, prompt, ev("StopFailure", { error: "rate_limit" })]).sessions["H:w"];
+  assert.equal(failed.headless, false);
+  assert.equal(failed.flag, "Failed: rate_limit");
+  const stalled = markStale(run([start, prompt]), "2026-01-01T00:31:00Z").sessions["H:w"];
+  assert.equal(stalled.status, "stale");
+  assert.equal(stalled.headless, false);
+});
