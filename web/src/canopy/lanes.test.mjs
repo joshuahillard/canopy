@@ -123,3 +123,9 @@ test('axisTicks never repeats a label and respects max', () => {
   assert.equal(new Set(labels).size, labels.length, labels.join(','));
   assert.ok(axisTicks({ t0: 0, t1: 10000 }, 0, 10).length <= 10 + 1);
 });
+
+test('shortResult drops xml tags and a bare count', async () => {
+  const { shortResult } = await import('./lanes.ts');
+  assert.equal(shortResult('<summary> 1'), null);
+  assert.equal(shortResult('<summary>Fixed the build.</summary> 1'), 'Fixed the build');
+});

@@ -61,7 +61,7 @@ function CodeBlock({ text, language, streaming }: { text: string; language?: str
     catch { setError(true); }
   };
   return <div className="my-3 min-w-0 max-w-full overflow-hidden rounded-[var(--radius-s)] border border-border bg-bg">
-    <div className="flex items-center justify-between gap-3 border-b border-border px-3 py-1 text-[12px] text-text-2">
+    <div className="flex items-center justify-between gap-3 border-b border-border px-3 py-1 text-[length:var(--fs-meta)] text-text-2">
       <span>{language?.split(/\s/)[0] || 'Code'}</span>
       <button type="button" aria-label="Copy code" onClick={() => void copy()} className="flex min-h-8 items-center gap-1 rounded px-2 hover:bg-hover">
         {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}{copied ? 'Copied' : 'Copy'}
@@ -141,7 +141,7 @@ export const markdownStyles = `
       .canopy-markdown li > ul,.canopy-markdown li > ol { padding-left: 1.25em; margin: .25em 0; }
       .canopy-markdown li input { margin-right: var(--space-2); }
       .canopy-markdown a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
-      .canopy-markdown code,.canopy-markdown pre { font-family: ui-monospace, monospace; font-size: .88em; }
+      .canopy-markdown code,.canopy-markdown pre { font-family: ui-monospace, monospace; font-size: max(.88em, var(--fs-floor)); }
       .canopy-markdown pre { line-height: 1.55; }
       .canopy-markdown :not(pre) > code { background: var(--raised); border-radius: var(--radius-s); padding: 2px var(--space-1); }
       .canopy-markdown code.canopy-chip { white-space: nowrap; }
@@ -151,7 +151,7 @@ export const markdownStyles = `
       .canopy-markdown .canopy-code::-webkit-scrollbar-thumb { background: var(--text-2); border-radius: 4px; }
       .canopy-markdown .canopy-code-more { position: absolute; top: 0; right: 0; bottom: 12px; width: 48px; pointer-events: none; background: linear-gradient(to right, transparent, var(--bg) 70%); }
       .canopy-markdown pre code { font-size: inherit; background: none; border: 0; border-radius: 0; padding: 0; }
-      .canopy-markdown blockquote { margin: .75em 0; border-left: 1px solid var(--border); padding-left: var(--space-4); color: var(--text-2); }
+      .canopy-markdown blockquote { margin: .75em 0; border-left: 1px solid var(--border); padding-left: var(--space-4); color: var(--text); }
       .canopy-markdown table { width: 100%; border-collapse: collapse; }
       .canopy-markdown th,.canopy-markdown td { border-bottom: 1px solid var(--border); padding: var(--space-2) var(--space-3); text-align: left; }
       .canopy-markdown hr { border: 0; border-top: 1px solid var(--border); margin: var(--space-5) 0; }

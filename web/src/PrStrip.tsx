@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { GitBranch } from 'lucide-react';
+import { Button } from './ui';
 
 type Pull = {
   repo: string; number: number; title: string; url: string; branch: string;
@@ -45,16 +46,16 @@ export function PrStrip({ branch, cwd }: { branch?: string | null; cwd?: string 
     return () => { controller.abort(); clearInterval(timer); };
   }, [branch, cwd]);
   if (!branch || !pull || pull.branch !== branch) return null;
-  return <section aria-label="Pull request" className="m-3 shrink-0 rounded-md border border-border bg-raised p-3 text-xs">
+  return <section aria-label="Pull request" className="m-3 shrink-0 rounded-md border border-border bg-raised p-3 text-[length:var(--fs-meta)]">
     <div className="flex items-start gap-3">
       <div className="min-w-0 flex-1">
         <div className="mb-1 text-text-2">Pull request</div>
         <div className="text-text"><span className="text-accent-text">{(pull.repo ?? '').replace(`${owner}/`, '')} #{pull.number}</span> {pull.title}</div>
       </div>
-      <a href={pull.url} target="_blank" rel="noopener noreferrer" className="rounded-md bg-accent px-3 py-2 text-text hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text">Review</a>
+      <Button variant="primary" onClick={() => window.open(pull.url, '_blank', 'noopener,noreferrer')}>Review</Button>
     </div>
     <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-      <span className="flex min-w-0 items-center gap-1 text-accent-text" title={pull.branch}><GitBranch size={12} aria-hidden="true" /><span className="max-w-32 truncate">{pull.branch}</span></span>
+      <span className="flex min-w-0 items-center gap-1 text-accent-text" title={pull.branch}><GitBranch size={16} aria-hidden="true" /><span className="max-w-32 truncate">{pull.branch}</span></span>
       <span className="flex items-center gap-1 text-text-2">
         <span aria-hidden="true" className="flex gap-1">{Array.from({ length: Math.min(pull.checks.total, 8) }, (_, i) => <span key={i} className="h-1.5 w-1.5 rounded-full" style={{ background: i < pull.checks.passed ? 'var(--done)' : 'var(--waiting)' }} />)}</span>
         {pull.checks.passed} of {pull.checks.total} passing

@@ -89,15 +89,15 @@ export function FilesPanel({ open, onClose, host, sessionId, title }: { open: bo
           {shown.map((f, i) => <li key={f.path}>
             {isScratch(f.path) && !isScratch(shown[i - 1]?.path ?? '') && <div className="px-2.5 pb-1 pt-3 text-[length:var(--fs-meta)] font-medium uppercase tracking-wide text-text-3">Temp and scratch files</div>}
             <button type="button" aria-current={f.path === pick || undefined} onClick={() => setPick(f.path)} title={f.path}
-              className={`flex w-full flex-col gap-0.5 rounded-[var(--r-control)] px-2.5 py-1.5 text-left hover:bg-hover ${f.path === pick ? 'bg-hover' : ''}`}>
+              className={`flex w-full min-w-0 flex-col gap-0.5 rounded-[var(--r-control)] px-2.5 py-1.5 text-left hover:bg-hover ${f.path === pick ? 'bg-hover' : ''}`}>
               <span className="flex min-w-0 items-center gap-1.5 text-[length:var(--fs-body)] text-text">
                 {f.created && <FilePlus2 size={12} aria-hidden className="shrink-0 text-[var(--done)]" />}
-                <span className="truncate">{base(f.path)}</span>
+                <span className="min-w-0 truncate" title={f.path}>{base(f.path)}</span>
                 {f.created && <span className="shrink-0 text-[length:var(--fs-meta)] text-[var(--done)]">new</span>}
                 {f.edits.some((e) => e.truncated) && <span className="shrink-0 text-[length:var(--fs-meta)] text-text-2" title="Some edits were saved only in part">partial</span>}
                 {f.counted && <span className="ml-auto shrink-0 text-[length:var(--fs-meta)] tabular-nums"><span className="text-[var(--done)]">+{f.added}</span> <span className="text-stale">-{f.removed}</span></span>}
               </span>
-              <span className="truncate text-[length:var(--fs-meta)] text-text-2">{dir(f.path)}</span>
+              <span className="min-w-0 truncate text-[length:var(--fs-meta)] text-text-2" title={dir(f.path)}>{dir(f.path)}</span>
             </button>
           </li>)}
           {!shown.length && <li className="px-2.5 py-2 text-[length:var(--fs-meta)] text-text-3">No file matches.</li>}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, FileText, Link, Network, Quote, RotateCcw } from 'lucide-react';
 import { useReducedMotionLive } from './ui/motion';
+import { IconButton } from './ui';
 import { markdownToPlainText } from './markdown';
 
 export const isAutomaticContinuation = (text: string) => /^Continuing[.!…]*$/i.test(text.trim());
@@ -31,12 +32,9 @@ export function ChatActions({ text, mine, onQuote, onRetry, onOpenTree, link }: 
   ];
   return <div className={mine ? 'mt-1.5 -mr-1.5' : 'mt-1.5 -ml-1.5'}>
     <div role="group" aria-label={mine ? 'Message actions' : 'Reply actions'} data-reduced-motion={reduced || undefined} className={`canopy-reply-actions [@media(hover:none)]:opacity-100 flex items-center gap-1 text-text-2${mine ? ' justify-end' : ''}`}>
-      {actions.map(({ label, icon: Icon, run }, i) => <button key={i} type="button" title={label} aria-label={label} onClick={run}
-        className="inline-flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-[var(--radius-s)] text-text-2 hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text">
-        <Icon size={16} aria-hidden />
-      </button>)}
+      {actions.map(({ label, icon, run }, i) => <IconButton key={i} icon={icon} label={label} onClick={run} />)}
     </div>
     <span role="status" className="sr-only">{copied ? 'Copied' : ''}</span>
-    {error && <p role="status" className="mt-1 text-xs text-stale">Copy failed. Select the reply text to copy it.</p>}
+    {error && <p role="status" className="mt-1 text-[length:var(--fs-meta)] text-stale">Copy failed. Select the reply text to copy it.</p>}
   </div>;
 }

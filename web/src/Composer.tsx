@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type RefObject } from 'react';
-import { Paperclip, Send, Square, X } from 'lucide-react';
+import { CornerDownRight, ListPlus, Paperclip, Square, X } from 'lucide-react';
 import { Button, IconButton, GlassOverlay } from './ui';
 import { ComposerAttachments } from './ComposerAttachments';
 import { useAttachments } from './useAttachments';
@@ -14,6 +14,7 @@ import { ComposerDuck, useDuckColor } from './mascot/Duck';
 import { liveKey, transferSession, updateSession, type Effort, type LiveSessionInfo, type PermissionMode } from './api';
 import { contextWindowOf, engineOf } from './models';
 import { ContextMeter } from './ContextMeter';
+import { SendButton } from './SendButton';
 import { readSettings } from './Settings';
 import { hostLabel } from './machines';
 import type { SessionHandle } from './useSession';
@@ -104,16 +105,16 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
     finally { setSaving(false); }
   };
   if (!liveId) return <div className="pointer-events-none -mt-[120px] min-h-0 overflow-y-auto px-6 pb-4 pt-[132px]">
-    <div className="cg-glass-sm pointer-events-auto relative mx-auto flex max-w-[760px] items-center gap-3 rounded-[var(--r-card)] px-3 py-2 text-[length:var(--fs-body)] text-text">
+    <div className="cg-glass-sm pointer-events-auto relative mx-auto flex max-w-[var(--chat-col)] items-center gap-3 rounded-[var(--r-card)] px-3 py-2 text-[length:var(--fs-body)] text-text">
       {duckEl}
-      <p className="min-w-0 flex-1">Started outside Canopy{host ? ` on ${hostLabel(host)}` : ''}, in a terminal or another app. Canopy can read it but not steer it.</p>
+      <p className="min-w-0 flex-1">Started in a terminal{host ? ` on ${hostLabel(host)}` : ''}, so Canopy can read this chat but not answer it. Answer it in that terminal, or continue in a new chat here.</p>
       <Button onClick={() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd } }))}>New chat here</Button>
     </div>
   </div>;
   // The scroller reaches 120px up over the chat, click-through, so the duck's head and flight stay inside it.
   return <div className="pointer-events-none -mt-[120px] min-h-0 overflow-y-auto px-6 pb-4 pt-[132px]">
-    <div className="pointer-events-auto mx-auto max-w-[760px] text-[14px]">
-      {handle.queue.length > 0 && <div aria-label="Queued messages" className="mb-2 text-[13px] text-text-2">
+    <div className="pointer-events-auto mx-auto max-w-[var(--chat-col)] text-[length:var(--fs-title)]">
+      {handle.queue.length > 0 && <div aria-label="Queued messages" className="mb-2 text-[length:var(--fs-body)] text-text">
         {handle.queue.map((q, i) => <div key={i} className="flex items-center gap-2 py-1">
           <span className="min-w-0 flex-1 truncate">Queued: {q.text || (q.attachmentMeta?.length ? `(${q.attachmentMeta.length} files)` : q.attachments.length ? `(${q.attachments.length} files)` : '')}{q.attachments.length > 0 && q.text ? ` · ${q.attachments.length} attached` : ''}</span>
           <Button variant="ghost" onClick={() => { if (handle.unqueue(i, q.text)) handle.steer({ text: q.text, attachments: q.attachments, attachmentMeta: q.attachmentMeta }); }}>Steer now</Button>
@@ -127,7 +128,6 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
         <div className="aw-att-drop-hint">Drop files to attach</div>
         {slash.menu}{mentions.menu}
         {duckEl}
-        <div className="absolute right-2 top-2"><ContextMeter used={lastResult?.kind === 'result' ? lastResult.contextTokens ?? 0 : 0} window={(lastResult?.kind === 'result' && lastResult.contextWindow) || contextWindowOf(model)} /></div>
         <ComposerAttachments placement="inside" items={att.items} alert={att.alert} onRemove={att.remove} onRetry={att.retry} cursorImageWarning={engineOf(model) === 'cursor' && att.items.some((i) => i.kind === 'image' && i.state === 'ready')} />
         <input ref={fileRef} type="file" className="sr-only" multiple onChange={(e) => { if (e.target.files?.length) void att.addFiles(e.target.files); e.target.value = ''; }} />
         <textarea ref={textarea} data-composer {...mentions.props} {...mentions.aria} rows={2} value={text} onChange={(e) => setText(e.target.value)} onPaste={att.onPaste} aria-label="Message Canopy" disabled={ended} placeholder={ended ? 'This chat has ended.' : 'Message Canopy. / prompts, @ files'} {...slash.aria}
@@ -145,21 +145,21 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
               const last = [...handle.items].reverse().find((i) => i.kind === 'user');
               if (last?.kind === 'user' && last.text) { e.preventDefault(); setText(last.text); return; }
             } if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
-          className="block min-h-12 w-full resize-none pr-10 overflow-hidden border-0 bg-transparent text-[14px] leading-[1.6] text-text placeholder:text-text-2" />
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+          className="block min-h-12 w-full resize-none overflow-hidden border-0 bg-transparent text-[length:var(--fs-title)] leading-[1.6] text-text placeholder:text-text-2" />
+        <div className="mt-2">
           <SessionPickers model={model} mode={mode} account={info?.account} disabled={TEAM || saving || !info} host={info?.host} cwd={info?.cwd ?? cwd} onModel={(value) => { if (value !== model) setAskHandOff({ model: value, ...(engineOf(value) === engineOf(model) && info?.account ? { account: info.account } : {}) }); }} onMode={(value) => void choose({ mode: value })} effort={info?.effort} fast={info?.fast} onEffort={(effort) => void choose({ effort })} onFast={(fast) => void choose({ fast })}
-            onAccount={(account) => { if (account !== (info?.account ?? engineOf(model))) setAskHandOff({ model, account }); }} />
-          <div className="ml-auto flex items-center gap-2">
-            {!ended && <IconButton icon={Paperclip} label="Attach files" onClick={() => fileRef.current?.click()} />}
-            {!TEAM && slash.saveButton}
-            {handle.busy && <Button icon={Square} onClick={() => (TEAM ? setAskEnd(true) : void handle.stop())}>{TEAM ? 'End chat' : 'Stop'}</Button>}
-            {handle.busy && !TEAM && <Button disabled={!canSubmit || saving} title={steerDefault ? 'Runs after this turn' : 'Interrupts now'} onClick={() => submit(true)}>{steerDefault ? 'Queue' : 'Steer'}</Button>}
-            <Button icon={Send} variant="primary" disabled={!canSubmit || saving || ended} title={handle.busy && !TEAM ? (steerDefault ? 'Interrupts now' : 'Runs after this turn') : undefined} onClick={() => submit()}>{handle.busy && !TEAM ? (steerDefault ? 'Steer' : 'Queue') : 'Send'}</Button>
-          </div>
+            onAccount={(account) => { if (account !== (info?.account ?? engineOf(model))) setAskHandOff({ model, account }); }}
+            lead={<>{!ended && <IconButton icon={Paperclip} label="Attach files" onClick={() => fileRef.current?.click()} />}{!TEAM && slash.saveButton}</>}
+            trail={<>
+              <ContextMeter used={lastResult?.kind === 'result' ? lastResult.contextTokens ?? 0 : 0} window={(lastResult?.kind === 'result' && lastResult.contextWindow) || contextWindowOf(model)} />
+              {handle.busy && <IconButton icon={Square} label={TEAM ? 'End chat' : 'Stop'} onClick={() => (TEAM ? setAskEnd(true) : void handle.stop())} />}
+              {handle.busy && !TEAM && <IconButton icon={steerDefault ? ListPlus : CornerDownRight} label={steerDefault ? 'Queue' : 'Steer'} title={steerDefault ? 'Queue: runs after this turn' : 'Steer: interrupts now'} disabled={!canSubmit || saving} onClick={() => submit(true)} />}
+              <SendButton disabled={!canSubmit || saving || ended} label={handle.busy && !TEAM ? (steerDefault ? 'Steer' : 'Queue') : 'Send'} title={handle.busy && !TEAM ? (steerDefault ? 'Steer: interrupts now' : 'Queue: runs after this turn') : undefined} onClick={() => submit()} />
+            </>} />
         </div>
       </div>
       {slash.dialog}
-      {ended && <p role="status" className="mt-2 text-xs text-text-2">This chat has ended. Start a new chat to keep going.</p>}
+      {ended && <p role="status" className="mt-2 text-[length:var(--fs-meta)] text-text">This chat has ended. Start a new chat to keep going.</p>}
       <GlassOverlay open={askEnd} onClose={() => setAskEnd(false)} labelledBy="end-title" className="p-4">
         <h2 id="end-title" className="mb-2 text-[length:var(--fs-title)] font-medium">End this chat?</h2>
         <p className="mb-4 text-[length:var(--fs-body)] text-text">The chat and its sandbox end and cannot be resumed.</p>
@@ -176,8 +176,8 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
           <Button variant="primary" onClick={() => { const next = askHandOff; setAskHandOff(null); if (next) void handOff(next); }}>Switch</Button>
         </div>
       </GlassOverlay>
-      {(saving || saved) && <p role="status" className="mt-2 text-xs text-text-2">{saving ? 'Saving choice…' : 'Applies to the next turn.'}</p>}
-      {(error || handle.error) && <p role="alert" className="mt-2 text-[13px] text-stale">{error || handle.error}</p>}
+      {(saving || saved) && <p role="status" className="mt-2 text-[length:var(--fs-meta)] text-text">{saving ? 'Saving choice…' : 'Applies to the next turn.'}</p>}
+      {(error || handle.error) && <p role="alert" className="mt-2 text-[length:var(--fs-body)] text-stale">{error || handle.error}</p>}
     </div>
   </div>;
 }

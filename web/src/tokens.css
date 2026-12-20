@@ -106,3 +106,6 @@
 .au-dot[data-tone='ok'], .au-dot[data-tone='live'] { background: var(--accent-text); }
 .au-dot[data-tone='warn'] { background: var(--amber); }
 .au-dot[data-tone='bad'] { background: var(--stale); }
+
+/* Chat lane (bug bash 2026-12-19): one transcript and composer column width shared by a chat and New chat. */
+:root { --chat-col: 760px; }
