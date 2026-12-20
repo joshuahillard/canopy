@@ -980,6 +980,11 @@ test('a date token that is not a real day shows a Not a date chip and drawer war
   await expect(due).toHaveAccessibleName('Due date: No date');
   await expect(dialog.locator('.bd-detail-warn')).toHaveText('The card says @{2026-13-01}, which is not a real day. Pick a date to replace it.');
   await due.click();
+  // The month grid takes focus, and Shift+Tab from its first control wraps inside it, not back into the sheet.
+  await expect(page.getByRole('button', { name: 'Mon Nov 02 2026' })).toBeFocused();
+  await page.getByRole('button', { name: 'Previous month' }).focus();
+  await page.keyboard.press('Shift+Tab');
+  expect(await page.evaluate(() => !!document.activeElement?.closest('.df-pop'))).toBe(true);
   await page.getByRole('button', { name: 'Next month' }).click();
   await page.getByRole('button', { name: 'Tue Dec 01 2026' }).click();
   await expect.poll(() => fileText().includes('- [ ] Renew passport @{2026-12-01}\r\n')).toBe(true);

@@ -13,9 +13,10 @@ let snap: Snap = { accounts: [], loaded: false, workspace: false };
 let fetched = '';
 const listeners = new Set<() => void>();
 
-async function run(list: string[]) {
+async function run(list: string[], key: string) {
   const answers = await Promise.all(list.map((f) => fetch(`api/projects/foreman-accounts?folder=${encodeURIComponent(f)}`)
     .then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+  if (key !== fetched) return; // a newer project list started its own discovery
   const seen = new Set<string>();
   const accounts = answers.flatMap((a) => (a?.workspace ? a.accounts as Account[] : [])).filter((a) => !seen.has(a.folder) && !!seen.add(a.folder));
   snap = { accounts, loaded: true, workspace: answers.some((a) => a?.workspace) };
@@ -26,7 +27,7 @@ function sync(list: string[]) {
   const key = list.join('\n');
   if (key === fetched) return;
   fetched = key;
-  void run(list);
+  void run(list, key);
 }
 
 function useSnap(): Snap {

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { IconButton } from '../ui';
+import { trapTab } from '../ui/GlassOverlay';
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const parse = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T00:00:00`) : null);
@@ -26,7 +27,13 @@ export function DateField({ value, onChange, label, id, placeholder = 'No date',
   useEffect(() => {
     if (!open) return;
     const down = (e: MouseEvent) => { if (!pop.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) setOpen(false); };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); btn.current?.focus(); } };
+    // The month grid is portaled outside any sheet, so it moves focus in and keeps Tab inside itself until it closes.
+    const day = (q: string) => pop.current?.querySelector<HTMLElement>(q);
+    (day('.df-day[aria-pressed="true"]') ?? day('.df-day[data-today]') ?? day('.df-day:not([data-out])'))?.focus();
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); btn.current?.focus(); }
+      else if (e.key === 'Tab' && pop.current) { e.stopPropagation(); trapTab(e, pop.current); }
+    };
     document.addEventListener('mousedown', down);
     document.addEventListener('keydown', key, true);
     return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key, true); };

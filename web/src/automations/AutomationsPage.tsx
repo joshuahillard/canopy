@@ -38,6 +38,7 @@ export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: stri
   const [url, setUrl] = useState(readUrl);
   const dirty = useRef(false);
   const counter = useRef(0);
+  const shownSearch = useRef(location.search);
   const scope = useRef({ canopy, generation: 0 });
   if (scope.current.canopy !== canopy) scope.current = { canopy, generation: scope.current.generation + 1 };
   const generation = scope.current.generation;
@@ -53,23 +54,31 @@ export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: stri
   const localFolders = projects.projects.filter((p) => p.isLocal && !p.archived && p.folder);
   const defaultCwd = (filter ? canopies.find((c) => c.id === filter)?.cwd : undefined) || localFolders[0]?.folder || '';
 
+  const discard = () => !dirty.current || window.confirm('Discard your unsaved changes?');
   const go = (next: Pane) => {
-    if (dirty.current && !window.confirm('Discard your unsaved changes?')) return;
+    if (!discard()) return false;
     dirty.current = false;
     setPane(next);
+    return true;
   };
   const writeUrl = (id: string | null) => {
     if (embedded || new URLSearchParams(location.search).get('view') !== 'automations') return;
     const q = new URLSearchParams(location.search);
     if (id) q.set('id', id); else q.delete('id');
     history.pushState(null, '', `?${q}`);
+    shownSearch.current = location.search;
     setUrl(readUrl());
   };
-  const select = (id: string) => { go({ kind: 'edit', id }); writeUrl(id); };
+  const select = (id: string) => { if (go({ kind: 'edit', id })) writeUrl(id); };
   const begin = (draft: Draft) => go({ kind: 'new', draft: { ...draft, canopy: filter ?? null }, n: ++counter.current });
 
   useEffect(() => {
-    const onPop = () => { setUrl(readUrl()); dirty.current = false; setPane(null); };
+    // Back or Forward with unsaved edits asks first; Cancel puts the URL back and keeps the draft open.
+    const onPop = () => {
+      if (!discard()) { history.pushState(null, '', shownSearch.current); return; }
+      shownSearch.current = location.search;
+      setUrl(readUrl()); dirty.current = false; setPane(null);
+    };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
