@@ -326,7 +326,7 @@ test("a remote-control session whose turn ended reports working with status idle
     fs.writeFileSync(path.join(dir, "s-1.jsonl"), JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "You owe 0." }] } }));
     assert.equal((await t.ra.poll(r.id)).state, "running");
     t.agents[0].status = "idle";
-    assert.deepEqual(await t.ra.poll(r.id), { state: "done", url: "https://claude.ai/code/session_01Xyz", text: "You owe 0." });
+    assert.deepEqual(await t.ra.poll(r.id), { state: "done", url: "https://claude.ai/code/session_01Xyz", sessionId: "s-1", text: "You owe 0." });
   } finally { fs.rmSync(t.d, { recursive: true, force: true }); }
 });
 

@@ -4,7 +4,8 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, Inbox, KanbanSquare, LogOut, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Server, Settings, ShieldCheck, Trees, Wind, Workflow } from 'lucide-react';
 import { TEAM, openAudit, signOut, useAuditRoute, useTeamMe } from './team';
 import { BodyPortal, IconButton, Segmented } from './ui';
-import { useAutomationList } from './automations/api';
+import { useAutomations } from './automations/api';
+import type { Automation } from './automations/model';
 import { ProjectAutomations } from './projects/ProjectAutomations';
 import { inFolder } from './projects/folder';
 import { publishProjectPage } from './projects/pageData';
@@ -52,6 +53,8 @@ import { ChatFilterMenu, NO_FILTER, type ChatFilter } from './ChatFilterMenu';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
 import { ago, baseName, breakable, CHAT_FILTER_KEY, FILTER_KEY, FOLDER_OF_KEY, FOLDERS_KEY, inClosestProject, loadProjects, machineReachLabel, ModelLogo, type Project, PROJECTS_KEY, readJson, type Row, statusColor, statusLabel, wordCut, isListed, workingChats, mergeLive, modelLabel, projectChoices, projectTip } from './sidebarRows';
 import { navCls, type ChatFolder, DeleteConfirm, HandoffConfirm, Menu, ProjectMenu, arrowNav, Count } from './sidebarMenus';
+
+const NO_AUTOMATIONS: Automation[] = [];
 export { isListed, workingChats, mergeLive, modelLabel } from './sidebarRows';
 export { NewSession as NewSessionDialog } from './NewSession';
 
@@ -134,7 +137,7 @@ export function Sidebar(p: {
   const [chatsOpen, toggleChats] = useFold('canopy.chatsSectionFolded');
   const toggleProject = (id: string) => setCollapsed((c) => ({ ...c, [id]: !c[id] }));
   const [autoTab, setAutoTab] = useState<Record<string, boolean>>({});
-  const automations = useAutomationList();
+  const automations = useAutomations()?.automations ?? NO_AUTOMATIONS;
   // A Canopy chat is keyed live:<id> until its first hook arrives; carry marks over to the hook key.
   useEffect(() => {
     for (const live of lives) {

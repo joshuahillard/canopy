@@ -30,7 +30,7 @@ export function CanopyView({ canopy, all }: { canopy: CanopySummary; all: Canopy
   useEffect(() => { setTab('overview'); setDialog(null); }, [canopy.id]);
   useEffect(() => { try { localStorage.setItem(PANEL_KEY, JSON.stringify(panel)); } catch { /* storage off */ } }, [panel]);
   const [chat, reloadChat] = useCanopyChat(canopy.id);
-  const [habits, reloadHabits] = useHabits(canopy.id);
+  const [habits] = useHabits(canopy.id);
   const mode = useCanopyMode();
   const [fetched] = useCanopyDetail(canopy.id);
   const detail: CanopyDetail = fetched ?? { id: canopy.id, name: canopy.name, color: canopy.color, job: canopy.job, model: '', effort: '', chatId: canopy.chatId, archived: [] };
@@ -57,7 +57,7 @@ export function CanopyView({ canopy, all }: { canopy: CanopySummary; all: Canopy
       <div className="cn-main">
         <div className="cn-bar">
           <span className="cn-chip" data-testid="canopy-state"><span className={`cn-dot${status === 'running' ? ' is-busy' : status === 'needs-you' ? ' is-needs' : ''}`} />{STATUS_LABEL[status]}</span>
-          <Segmented label="View" value={mode} onChange={setCanopyMode} options={[{ value: 'chat', label: 'Chat' }, { value: 'automations', label: 'Automations' }]} />
+          <Segmented label="View" value={mode} onChange={setCanopyMode} options={[{ value: 'chat', label: 'Chat' }, { value: 'automations', label: 'Seasons' }]} />
           <span className="grow" />
           {others.length > 0 && (
             <Menu label="Hand to another Canopy" title="Hand to" width={220} className="nk-btn nk-btn-default cn-trigger"
@@ -77,7 +77,7 @@ export function CanopyView({ canopy, all }: { canopy: CanopySummary; all: Canopy
         <>
           <div className="cn-resize" role="separator" aria-orientation="vertical" aria-label="Resize details" aria-valuenow={panel.width} aria-valuemin={MIN_W} aria-valuemax={MAX_W} tabIndex={0} onPointerDown={drag} onKeyDown={nudge} />
           <aside className="cn-aside" style={{ width: panel.width }} aria-label={`${canopy.name} details`}>
-            <CanopyDetails detail={detail} chat={chat} habits={list} reloadHabits={reloadHabits} tab={tab} onTab={setTab} busy={canopy.busy} />
+            <CanopyDetails detail={detail} chat={chat} habits={list} tab={tab} onTab={setTab} busy={canopy.busy} />
           </aside>
         </>
       )}
@@ -110,11 +110,11 @@ function ChatPane({ canopy, detail, status, chat, reload }: { canopy: CanopySumm
     if (!chat) return [];
     const ev: Item[] = chat.events.flatMap((e, i): Item[] => (e.type === 'user' || e.type === 'assistant_text') && e.text?.trim()
       ? [{ at: Date.parse(e.ts ?? '') || 0, kind: e.type === 'user' ? 'user' : 'say', key: `e${e.seq ?? i}`, text: e.text, from: e.from }] : []);
-    const runs: Item[] = chat.runs.map((r) => ({ at: Date.parse(r.startedAt) || 0, kind: 'run', key: r.sessionId, run: r }));
+    const runs: Item[] = chat.runs.filter((r) => r.kind !== 'season').map((r) => ({ at: Date.parse(r.startedAt) || 0, kind: 'run', key: r.sessionId, run: r }));
     return [...ev, ...runs].sort((a, b) => a.at - b.at);
   }, [chat]);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [items.length]);
-  const newest = chat?.runs[0]?.sessionId;
+  const newest = chat?.runs.find((r) => r.kind !== 'season')?.sessionId;
   const greeting = !!chat && items.length === 0;
   const send = useCallback(async () => {
     if (!text.trim() || sending) return;

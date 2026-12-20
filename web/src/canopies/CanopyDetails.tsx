@@ -1,22 +1,19 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { HabitPage, HabitsToday, NewHabitPage, resultLine } from './Habits';
+import { useRef, type KeyboardEvent } from 'react';
+import { HabitsToday } from './Habits';
 import { MemoryList, RootsEditor } from './CanopyFiles';
 import { liveKey } from '../api';
-import { nextLabel, whenLabel, type CanopyChat, type CanopyDetail, type Habit } from './api';
+import { nextLabel } from '../automations/model';
+import { whenLabel, type CanopyChat, type CanopyDetail, type Habit } from './api';
 
 export type DetailTab = 'overview' | 'habits' | 'sessions' | 'roots' | 'memory';
 const TABS: { id: DetailTab; label: string }[] = [
   { id: 'overview', label: 'Overview' }, { id: 'habits', label: 'Seasons' }, { id: 'sessions', label: 'Branches' }, { id: 'roots', label: 'Roots' }, { id: 'memory', label: 'Rings' },
 ];
 
-interface Props { detail: CanopyDetail; chat: CanopyChat | null; habits: Habit[] | null; reloadHabits: () => void; tab: DetailTab; onTab: (t: DetailTab) => void; busy: boolean }
+interface Props { detail: CanopyDetail; chat: CanopyChat | null; habits: Habit[] | null; tab: DetailTab; onTab: (t: DetailTab) => void; busy: boolean }
 
 /** The right panel: what this Canopy is for, its habits, the sessions it launched, its roots and memory. */
-export function CanopyDetails({ detail, chat, habits, reloadHabits, tab, onTab, busy }: Props) {
-  const [habitId, setHabitId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  useEffect(() => { setHabitId(null); setCreating(false); }, [detail.id, tab]);
-  const habit = habits?.find((h) => h.id === habitId) ?? null;
+export function CanopyDetails({ detail, chat, habits, tab, onTab, busy }: Props) {
   const nextRun = habits?.filter((h) => h.enabled && h.nextDue).map((h) => h.nextDue as string).sort()[0] ?? null;
   const tabs = useRef<Partial<Record<DetailTab, HTMLButtonElement | null>>>({});
   const onKey = (e: KeyboardEvent) => {
@@ -39,7 +36,7 @@ export function CanopyDetails({ detail, chat, habits, reloadHabits, tab, onTab, 
             <section className="cn-block"><h3 className="cn-label">Status</h3><p className="cn-text">{busy ? 'Running now' : 'Idle'}{nextRun ? ` · next run ${nextLabel(nextRun)}` : ''}</p></section>
             <section className="cn-block"><h3 className="cn-label">Model</h3><p className="cn-text">{detail.model || 'Default'}{detail.effort ? ` · ${detail.effort} effort` : ''}</p></section>
             <section className="cn-block"><h3 className="cn-label">Recent runs</h3>
-              {!chat?.runs.length && <p className="cn-meta">No season runs yet.</p>}
+              {!chat?.runs.length && <p className="cn-meta">No runs yet.</p>}
               {chat?.runs.slice(0, 5).map((r) => (
                 <button key={r.sessionId} type="button" className="cn-item" onClick={() => document.getElementById(`cn-run-${r.sessionId}`)?.scrollIntoView({ block: 'center' })}>
                   <span className="cn-item-top"><span className="truncate cn-text">{r.title}</span><span className="cn-meta">{whenLabel(r.startedAt)}</span></span>
@@ -49,11 +46,7 @@ export function CanopyDetails({ detail, chat, habits, reloadHabits, tab, onTab, 
             </section>
           </>
         )}
-        {tab === 'habits' && (creating
-          ? <NewHabitPage canopy={detail} onBack={() => setCreating(false)} onCreated={(id) => { reloadHabits(); setCreating(false); setHabitId(id); }} />
-          : habit
-            ? <HabitPage habit={habit} onBack={() => setHabitId(null)} reload={reloadHabits} />
-            : <HabitsToday habits={habits ?? []} onOpen={setHabitId} onNew={() => setCreating(true)} />)}
+        {tab === 'habits' && <HabitsToday habits={habits ?? []} canopy={detail.id} />}
         {tab === 'sessions' && (
           <>
             {!chat?.runs.length && <p className="cn-meta">This Canopy has not launched any branches.</p>}

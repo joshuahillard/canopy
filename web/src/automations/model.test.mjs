@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   newDraft, newTrigger, triggerLabel, automationScheduleLabel, validate, toPayload, normalize, draftFromAutomation, draftFromTemplate,
-  runStatus, runTriggerLabel, runChatShown, formatRunAt, formatRunDuration, nextRunPreview, TRIGGER_KINDS, withServerEnabled, ownerOf, failureStreak,
+  runStatus, runChatShown, formatRunAt, formatRunDuration, nextRunPreview, TRIGGER_KINDS, withServerEnabled, ownerOf,
+  statusWord, promptBody, whatItDoes, nextLine, scopeRuns, runLink, PAUSED,
 } from './model.ts';
 
 const ok = { ...newDraft('/x'), name: 'n', prompt: 'p' };
@@ -71,14 +72,10 @@ test('draftFromTemplate fills the draft and the first trigger', () => {
   assert.equal(triggerLabel(d.triggers[0]), 'Every Monday at 10:00');
   assert.equal(validate(d), null);
 });
-test('runStatus and runTriggerLabel', () => {
+test('runStatus', () => {
   assert.equal(runStatus({ status: 'done' }), 'succeeded');
   assert.equal(runStatus({ status: 'done', skipped: true }), 'skipped');
   assert.equal(runStatus({ status: 'waiting' }), 'waiting');
-  assert.equal(runTriggerLabel({ trigger: 'manual', source: null }), 'Manual');
-  assert.equal(runTriggerLabel({ trigger: 'scheduled', source: null }), 'Scheduled');
-  assert.equal(runTriggerLabel({ trigger: 'event', source: { title: 'PR 4', url: '' } }), 'Event: PR 4');
-  assert.equal(runTriggerLabel({ trigger: 'event', source: null }), 'Event');
 });
 test('formatRunDuration matches the history list', () => {
   const at = (ms) => new Date(Date.UTC(2026, 0, 1) + ms).toISOString();
@@ -119,15 +116,68 @@ test('withServerEnabled takes the list switch value but keeps an enabled change 
   assert.deepEqual(withServerEnabled(off, on, true), [off, on]);
 });
 
-test('ownerOf picks canopy, then agent, then cwd or project folder, then the first canopy', () => {
+test('ownerOf prefers owner, then canopy, agent, folder, and has no fallback', () => {
   const cs = [{ id: 'a', cwd: '/a' }, { id: 'b', projects: ['p1'] }];
   const folderOf = (p) => (p === 'p1' ? '/b' : undefined);
-  assert.equal(ownerOf({ canopy: 'b', agent: 'a', cwd: '/a' }, cs, folderOf), 'b');
+  assert.equal(ownerOf({ owner: 'b', canopy: 'a', cwd: '/a' }, cs, folderOf), 'b');
+  assert.equal(ownerOf({ owner: 'zz', canopy: 'b', agent: 'a', cwd: '/a' }, cs, folderOf), 'b');
   assert.equal(ownerOf({ canopy: 'zz', agent: 'b', cwd: '/a' }, cs, folderOf), 'b');
   assert.equal(ownerOf({ agent: 'zz', cwd: '/a' }, cs, folderOf), 'a');
   assert.equal(ownerOf({ cwd: '/b' }, cs, folderOf), 'b');
-  assert.equal(ownerOf({ cwd: '/nowhere' }, cs, folderOf), 'a');
+  assert.equal(ownerOf({ cwd: '/nowhere' }, cs, folderOf), null);
   assert.equal(ownerOf({ cwd: '/a' }, []), null);
+});
+
+test('statusWord names each state', () => {
+  assert.deepEqual(statusWord(null), { word: 'Not run yet', tone: 'none' });
+  assert.deepEqual(statusWord({ status: 'done' }), { word: 'Worked', tone: 'ok' });
+  assert.deepEqual(statusWord({ status: 'done', skipped: true }), { word: 'Nothing to report', tone: 'quiet' });
+  assert.deepEqual(statusWord({ status: 'attention' }), { word: 'Needs you', tone: 'warn' });
+  assert.deepEqual(statusWord({ status: 'failed' }), { word: 'Failed', tone: 'bad' });
+  assert.deepEqual(statusWord({ status: 'running' }), { word: 'Running', tone: 'live' });
+  assert.deepEqual(statusWord({ status: 'waiting' }), { word: 'Waiting on you', tone: 'warn' });
+  assert.deepEqual(statusWord({ status: 'cancelled' }), { word: 'Cancelled', tone: 'quiet' });
+});
+
+test('promptBody strips the leading house-rules preamble', () => {
+  assert.equal(promptBody('Read the Shared Rules.md and your Roots first.\n\nCheck the board.\nReport back.'), 'Check the board.\nReport back.');
+  assert.equal(promptBody('Read the Shared Rules.md and your Roots first. Check the board.'), 'Check the board.');
+  assert.equal(promptBody('Check the board. Read Roots later.'), 'Check the board. Read Roots later.');
+  assert.equal(promptBody('  Plain prompt.  '), 'Plain prompt.');
+  assert.equal(promptBody('Read the Shared Rules.md and your Roots first. This run uses the current owner Desk.\n\nCheck the board.'), 'Check the board.');
+});
+
+test('whatItDoes prefers the description, else the first sentence of the prompt body', () => {
+  assert.equal(whatItDoes({ description: '  Checks the board. ', prompt: 'x' }), 'Checks the board.');
+  assert.equal(whatItDoes({ prompt: 'Read the Shared Rules.md and your Roots first.\n\nCheck the board for stale cards. Then report.' }), 'Check the board for stale cards.');
+  assert.equal(whatItDoes({ description: ' ', prompt: 'One line no stop' }), 'One line no stop');
+});
+
+test('nextLine reads Paused, Next, Watching for, or No schedule', () => {
+  const now = Date.parse('2026-12-01T08:00:00');
+  const time = newTrigger('time');
+  const gh = { ...newTrigger('github'), event: 'issue_opened' };
+  assert.equal(PAUSED, 'Paused');
+  assert.equal(nextLine({ enabled: false, nextDue: null, triggers: [time] }, now), 'Paused');
+  assert.equal(nextLine({ enabled: true, nextDue: '2026-12-01T08:30:00', triggers: [time] }, now), 'Next in 30 min');
+  assert.match(nextLine({ enabled: true, nextDue: '2026-12-02T07:00:00', triggers: [time] }, now), /^Next 7:00.*tomorrow$/);
+  assert.equal(nextLine({ enabled: true, nextDue: null, triggers: [gh] }, now), 'Watching for an issue is opened');
+  assert.equal(nextLine({ enabled: true, nextDue: null, triggers: [] }, now), 'No schedule');
+});
+
+test('scopeRuns keeps the runs of automations a Canopy owns', () => {
+  const cs = [{ id: 'a' }, { id: 'b' }];
+  const autos = [{ id: 'x', owner: 'a', cwd: '/' }, { id: 'y', owner: 'b', cwd: '/' }, { id: 'z', cwd: '/' }];
+  const runs = [{ automationId: 'x' }, { automationId: 'y' }, { automationId: 'z' }, { automationId: 'x' }];
+  assert.equal(scopeRuns(runs, autos, null, cs).length, 4);
+  assert.deepEqual(scopeRuns(runs, autos, 'a', cs), [runs[0], runs[3]]);
+  assert.deepEqual(scopeRuns(runs, autos, 'b', cs), [runs[1]]);
+});
+
+test('runLink opens the cloud url, else the local chat, else nothing', () => {
+  assert.deepEqual(runLink({ url: 'https://c/1', sessionId: 's' }), { kind: 'url', href: 'https://c/1' });
+  assert.deepEqual(runLink({ sessionId: 's1' }), { kind: 'chat', href: '?chat=live%3As1' });
+  assert.equal(runLink({ sessionId: null }), null);
 });
 
 test('a run waiting for approval keeps its elapsed duration', () => {
@@ -146,43 +196,4 @@ test('a connector with events becomes a trigger kind, and replaces a placeholder
   assert.equal(triggerLabel(t), 'When new ticket by ann');
   assert.equal(check({ name: 'a', prompt: 'p', cwd: '/x', triggers: [t], missedRunGraceMinutes: 0, workspaceMode: 'current', workspacePath: '' }), null);
   setConnectorTriggers([]);
-});
-
-const run = (status, over = {}) => ({ id: 'r', automationId: 'a', status, startedAt: '2026-11-26T10:00:00Z', error: null, ...over });
-const failedRun = (error, startedAt) => run('failed', { error, startedAt });
-
-test('failureStreak is null under three failures', () => {
-  assert.equal(failureStreak([]), null);
-  assert.equal(failureStreak([failedRun('x'), failedRun('x')]), null);
-});
-
-test('failureStreak counts from the newest, ends on a success, and reports the oldest start', () => {
-  const s = failureStreak([
-    failedRun('boom', '2026-11-28T00:00:00Z'), failedRun('boom', '2026-11-27T00:00:00Z'), failedRun('boom', '2026-11-26T00:00:00Z'),
-    run('done'), failedRun('old'),
-  ]);
-  assert.deepEqual(s, { count: 3, since: '2026-11-26T00:00:00Z', error: 'boom' });
-});
-
-test('failureStreak passes over active, skipped and cancelled runs', () => {
-  const s = failureStreak([
-    run('running'), failedRun('a'), run('done', { skipped: true }), failedRun('a'), run('cancelled'), failedRun('a', '2026-11-20T00:00:00Z'),
-  ]);
-  assert.equal(s.count, 3);
-  assert.equal(s.since, '2026-11-20T00:00:00Z');
-});
-
-test('failureStreak ends on a newest succeeded run', () => {
-  assert.equal(failureStreak([run('done'), failedRun('a'), failedRun('a'), failedRun('a')]), null);
-});
-
-test('failureStreak error is the most common first line, ties go to the newest', () => {
-  assert.equal(failureStreak([failedRun('b\nstack'), failedRun('a'), failedRun('a'), failedRun('b')]).error, 'b');
-  assert.equal(failureStreak([failedRun('new'), failedRun('old'), failedRun('new2')]).error, 'new');
-  assert.equal(failureStreak([failedRun(null), failedRun(null), failedRun(null)]).error, '');
-});
-
-test('failureStreak is non-null at exactly three and null when a success splits two from the rest', () => {
-  assert.equal(failureStreak([failedRun('a'), failedRun('a'), failedRun('a')]).count, 3);
-  assert.equal(failureStreak([failedRun('a'), failedRun('a'), run('done'), failedRun('a')]), null);
 });

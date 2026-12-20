@@ -100,3 +100,9 @@
 /* Work graph cues and motion (F5). --dur-panel and --dur-settle are shared with the Systems tab (DECISIONS Q7b). */
 :root { --dur-panel: var(--dur-base); --dur-settle: 600ms; --wg-fade-ms: 200ms; --wg-appear-ms: 160ms; --wg-attn-pulse: 2400ms; --wg-glow-24h: 0.5; --wg-glow-7d: 0.22; --wg-stale-a: 0.3; --wg-ring-w: 2px; --wg-panel-slide: 12px; --wg-attn: var(--amber); --wg-lens-w: 22rem; }
 @media (prefers-reduced-motion: reduce) { :root { --dur-panel: 0ms; --dur-settle: 0ms; --wg-fade-ms: 0ms; --wg-appear-ms: 0ms; --wg-attn-pulse: 0ms; } }
+
+/* automations lane */
+.au-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--text-3); }
+.au-dot[data-tone='ok'], .au-dot[data-tone='live'] { background: var(--accent-text); }
+.au-dot[data-tone='warn'] { background: var(--amber); }
+.au-dot[data-tone='bad'] { background: var(--stale); }

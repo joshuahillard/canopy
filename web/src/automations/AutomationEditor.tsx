@@ -4,11 +4,11 @@ import { Button, Menu, Segmented } from '../ui';
 import { Row, Switch } from '../settings/ui';
 import { MODELS } from '../models';
 import { useProjects } from '../projects/projects';
-import { deleteAutomation, runNow, saveAutomation } from './api';
+import { deleteAutomation, reloadAutomations, runNow, saveAutomation } from './api';
 import { RunHistory } from './RunHistory';
 import { TriggerEditor } from './TriggerEditor';
 import {
-  PERMISSION_MODES, DEFAULT_GRACE_MINUTES, nextRunPreview, validate, withServerEnabled,
+  PAUSED, PERMISSION_MODES, DEFAULT_GRACE_MINUTES, nextRunPreview, validate, withServerEnabled,
   type Automation, type Draft, type PermissionMode, type Workspace,
 } from './model';
 
@@ -24,7 +24,7 @@ interface Props {
   initial: Draft;
   automation: Automation | null;
   timeZone?: string;
-  onSaved: (a: Automation) => void;
+  onSaved?: (a: Automation) => void;
   onDeleted: () => void;
   onOpenChat: (key: string) => void;
   onDirty: (dirty: boolean) => void;
@@ -70,10 +70,11 @@ export function AutomationEditor({ initial, automation, timeZone, onSaved, onDel
     setSaving(true);
     const r = await saveAutomation(draft).finally(() => { submitting.current = false; });
     setSaving(false);
-    if (!r.ok || !r.data) { setError(r.error || 'Could not save the automation.'); return; }
+    if (!r.ok || !r.data) { setError(r.error || 'Could not save the season.'); return; }
     setBase(draft);
     setError('');
-    onSaved(r.data);
+    onSaved?.(r.data);
+    reloadAutomations();
   };
 
   const start = async () => {
@@ -81,14 +82,14 @@ export function AutomationEditor({ initial, automation, timeZone, onSaved, onDel
     setRunning(true);
     const r = await runNow(id);
     setRunning(false);
-    if (r.ok) { setError(''); setTab('history'); } else setError(r.error || 'Could not start the run.');
+    if (r.ok) { setError(''); setTab('history'); reloadAutomations(); } else setError(r.error || 'Could not start the run.');
   };
 
   const remove = async () => {
     if (!id) return;
     const r = await deleteAutomation(id);
     setConfirming(false);
-    if (r.ok) onDeleted(); else setError(r.error || 'Could not delete the automation.');
+    if (r.ok) { onDeleted(); reloadAutomations(); } else setError(r.error || 'Could not delete the season.');
   };
 
   const known = folders.some((p) => p.folder === draft.cwd);
@@ -102,24 +103,24 @@ export function AutomationEditor({ initial, automation, timeZone, onSaved, onDel
     <form onSubmit={submit} className="flex h-full min-h-0 flex-col">
       <div className="mx-auto w-full max-w-5xl px-8 pt-6">
         <div className="flex items-center gap-3">
-          <input aria-label="Automation name" placeholder="Untitled automation" autoFocus={!saved} value={draft.name} onChange={(e) => set({ name: e.target.value })}
+          <input aria-label="Season name" placeholder="Untitled season" autoFocus={!saved} value={draft.name} onChange={(e) => set({ name: e.target.value })}
             className="min-w-0 flex-1 border-0 bg-transparent text-[length:var(--fs-page)] font-semibold text-text outline-none placeholder:text-text-3" />
           {saved && <Button icon={running ? LoaderCircle : Play} disabled={running || dirty} title={dirty ? 'Save your changes first. A run uses the saved version.' : 'Run once now'} onClick={() => void start()}>Run now</Button>}
           <Button type="submit" variant="primary" disabled={saved ? !dirty || saving : saving}>{saved ? 'Save' : 'Create'}</Button>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-3 text-[length:var(--fs-meta)] text-text-2">
-          <Switch on={draft.enabled} label={draft.enabled ? 'Pause automation' : 'Enable automation'} onChange={(on) => set({ enabled: on })} />
-          <span>{draft.enabled ? 'Active' : 'Inactive'}</span>
+          <Switch on={draft.enabled} label={draft.enabled ? 'Pause season' : 'Enable season'} onChange={(on) => set({ enabled: on })} />
+          <span>{draft.enabled ? 'Active' : PAUSED}</span>
           <span className="min-w-0 truncate" title={draft.cwd}>{draft.cwd}</span>
           {automation?.enabled && automation.nextDue && <span>{nextRunPreview(automation.nextDue)}</span>}
           {automation?.lastError && <span className="text-[var(--stale)]">{automation.lastError}</span>}
           {saved && (
-            <Menu label="Automation actions" width={180} trigger={<MoreHorizontal size={16} />} entries={[{ value: 'delete', label: 'Delete', icon: <Trash2 size={14} /> }]} onSelect={() => setConfirming(true)} />
+            <Menu label="Season actions" width={180} trigger={<MoreHorizontal size={16} />} entries={[{ value: 'delete', label: 'Delete', icon: <Trash2 size={14} /> }]} onSelect={() => setConfirming(true)} />
           )}
         </div>
         {confirming && (
           <div role="alertdialog" aria-label="Delete automation" className="cg-glass-sm mt-3 flex flex-wrap items-center gap-3 rounded-[var(--r-card)] border border-[var(--stale)] p-3 text-[length:var(--fs-body)] text-text">
-            <span className="min-w-0 flex-1">Delete {draft.name.trim() || 'this untitled automation'}? Its run history goes with it.</span>
+            <span className="min-w-0 flex-1">Delete {draft.name.trim() || 'this untitled season'}? Its run history goes with it.</span>
             <Button onClick={() => setConfirming(false)}>Cancel</Button>
             <Button onClick={() => void remove()}>Delete</Button>
           </div>
@@ -133,10 +134,14 @@ export function AutomationEditor({ initial, automation, timeZone, onSaved, onDel
             <section><Heading>Run history</Heading><RunHistory automationId={id} onOpenChat={onOpenChat} /></section>
           ) : (
             <>
+              <section>
+                <Heading>What it does</Heading>
+                <textarea className="st-input w-full" rows={2} aria-label="Description" placeholder="One line on what this season does, shown in the list." value={draft.description} onChange={(e) => set({ description: e.target.value })} />
+              </section>
               <section><Heading>Triggers</Heading><TriggerEditor triggers={draft.triggers} timeZone={timeZone} onChange={(triggers) => set({ triggers })} /></section>
               <section>
                 <Heading>Instructions</Heading>
-                <textarea className="st-input w-full" rows={8} aria-label="Instructions" placeholder="What should Claude do on each run?" value={draft.prompt} onChange={(e) => set({ prompt: e.target.value })} />
+                <textarea className="st-input w-full" rows={Math.min(40, Math.max(8, draft.prompt.split('\n').length + 1))} aria-label="Instructions" placeholder="What should Claude do on each run?" value={draft.prompt} onChange={(e) => set({ prompt: e.target.value })} />
               </section>
               <section>
                 <Heading>Session</Heading>

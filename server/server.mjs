@@ -256,12 +256,11 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     settle();
     const runs = automations.runSessions();
     const own = sessions.list().filter((s) => !runs.has(s.id)).map((s) => s.claudeSessionId).filter(Boolean);
-    const hidden = automations.hiddenSessions();
     // Sessions a Canopy started (its chat messages and season runs) belong on that Canopy, not in the chat lists.
     const runIds = remoteAgents.runs().map((r) => r.sessionId).filter(Boolean);
-    // A season run sends its prompt, a blank line, then Canopy's own lines.
-    const seasonHeads = automations.list().map((a) => a.prompt).filter(Boolean).map((p) => `${p}\n\n`);
-    const ownKey = `${own.join(",")}|${hidden.claudeIds.join(",")}|${runIds.join(",")}|${seasonHeads.join("\u0000")}`;
+    automations.rememberRunIds(runIds);
+    const keyOf = () => { const ids = automations.hiddenSessions().claudeIds; return `${own.join(",")}|${ids.length}|${ids.at(-1)}`; };
+    const ownKey = keyOf();
     const projVersion = usageMod?.usageVersion?.() ?? 0;
     if (stateMemo?.state !== state || stateMemo.usage !== agentUsage.version || stateMemo.own !== ownKey || stateMemo.proj !== projVersion || stateMemo.ov !== ovStore.version() || stateMemo.tc !== topicClassifier.version?.()) {
       let next = agentUsage.apply(state);
@@ -295,11 +294,9 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
         })) };
         if (toQueue.length) topicClassifier.queue(toQueue, known.map((x) => x.name));
       }
-      // A season prompt started by hand, or a run older than the run record, is still that season's run.
-      // `ask` is clipped to 300 characters, so a long season prompt matches on that clip.
-      const isSeason = (ask) => !!ask && seasonHeads.some((h) => ask.startsWith(h) || (ask.length >= 300 && h.startsWith(ask)));
-      const seasonRuns = Object.values(next.sessions).filter((s) => isSeason(s.ask)).map((s) => s.session_id);
-      stateMemo = { state, usage: agentUsage.version, own: ownKey, proj: projVersion, ov: ovStore.version(), tc: topicClassifier.version?.(), next, body: pack(headless.apply(slimState(next), own, [...hidden.claudeIds, ...runIds, ...seasonRuns])), version: ++queryVersion };
+      const legacy = Object.values(next.sessions);
+      if (!automations.backfilled() && legacy.length) automations.backfill(legacy);
+      stateMemo = { state, usage: agentUsage.version, own: keyOf(), proj: projVersion, ov: ovStore.version(), tc: topicClassifier.version?.(), next, body: pack(headless.apply(slimState(next), own, [...automations.hiddenSessions().claudeIds, ...runIds])), version: ++queryVersion };
     }
     return stateMemo;
   };

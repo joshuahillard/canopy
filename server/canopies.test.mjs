@@ -43,14 +43,15 @@ function setup({ expectEmail = MAVEN } = {}) {
   };
   let canopies;
   const remote = createRemoteAgents({ file, run, home, overrides: (id) => canopies.runSettings(id) });
+  const autoRuns = {};
   const automations = { list: () => [
-    { id: "a1", agent: "desk", enabled: true, nextDue: "2026-02-02T09:00:00.000Z" },
-    { id: "a2", agent: "desk", enabled: true, nextDue: "2026-02-01T09:00:00.000Z" },
-    { id: "a4", canopy: "build", enabled: true, nextDue: "2026-01-15T09:00:00.000Z" },
-    { id: "a3", agent: "build", enabled: false, nextDue: "2026-02-01T00:00:00.000Z" },
-  ] };
+    { id: "a1", name: "Brief", agent: "desk", owner: "desk", enabled: true, nextDue: "2026-02-02T09:00:00.000Z" },
+    { id: "a2", agent: "desk", owner: "desk", enabled: true, nextDue: "2026-02-01T09:00:00.000Z" },
+    { id: "a4", canopy: "build", owner: "build", enabled: true, nextDue: "2026-01-15T09:00:00.000Z" },
+    { id: "a3", agent: "build", owner: "build", enabled: false, nextDue: "2026-02-01T00:00:00.000Z" },
+  ], runs: (id) => autoRuns[id] ?? [] };
   canopies = createCanopies({ file, remote, automations, sessionsDir: sessions, now: () => 1_700_000_000_000 });
-  return { d, file, sessions, calls, remote, canopies, fake, login, project };
+  return { d, file, sessions, calls, remote, canopies, fake, login, project, autoRuns };
 }
 
 test("list joins cloud agents, canopies.json and automation schedules", async () => {
@@ -366,4 +367,20 @@ test("a run answer event without text is treated as no answer", async () => {
   fs.appendFileSync(path.join(t.sessions, "chat-desk.jsonl"), JSON.stringify({ seq: 9, type: "assistant_text", runId: run.id }) + "\n");
   const card = t.canopies.chat("desk").runs.find((r) => r.sessionId === run.id);
   assert.equal(card.resultLine, "Running");
+});
+
+test("Overview runs include the runs of seasons the Canopy owns", () => {
+  const t = setup();
+  t.autoRuns.a1 = [
+    { id: "r2", automationId: "a1", automationName: "Brief", status: "attention", startedAt: "2026-03-02T09:00:00Z", summary: "", error: "API Error: asleep", sessionId: "s2", url: null },
+    { id: "r1", automationId: "a1", automationName: "Brief", status: "done", startedAt: "2026-03-01T09:00:00Z", summary: "\nAll clear\nmore", error: null, sessionId: null, url: "https://claude.ai/code/session_1" },
+  ];
+  t.autoRuns.a4 = [{ id: "r9", automationId: "a4", automationName: "Other", status: "done", startedAt: "2026-03-03T09:00:00Z", summary: "x", sessionId: "s9" }];
+  try {
+    const cards = t.canopies.chat("desk").runs.filter((r) => r.title === "Brief");
+    assert.deepEqual(cards.map((c) => [c.kind, c.sessionId, c.resultLine, c.url]), [
+      ["season", "s2", "API Error: asleep", undefined], ["season", "r1", "All clear", "https://claude.ai/code/session_1"],
+    ]);
+    assert.ok(!t.canopies.chat("desk").runs.some((r) => r.title === "Other"));
+  } finally { fs.rmSync(t.d, { recursive: true, force: true }); }
 });

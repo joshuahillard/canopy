@@ -116,7 +116,7 @@ test("tick fires a due run, posts only when the reply is not the sentinel", asyn
   assert.equal(run.status, "done");
   assert.equal(run.posted, true);
   assert.deepEqual(r.stopped, ["c1"]);
-  assert.deepEqual(r.a.hiddenSessions(), { ids: [], claudeIds: [] });
+  assert.deepEqual(r.a.hiddenSessions(), { ids: [], claudeIds: ["claude-c1"] }, "a posted run chat stays out of the chat lists too");
   assert.deepEqual([...r.a.runSessions()], ["c1"], "a posted habit is still a run, not a chat Canopy started");
   assert.equal(r.a.list()[0].nextDue, new Date(at("2026-11-05T09:30:00-05:00")).toISOString());
   assert.equal(r.a.list()[0].lastRun.id, run.id);
@@ -238,7 +238,7 @@ test("1 h timeout counts only time not waiting; 12 h approval limit", async () =
   assert.ok(ms().includes(40 * 60_000));
   assert.ok(!ms().includes(12 * HOUR));
   [...r.timers.values()].find((t) => t.ms === 40 * 60_000).fn();
-  assert.deepEqual([run.status, run.error], ["failed", "timed out"]);
+  assert.deepEqual([r.a.runs(v.id)[0].status, r.a.runs(v.id)[0].error], ["failed", "timed out"]);
 
   await r.a.runNow(v.id);
   r.say("c2", { type: "status", status: "waiting", busy: false });
@@ -288,7 +288,7 @@ test("cancel a running run and a run still creating its worktree", async () => {
   await new Promise((res) => setImmediate(res));
   release();
   await p;
-  assert.equal(pending.status, "cancelled");
+  assert.equal(slow.a.runs(w.id)[0].status, "cancelled");
   assert.equal(slow.made.length, 0);
 });
 
@@ -354,11 +354,11 @@ test("seen ids are capped at 500", async () => {
   assert.ok(JSON.parse(fs.readFileSync(r.file, "utf8")).automations[0].seen.length <= 500);
 });
 
-test("run history is capped at 200 and remove deletes runs", async () => {
+test("run history is capped at 50 per automation and remove deletes runs", async () => {
   const r = rig();
   const v = r.a.create(body());
-  for (let i = 0; i < 205; i++) { await r.a.runNow(v.id); finish(r, `c${i + 1}`); }
-  assert.equal(r.a.runs(v.id).length, 200);
+  for (let i = 0; i < 55; i++) { await r.a.runNow(v.id); finish(r, `c${i + 1}`); }
+  assert.equal(r.a.runs(v.id).length, 50);
   r.a.remove(v.id);
   assert.deepEqual(r.a.list(), []);
   assert.equal(JSON.parse(fs.readFileSync(r.file, "utf8")).runs.length, 0);
@@ -787,16 +787,16 @@ test("linear: an old issue that was edited since the last poll is not new", asyn
 test("B123: a quiet run's chat is deleted when the run is trimmed or the automation removed", async () => {
   const r = rig();
   const v = r.a.create(body());
-  for (let i = 0; i < 202; i++) { await r.a.runNow(v.id); finish(r, `c${i + 1}`, SENTINEL); }
+  for (let i = 0; i < 52; i++) { await r.a.runNow(v.id); finish(r, `c${i + 1}`, SENTINEL); }
   assert.deepEqual(r.removed, ["c1", "c2"]);
   // Claude's transcript and hook state outlive the Canopy chat, so the trimmed runs' Claude ids stay hidden.
   assert.ok(["claude-c1", "claude-c2"].every((c) => r.a.hiddenSessions().claudeIds.includes(c)));
   r.a.remove(v.id);
-  assert.equal(r.removed.length, 202);
+  assert.equal(r.removed.length, 52);
   const after = r.make().hiddenSessions();
   assert.deepEqual(after.ids, []);
-  assert.equal(after.claudeIds.length, 202);
-  assert.ok(after.claudeIds.includes("claude-c202"));
+  assert.equal(after.claudeIds.length, 52);
+  assert.ok(after.claudeIds.includes("claude-c52"));
 });
 
 test("B124: hidden sessions do not load transcripts", async () => {
@@ -866,7 +866,7 @@ test("cancelling a cloud run while the previous session stops prevents a new sta
     release();
     await pending;
     assert.deepEqual(starts, ["cloud-1"]);
-    assert.equal(run.status, "cancelled");
+    assert.equal(a.runs(automation.id).find((r) => r.id === run.id).status, "cancelled");
   } finally { release(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -1032,7 +1032,7 @@ test("failed run notifies once per error per day, again for a new error or day",
   const r = rig();
   const v = r.a.create(body());
   await failRun(r, v.id, "Not logged in\nrun /login");
-  assert.deepEqual(r.notified, [["Canopy automation failed", "Daily: Not logged in"]]);
+  assert.deepEqual(r.notified, [["Canopy season failed", "Daily: Not logged in"]]);
   await failRun(r, v.id, "Not logged in\nother detail");
   assert.equal(r.notified.length, 1);
   await failRun(r, v.id, "Rate limited");
@@ -1058,4 +1058,129 @@ test("long failure text is cut to 120 characters", async () => {
   const v = r.a.create(body());
   await failRun(r, v.id, "x".repeat(300));
   assert.equal(r.notified[0][1].length, 120);
+});
+
+test("a posted run whose report says a source refused ends as attention; quiet and clean runs stay done", async () => {
+  const r = rig();
+  const v = r.a.create(body());
+  await r.a.runNow(v.id);
+  finish(r, "c1", "Slack and Gmail both refused.\nNothing was checked.");
+  let run = r.a.runs(v.id)[0];
+  assert.deepEqual([run.status, run.error, run.posted], ["attention", "Slack and Gmail both refused.", true]);
+  assert.equal(r.a.list()[0].lastError, "Slack and Gmail both refused.");
+  assert.deepEqual(r.notified, [["Canopy season needs you", "Daily: Slack and Gmail both refused."]]);
+  await r.a.runNow(v.id);
+  finish(r, "c2", "API Error: Your computer went to sleep mid-response");
+  assert.equal(r.a.runs(v.id)[0].status, "attention");
+  assert.equal(r.notified.length, 2);
+  await r.a.runNow(v.id);
+  finish(r, "c3", "API Error: Your computer went to sleep mid-response");
+  assert.equal(r.notified.length, 2, "same line, same day, one notice");
+  await r.a.runNow(v.id);
+  finish(r, "c4", SENTINEL);
+  run = r.a.runs(v.id)[0];
+  assert.deepEqual([run.status, run.error], ["done", null]);
+  assert.equal(r.a.list()[0].lastError, null, "a quiet run still ends done and clears the error");
+  await r.a.runNow(v.id);
+  finish(r, "c5", "No errors today");
+  assert.equal(r.a.runs(v.id)[0].status, "done");
+  assert.equal(r.a.list()[0].lastError, null);
+});
+
+test("a failed run sets lastError and a later done run clears it", async () => {
+  const r = rig();
+  const v = r.a.create(body());
+  await failRun(r, v.id, "Not logged in");
+  assert.equal(r.a.list()[0].lastError, "Not logged in");
+  assert.equal(r.a.list()[0].errorFrom, undefined);
+  await r.a.runNow(v.id);
+  finish(r, "c2");
+  assert.equal(r.a.list()[0].lastError, null);
+});
+
+test("each automation keeps its own 50 runs; another automation's history survives", async () => {
+  const r = rig();
+  const a = r.a.create(body({ name: "Noisy" }));
+  const b = r.a.create(body({ name: "Quiet" }));
+  for (let i = 0; i < 3; i++) { await r.a.runNow(b.id); finish(r, `c${r.made.length}`); }
+  for (let i = 0; i < 60; i++) { await r.a.runNow(a.id); finish(r, `c${r.made.length}`); }
+  assert.equal(r.a.runs(a.id).length, 50);
+  assert.equal(r.a.runs(b.id).length, 3);
+  assert.equal(r.a.runs(b.id)[0].automationName, "Quiet");
+  assert.equal(r.a.allRuns(10_000).length, 53);
+});
+
+test("an active run is never dropped by the per-automation cap", async () => {
+  const r = rig();
+  const v = r.a.create(body({ schedule: { kind: "hourly", minute: 0 } }));
+  await r.a.runNow(v.id);
+  for (let i = 0; i < 60; i++) { r.clock.t += HOUR; await r.a.tick(); }
+  const runs = r.a.runs(v.id);
+  assert.equal(runs.length, 50);
+  assert.ok(runs.some((x) => x.status === "running"));
+});
+
+test("view carries owner: canopy, else agent, else null", () => {
+  const r = rig();
+  const [x, y, z] = [r.a.create(body({ canopy: "build", agent: "desk" })), r.a.create(body({ agent: "desk" })), r.a.create(body())];
+  assert.deepEqual([x.owner, y.owner, z.owner], ["build", "desk", null]);
+});
+
+test("run chats stay in the ledger after the prompt is edited, and across a restart", async () => {
+  const r = rig();
+  const v = r.a.create(body({ prompt: "Summarize the inbox" }));
+  await r.a.runNow(v.id);
+  finish(r, "c1", "Posted brief");
+  r.a.update(v.id, { prompt: "Something else entirely" });
+  assert.ok(r.a.hiddenSessions().claudeIds.includes("claude-c1"), "a posted local run chat is hidden by id");
+  assert.ok(r.make().hiddenSessions().claudeIds.includes("claude-c1"));
+  r.a.rememberRunIds(["cloud-1", "claude-c1"]);
+  assert.ok(JSON.parse(fs.readFileSync(r.file, "utf8")).runIds.includes("cloud-1"));
+});
+
+test("legacy backfill matches current prompts once and persists its flag", () => {
+  const r = rig();
+  r.a.create(body({ prompt: "Summarize the inbox" }));
+  assert.equal(r.a.backfilled(), false);
+  r.a.backfill([
+    { session_id: "old1", ask: "Summarize the inbox\n\nIf there is nothing worth reporting" },
+    { session_id: "typed", ask: "Summarize the inbox please" },
+    { session_id: "other", ask: "fix the sidebar" },
+  ]);
+  assert.deepEqual(r.a.hiddenSessions().claudeIds, ["old1"]);
+  assert.equal(r.make().backfilled(), true);
+});
+
+test("a cloud run records the session id its poll reports", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "auto-cloud-"));
+  const timers = [];
+  const a = createAutomations({
+    file: path.join(dir, "automations.json"), sessions: {},
+    remote: { start: async () => ({ id: "cloud-1" }), poll: async () => ({ state: "done", text: "Finished", sessionId: "sess-9", url: "https://claude.ai/code/session_9" }), stop: async () => {} },
+    setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimer() {},
+  });
+  try {
+    const v = a.create(body({ agent: "desk" }));
+    await a.runNow(v.id);
+    await timers.find((t) => t.ms === 30_000).fn();
+    assert.equal(a.runs(v.id)[0].claudeSessionId, "sess-9");
+    assert.ok(a.hiddenSessions().claudeIds.includes("sess-9"));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("stored posted runs whose report says a source refused load as attention and set lastError", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "auto-stored-"));
+  const file = path.join(dir, "automations.json");
+  const a = { id: "S1", name: "Northwind brief", prompt: "p", cwd: "/repo", enabled: true, triggers: [], lastError: null };
+  const runs = [
+    { id: "R1", automationId: "S1", status: "done", posted: true, summary: "Brief posted.", startedAt: "2026-11-02T00:00:00.000Z" },
+    { id: "R2", automationId: "S1", status: "done", posted: true, summary: "Slack and Gmail both refused.", startedAt: "2026-11-03T00:00:00.000Z" },
+  ];
+  fs.writeFileSync(file, JSON.stringify({ automations: [a], runs }));
+  const r = rig({ file });
+  const [first, second] = r.a.runs("S1").sort((x, y) => x.startedAt.localeCompare(y.startedAt));
+  assert.equal(first.status, "done");
+  assert.equal(second.status, "attention");
+  assert.equal(r.a.list()[0].lastError, second.error);
+  assert.ok(second.error);
 });
