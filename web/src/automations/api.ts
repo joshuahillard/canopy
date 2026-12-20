@@ -47,4 +47,3 @@ export const automationsStore = createPollStore<AutomationsData>(listAutomations
 export const useAutomations = () => useSyncExternalStore(automationsStore.subscribe, automationsStore.get, () => null);
 /** Tells every reader to reload now (after a save, pause, run or delete). */
 export const reloadAutomations = () => window.dispatchEvent(new Event('automations-changed'));
-
