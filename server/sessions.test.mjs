@@ -238,6 +238,26 @@ test("stop ends the session and send resumes it", async () => {
   }
 });
 
+test("a model from the same engine resumes the same chat on the next turn", async () => {
+  const t = await setup();
+  try {
+    const call = t.api(t.port);
+    const id = (await call("POST", "/api/sessions", { cwd: t.cwd, model: "claude-haiku-5-5", prompt: "first" })).body.id;
+    const w = openWs(t.port, id);
+    await w.opened;
+    const first = await w.waitFor((e) => e.type === "result");
+    assert.equal(first.model, "claude-haiku-5-5");
+    assert.equal((await call("PATCH", `/api/sessions/${id}`, { model: "claude-sonnet-5-5" })).status, 200);
+    await call("POST", `/api/sessions/${id}/send`, { text: "second" });
+    const next = await w.waitFor((e) => e.type === "result" && e.seq > first.seq);
+    assert.equal(next.model, "claude-sonnet-5-5");
+    assert.equal((await call("GET", "/api/sessions")).body.sessions.length, 1);
+    w.ws.close();
+  } finally {
+    await cleanup(t, t.server);
+  }
+});
+
 test("persistence survives a server restart", async () => {
   const t = await setup();
   let second;

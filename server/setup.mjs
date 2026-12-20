@@ -90,7 +90,11 @@ export function applySetup(config, patch) {
     const v = optStr(patch.connectorsDir);
     if (v) next.connectorsDir = v; else delete next.connectorsDir;
   }
-  if ("integrations" in patch) next.integrations = cleanIntegrations(patch.integrations);
+  // Settings merge per connector, so saving one connector's form keeps the others and any key the form does not show.
+  if ("integrations" in patch) {
+    const add = cleanIntegrations(patch.integrations), old = config.integrations ?? {};
+    next.integrations = { ...old, ...Object.fromEntries(Object.entries(add).map(([id, cfg]) => [id, { ...old[id], ...cfg }])) };
+  }
   if ("historySince" in patch) {
     const v = patch.historySince;
     if (v === null) delete next.historySince;

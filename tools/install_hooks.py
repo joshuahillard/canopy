@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
-          "SubagentStart", "SubagentStop", "Stop", "SessionEnd", "Notification"]
+          "SubagentStart", "SubagentStop", "Stop", "StopFailure", "SessionEnd", "Notification"]
 FOREST_CONTEXT = Path(__file__).resolve().parent / "forest_context.py"
 
 

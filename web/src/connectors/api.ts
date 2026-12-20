@@ -3,6 +3,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import type { GithubPrAction, InboxDetails, InboxItem, InboxProvider, InboxSeenState, LinearTeam } from './inboxModel';
 
 export interface ConnectorField { key: string; label: string; type: 'text' | 'secret' }
+export interface AdminField { key: string; label: string; type: 'text' | 'secret' | 'number'; required?: boolean }
 export interface ConnectorStatus { installed: boolean; signedIn: boolean; detail: string; configured?: boolean; pending?: boolean; error?: string; prompt?: { code?: string; url: string } | null }
 export interface ConnectorAccount { id: string; name: string; default: boolean; home?: string | null; status: ConnectorStatus }
 export interface Connector {
@@ -12,6 +13,8 @@ export interface Connector {
   group: string;
   auth: 'cli-login' | 'token' | 'oauth';
   fields: ConnectorField[];
+  /** integrations.<id> settings an admin fills in while status.configured is false. */
+  adminFields?: AdminField[];
   status: ConnectorStatus;
   /** The default account first. Claude and Codex can hold more than one (multiAccount). */
   accounts: ConnectorAccount[];

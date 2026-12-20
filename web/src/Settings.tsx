@@ -269,7 +269,7 @@ export function Settings({ open, onClose, settings, onChange, state, section: re
   focusSelected.current = () => document.getElementById(`st-tab-${section}`)?.focus();
   return (
     <GlassOverlay open={open} onClose={onClose} labelledBy="settings-title" className="st-shell">
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={still ? { duration: 0.01 } : leafFade} className="flex h-full w-full">
+      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={still ? { duration: 0.01 } : leafFade} className="flex w-full">
         <FocusOnMount run={() => focusSelected.current()} />
         <div className="st-rail">
           <h2 id="settings-title" className="px-2 pb-3 text-[length:var(--fs-title)] font-semibold text-text">Settings</h2>

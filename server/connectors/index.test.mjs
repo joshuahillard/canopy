@@ -28,10 +28,10 @@ const secrets = {
   remove: async (s, a) => store.delete(`${s}/${a}`),
 };
 
-function call(h, method, url, body) {
+function call(h, method, url, body, local) {
   return new Promise((resolve) => {
     const json = (_res, code, obj) => resolve({ code, body: obj });
-    const handled = h.handle({ method, body }, {}, new URL(url, "http://x"), { json, readBody: (req, _r, cb) => cb(req.body ?? {}) });
+    const handled = h.handle({ method, body }, {}, new URL(url, "http://x"), { json, local, readBody: (req, _r, cb) => cb(req.body ?? {}) });
     if (!handled) resolve({ handled: false });
   });
 }
@@ -313,5 +313,34 @@ test("validate checks inbox, details and events against actions; view and ctx ex
   assert.deepEqual([v.inbox, v.details, v.events], [{ action: "list", label: "Tickets" }, "list", [{ name: "made", label: "New" }]]);
   assert.deepEqual(c.events(), { zen: { made: "list" } });
   assert.deepEqual(await c.action("zen", "list"), { subdomain: "acme" });
+  t.cleanup();
+});
+
+test("validate checks adminFields; they reach the view, and saved integrations reach ctx.config", async () => {
+  const base = { id: "a", name: "n", icon: "i", group: "g", auth: "oauth", fields: [], status() {}, signIn() {}, signOut() {}, actions: {} };
+  const field = { key: "clientId", label: "Client ID", type: "text", required: true };
+  assert.equal(validate({ ...base, adminFields: [field, { key: "p", label: "Port", type: "number" }] }), null);
+  for (const bad of ["x", [null], [{ ...field, type: "bool" }], [{ ...field, key: "" }], [{ ...field, required: "yes" }]]) assert.match(validate({ ...base, adminFields: bad }), /adminFields/);
+  const t = setup();
+  t.mk("a", "z", `export default { id: "z", name: "Z", icon: "x", group: "Tools", auth: "oauth", fields: [], adminFields: [{ key: "subdomain", label: "Subdomain", type: "text", required: true }],
+    status: (ctx) => ctx.config.subdomain ? { installed: true, signedIn: false, detail: "" } : { installed: true, signedIn: false, configured: false, detail: "Ask" }, signIn() {}, signOut() {}, actions: {} };`);
+  let cfg = {};
+  const c = createConnectors({ dirs: [path.join(t.tmp, "a")], secrets, platform: linux, integrations: () => cfg });
+  const row = async () => (await c.list(true)).find((v) => v.id === "z");
+  assert.deepEqual([(await row()).adminFields.map((f) => f.key), (await row()).status.configured], [["subdomain"], false]);
+  cfg = { z: { subdomain: "acme" } };
+  assert.equal((await row()).status.configured, undefined);
+  t.cleanup();
+});
+
+test("a localOnly action refuses callers that are not on this PC", async () => {
+  const t = setup();
+  t.mk("a", "alpha", good("alpha").replace("look: {", 'look: { localOnly: true,'));
+  const c = createConnectors({ dirs: [path.join(t.tmp, "a")], secrets, platform: linux });
+  for (const local of [undefined, false]) {
+    const r = await call(c, "POST", "/api/connectors/alpha/actions/look", {}, local);
+    assert.equal(r.code, 403);
+  }
+  assert.deepEqual((await call(c, "POST", "/api/connectors/alpha/actions/look", { x: 1 }, true)).body, { a: { x: 1 } });
   t.cleanup();
 });

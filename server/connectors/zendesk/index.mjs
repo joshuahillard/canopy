@@ -54,6 +54,11 @@ export function zendeskConnector({ fetch = globalThis.fetch, oauth = zendeskOaut
 
   return {
     id: "zendesk", name: "Zendesk", icon: "zendesk", group: "Tools", auth: "oauth", fields: [],
+    adminFields: [
+      { key: "subdomain", label: "Subdomain", type: "text", required: true },
+      { key: "clientId", label: "Client ID", type: "text", required: true },
+      { key: "redirectPort", label: "Redirect port", type: "number", required: true },
+    ],
     inbox: { action: "inbox", label: "Tickets" }, details: "details",
     events: { ticket_created: { label: "New ticket", action: "newItems" } },
 
@@ -108,6 +113,34 @@ export function zendeskConnector({ fetch = globalThis.fetch, oauth = zendeskOaut
           const n = String(id).trim();
           await api(ctx, `/tickets/${n}.json`, { method: "PUT", body: JSON.stringify({ ticket: { comment: { body: body.trim(), public: pub === true } } }) });
           return { url: `${base(ctx)}/agent/tickets/${n}`, public: pub === true };
+        },
+      },
+      export: {
+        kind: "read", label: "Export changed tickets", localOnly: true,
+        // Incremental export for the support folder feed: tickets changed since a start time or cursor, at most `maxPages` pages (1000 tickets each).
+        async run(ctx, { startTime, cursor, maxPages = 5 } = {}) {
+          const st = Number(startTime);
+          if (cursor !== undefined && (typeof cursor !== "string" || !/^[A-Za-z0-9_=+/.-]{1,512}$/.test(cursor))) throw bad(400, "cursor is malformed");
+          if (cursor === undefined && !(Number.isInteger(st) && st > 0)) throw bad(400, "startTime (unix seconds) or cursor is required");
+          const cap = Math.min(Math.max(Math.trunc(Number(maxPages)) || 1, 1), 10);
+          const out = { tickets: [], users: [], organizations: [], groups: [] };
+          let path = `/incremental/tickets/cursor.json?include=users,groups,organizations&${cursor !== undefined ? `cursor=${encodeURIComponent(cursor)}` : `start_time=${st}`}`;
+          let next = cursor ?? null, end = false;
+          for (let i = 0; i < cap && !end; i++) {
+            const b = await api(ctx, path);
+            out.tickets.push(...(b.tickets ?? []).map((t) => ({
+              id: t.id, subject: t.subject ?? "", status: t.status, type: t.type ?? null, created_at: t.created_at, updated_at: t.updated_at,
+              assignee_id: t.assignee_id ?? null, group_id: t.group_id ?? null, organization_id: t.organization_id ?? null,
+              custom_fields: (t.custom_fields ?? []).map((f) => ({ id: f.id, value: f.value ?? null })),
+            })));
+            out.users.push(...(b.users ?? []).map((u) => ({ id: u.id, name: u.name })));
+            out.organizations.push(...(b.organizations ?? []).map((o) => ({ id: o.id, name: o.name })));
+            out.groups.push(...(b.groups ?? []).map((g) => ({ id: g.id, name: g.name })));
+            next = b.after_cursor ?? next;
+            end = b.end_of_stream === true || !b.after_url;
+            if (!end) path = `/incremental/tickets/cursor.json?include=users,groups,organizations&cursor=${encodeURIComponent(b.after_cursor)}`;
+          }
+          return { ...out, cursor: next, endOfStream: end };
         },
       },
       newItems: {

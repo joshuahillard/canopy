@@ -174,3 +174,61 @@ test('a stale unsigned extra account shows no row; signed-in extras show with th
   await expect(card.getByTestId('account-acct2')).toBeVisible();
   await expect(card).toContainText('2 accounts');
 });
+
+// Josh 2026-12-20: the Connections list ran past the sheet and the wheel could not reach Zendesk or anything below it.
+for (const [width, height] of [[1712, 1000], [2560, 1440]]) {
+  test(`the wheel scrolls Connections to its last row at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const many = Array.from({ length: 24 }, (_, i) => ({ ...CONNECTORS[3], id: `tool${i}`, name: `Tool ${i}`, accounts: [{ ...CONNECTORS[3].accounts[0], id: `tool${i}`, name: `Tool ${i}` }] }));
+    await page.route('**/api/connectors', (r) => r.fulfill({ json: [...CONNECTORS, ...many] }));
+    await page.goto(`${base}/?view=settings&section=connections`);
+    const body = page.locator('.st-body');
+    const last = page.getByTestId('hooks-row');
+    await expect(last).toBeAttached();
+    const box = await body.boundingBox();
+    expect(box.height).toBeLessThanOrEqual(height);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 20_000);
+    await expect.poll(async () => (await last.boundingBox()).y + (await last.boundingBox()).height).toBeLessThanOrEqual(box.y + box.height);
+  });
+}
+
+test('an OAuth connector with configured:false shows admin settings; Save writes integrations and the row turns into Sign in', async ({ page }) => {
+  const acme = (status) => ({ id: 'ticketdesk', name: 'Ticketdesk', icon: 'plug', group: 'Tools', auth: 'oauth', fields: [], multiAccount: false, inbox: { action: 'inbox', label: 'Tickets' }, actions: [],
+    adminFields: [{ key: 'subdomain', label: 'Subdomain', type: 'text', required: true }, { key: 'clientId', label: 'Client ID', type: 'text', required: true }, { key: 'redirectPort', label: 'Redirect port', type: 'number', required: true }],
+    status, accounts: [{ id: 'ticketdesk', name: 'Ticketdesk', default: true, status }] });
+  let list = [acme({ installed: true, signedIn: false, configured: false, detail: "Ask your admin for Canopy's Ticketdesk settings." })];
+  const puts = [];
+  await page.route('**/api/engines', (r) => r.fulfill({ json: { updated: null, hosts: {} } }));
+  await page.route(/\/api\/connectors(\?refresh=1)?$/, (r) => r.fulfill({ json: list }));
+  await page.route('**/api/setup', (r) => {
+    if (r.request().method() !== 'PUT') return r.fallback();
+    puts.push(r.request().postDataJSON());
+    list = [acme({ installed: true, signedIn: false, detail: 'Sign in to Ticketdesk in Settings > Connections.' })];
+    r.fulfill({ json: {} });
+  });
+  await page.goto(`${base}/?view=settings&section=inbox`);
+  const form = page.getByTestId('admin-ticketdesk');
+  await expect(form).toBeVisible();
+  await expect(page.getByTestId('connector-ticketdesk').getByRole('button', { name: 'Sign in' })).toHaveCount(0);
+  const save = form.getByRole('button', { name: 'Save settings' });
+  await expect(save).toBeDisabled();
+  await form.getByLabel('Subdomain').fill('acme-test');
+  await form.getByLabel('Client ID').fill('client-test');
+  await form.getByLabel('Redirect port').fill('abc');
+  await save.click();
+  await expect(form.getByRole('alert')).toContainText('Redirect port must be a number.');
+  expect(puts).toEqual([]);
+  await form.getByLabel('Redirect port').fill('53682');
+  const shot = process.env.CONN_SHOT;
+  if (shot) await page.screenshot({ path: `${shot}-admin.png` });
+  const dim = await form.evaluate((el) => {
+    const lum = (c) => { const m = c.match(/[\d.]+/g).map(Number); return Math.min(m[0], m[1], m[2]); };
+    return [...el.querySelectorAll('input, button, p, label')].filter((n) => n.textContent.trim() || n.value).map((n) => { const cs = getComputedStyle(n); return { t: n.tagName, size: parseFloat(cs.fontSize), min: lum(cs.color) }; });
+  });
+  expect(Math.min(...dim.map((d) => d.size))).toBeGreaterThanOrEqual(11.5);
+  await save.click();
+  expect(puts).toEqual([{ integrations: { ticketdesk: { subdomain: 'acme-test', clientId: 'client-test', redirectPort: 53682 } } }]);
+  await expect(form).toHaveCount(0);
+  await expect(page.getByTestId('connector-ticketdesk').getByRole('button', { name: 'Sign in' })).toBeVisible();
+});

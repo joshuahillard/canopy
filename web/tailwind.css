@@ -160,3 +160,4 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 @import "./src/infra/motion.css";
 @import "./src/workgraph/workgraph.css";
 @import "./src/workgraph/panels.css";
+@import "./src/notify/attention.css";

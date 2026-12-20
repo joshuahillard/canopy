@@ -9,6 +9,7 @@ import { createGzip, constants as zlibConstants } from "node:zlib";
 import { emptyState, reduceAll, markStale, badId, MAX_TRAIL } from "../shared/reduce.mjs";
 import { createSessionManager } from "./sessions.mjs";
 import { createAutomations } from "./automations.mjs";
+import { createNotify } from "./notify.mjs";
 import { createHandoff } from "./handoff.mjs";
 import { createHeadless } from "./headless.mjs";
 import { accounts as sharedAccounts } from "./accounts.mjs";
@@ -106,7 +107,7 @@ function parseLessons(text) {
 // stage-bundle.mjs writes version.json next to the bundled server; a checkout has none and reports "dev".
 const APP_VERSION = (() => { try { return JSON.parse(fs.readFileSync(new URL("./version.json", import.meta.url), "utf8")).version || "dev"; } catch { return "dev"; } })();
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, openSpawn = spawnProcess, secretsDir, auth = createAuth(secretsDir), phone = createPhone({ dir: secretsDir ?? dataDir }), lookupTailscale = async () => "", topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze(), forestLink = createForestLink({ file: path.join(dataDir, "..", "forest.json") }), connectors = sharedConnectors, maxStreamClients = 64, maxStreamBacklog = 4 << 20 } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, openSpawn = spawnProcess, secretsDir, auth = createAuth(secretsDir), phone = createPhone({ dir: secretsDir ?? dataDir }), lookupTailscale = async () => "", topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze(), forestLink = createForestLink({ file: path.join(dataDir, "..", "forest.json") }), connectors = sharedConnectors, maxStreamClients = 64, maxStreamBacklog = 4 << 20, notify = createNotify({ queueFile: path.join(dataDir, "..", "notify", "queue.jsonl"), stateFile: path.join(dataDir, "..", "notify", "state.json") }) } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -508,7 +509,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const workGraph = createWorkGraph({ vaultPath, snoozeFile: path.join(dataDir, "..", "workgraph-snooze.json") });
   // Feature modules that answer a whole /api/<prefix>; each refuses a cross-site write first.
   const prefixRoutes = [
-    ["/api/connectors", (req, res, url) => connectorsOf().handle(req, res, url, { json, readBody, device: deviceOf(req, res) })],
+    ["/api/connectors", (req, res, url) => connectorsOf().handle(req, res, url, { json, readBody, device: deviceOf(req, res), local: isLocal(req.socket.remoteAddress ?? "") && !proxied(req) })],
     ["/api/linear-drafts", (req, res, url) => linearDrafts.handle(req, res, url, { json, readBody })],
     ["/api/remote-agents", (req, res, url) => remoteAgents.handle(req, res, url, { json, readBody })],
     ["/api/canopies", (req, res, url) => canopies.handle(req, res, url, { json, readBody })],
@@ -517,6 +518,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     ["/api/infra", (req, res, url) => infra.handle(req, res, url, { json, readBody, local: isLocal(req.socket.remoteAddress ?? "") && !proxied(req) })],
     ["/api/workgraph", (req, res, url) => workGraph.handle(req, res, url, { json, readBody })],
     ["/api/automation", (req, res, url) => automations.handle(req, res, url, { json, readBody, device: deviceOf(req, res), local: isLocal(req.socket.remoteAddress ?? "") && !proxied(req) })],
+    ["/api/notify", (req, res, url) => notify.handle(req, res, url, { json, readBody, local: isLocal(req.socket.remoteAddress ?? "") && !proxied(req) })],
   ];
 
   async function handleRequest(req, res) {

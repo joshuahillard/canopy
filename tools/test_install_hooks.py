@@ -48,7 +48,7 @@ class InstallTest(unittest.TestCase):
         self.assertTrue(raw.endswith(b"\n"))
 
     def test_notification_event_registered(self):
-        self.assertEqual(len(ih.EVENTS), 9)
+        self.assertEqual(len(ih.EVENTS), 10)
         self.run_cli()
         hooks = self.load()["hooks"]
         self.assertIn("Notification", hooks)
@@ -256,7 +256,7 @@ class CheckRepairTest(unittest.TestCase):
         self.settings.write_text(json.dumps(EXISTING), encoding="utf-8")
         code, out = self.run_cli("--repair")
         self.assertEqual(code, 0)
-        self.assertEqual(len(json.loads(out)["changed"]), 10)
+        self.assertEqual(len(json.loads(out)["changed"]), 11)
         self.assertTrue(list((self.dir / "bk").glob("*/settings.json")))
         self.assertEqual(self.run_cli("--check")[0], 0)
         self.assertEqual(json.loads(self.run_cli("--repair")[1]), {"ok": True, "changed": []})

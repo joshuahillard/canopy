@@ -7,6 +7,7 @@ import { useEngines } from '../ModelPicker';
 import { maskEmail, showsSignedIn, visibleAccounts } from './accounts';
 import { readSettings } from '../Settings';
 import { SignInPanel, useSignIn } from './useSignIn';
+import { putSetup } from '../setup/api';
 
 /** statusText with emails masked when Settings asks for it. */
 const shownStatus = (s: Connector['status']) => (readSettings().providers?.maskEmails ? maskEmail(statusText(s)) : statusText(s));
@@ -126,6 +127,44 @@ export function CliConnector({ c, onChange, lead, badge, testId }: { c: Connecto
   return testId ? <div className="pv-prov" data-testid={testId}>{body}</div> : body;
 }
 
+/** Admin settings for an OAuth connector that reports configured:false. Saves integrations.<id>, then the connector reloads as a normal Sign in row. */
+function AdminForm({ c, onChange }: { c: Connector; onChange: () => Promise<void> }) {
+  const fields = c.adminFields ?? [];
+  const [vals, setVals] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const ready = fields.every((f) => !f.required || (vals[f.key] ?? '').trim());
+  const save = async () => {
+    setBusy(true); setErr('');
+    try {
+      const cfg: Record<string, string | number> = {};
+      for (const f of fields) {
+        const v = (vals[f.key] ?? '').trim();
+        if (!v) continue;
+        if (f.type !== 'number') cfg[f.key] = v;
+        else if (/^\d{1,5}$/.test(v)) cfg[f.key] = Number(v);
+        else throw new Error(`${f.label} must be a number.`);
+      }
+      await putSetup({ integrations: { [c.id]: cfg } });
+      await onChange();
+    } catch (e) { setErr(msg(e)); } finally { setBusy(false); }
+  };
+  return (
+    <form className="pv-row pv-row-stack" aria-label={`${c.name} settings`} data-testid={`admin-${c.id}`} onSubmit={(e) => { e.preventDefault(); if (ready) void save(); }}>
+      <p className="pv-sub" style={{ marginTop: 0 }}>Admin settings for {c.name}. Saved on this computer, then Sign in works.</p>
+      {fields.map((f) => (
+        <label key={f.key} className="flex flex-col gap-1 text-[length:var(--fs-meta)] text-text-2">
+          {f.label}{f.required ? '' : ' (optional)'}
+          <input className="st-input" type={f.type === 'secret' ? 'password' : 'text'} inputMode={f.type === 'number' ? 'numeric' : undefined} autoComplete="off"
+            value={vals[f.key] ?? ''} onChange={(e) => setVals((v) => ({ ...v, [f.key]: e.target.value }))} />
+        </label>
+      ))}
+      {err && <p role="alert" className="text-[length:var(--fs-meta)]" style={{ color: 'var(--stale)' }}>{err}</p>}
+      <div><button type="submit" className="pv-ghost" disabled={busy || !ready}>Save settings</button></div>
+    </form>
+  );
+}
+
 export function Row({ c, onChange, lead }: { c: Connector; onChange: () => Promise<void>; lead?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [vals, setVals] = useState<Record<string, string>>({});
@@ -143,7 +182,9 @@ export function Row({ c, onChange, lead }: { c: Connector; onChange: () => Promi
   };
   const signIn = () => (needsForm && !open ? setOpen(true) : void act(() => signInConnector(c.id, vals)));
   const shownErr = cli ? err || (si.phase === 'error' ? '' : s.error) : err || s.error;
+  const admin = s.configured === false && !!c.adminFields?.length;
   return (
+    <>
     <div className="pv-row pv-wrap" data-testid={`connector-${c.id}`}>
       <div className="flex min-w-0 items-center gap-3">
         <span className="pv-tile"><ConnectorIcon id={c.id} icon={c.icon} /></span>
@@ -163,7 +204,7 @@ export function Row({ c, onChange, lead }: { c: Connector; onChange: () => Promi
             ))}
           </form>
         )}
-        {showsSignedIn(s, si.phase) ? (
+        {admin ? null : showsSignedIn(s, si.phase) ? (
           <button type="button" className="pv-ghost" disabled={busy || !s.installed} title={s.installed ? `Sign out of ${c.name}` : `${c.name} is not installed`} onClick={() => { si.reset(); void act(() => signOutConnector(c.id)); }}>Sign out</button>
         ) : cli ? (
           <SignInPanel label="Sign in" className="pv-ghost" phase={si.phase} error={si.error} prompt={si.prompt} onClick={() => void si.start()}
@@ -175,5 +216,7 @@ export function Row({ c, onChange, lead }: { c: Connector; onChange: () => Promi
         )}
       </div>
     </div>
+    {admin && <AdminForm c={c} onChange={onChange} />}
+    </>
   );
 }
