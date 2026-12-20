@@ -129,9 +129,9 @@ function Detail({ item, onChanged }: { item: InboxItem; onChanged: () => void })
         ? [meetingSpan(item.meeting), item.meeting.location, item.meeting.attendees.length ? `${item.meeting.attendees.length} people` : ''].filter(Boolean).join(' · ')
         : `${people ? `${people} · ` : ''}Updated ${ago(Date.parse(item.updatedAt) || Date.now(), Date.now())}`}</p>
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Button variant="primary" onClick={() => newChat(cwd, inboxAgentPrompt(item, body))}>Send to agent</Button>
+        <Button variant="primary" onClick={() => newChat(item.cwd || cwd, inboxAgentPrompt(item, body))}>Send to agent</Button>
         <ProjectPicker value={project} onChange={pick} />
-        <Button onClick={() => newChat(cwd, inboxAskPrompt(item, body))}>Ask</Button>
+        <Button onClick={() => newChat(item.cwd || cwd, inboxAskPrompt(item, body))}>Ask</Button>
         {href && <a className="nk-btn nk-btn-default" href={href} target="_blank" rel="noreferrer"><ExternalLink size={16} />Open in {providerName}</a>}
         {actions.length > 0 && (
           <Menu label="Pull request actions" trigger={<span>Actions</span>} entries={actions.map((a) => ({ value: a.value, label: a.label }))} onSelect={(v) => setConfirm(actions.find((a) => a.value === v) ?? null)} />

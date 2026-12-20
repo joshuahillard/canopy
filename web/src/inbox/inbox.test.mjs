@@ -77,3 +77,10 @@ test('a Linear draft posts only from the Approve and post button, after saving a
   assert.match(d, /Drop/);
   assert.match(src('./InboxView.tsx'), /fetchLinearDrafts\(\)/);
 });
+
+test('a vault finding opens its chat in the customer folder with its own prompt first', () => {
+  const v = src('./InboxView.tsx');
+  assert.match(v, /newChat\(item\.cwd \|\| cwd, inboxAgentPrompt\(item, body\)\)/);
+  assert.match(v, /newChat\(item\.cwd \|\| cwd, inboxAskPrompt\(item, body\)\)/);
+  assert.match(src('./model/inboxAsk.ts'), /if \(item\.prompt\) return `\$\{item\.prompt\}\\n\\n\$\{description\?\.trim\(\) \?\? ''\}`\.trimEnd\(\);/);
+});
