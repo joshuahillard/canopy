@@ -644,3 +644,12 @@ test("hostile ids never throw or pollute Object.prototype", async () => {
   assert.equal(({}).tool_count, undefined);
   assert.equal(({}).agent_id, undefined);
 });
+
+test("a print-mode start (no model) is a background run; interactive and Remote Control starts are chats", () => {
+  const start = (extra) => run([ev("SessionStart", { source: "startup", transcript_path: "/u/.claude/projects/-u/w.jsonl", ...extra }), ev("UserPromptSubmit", { prompt: "check the memory notes" })]).sessions["H:w"];
+  assert.equal(start({}).headless, true, "claude -p");
+  assert.equal(start({ model: "claude-opus-5-5" }).headless, false, "interactive");
+  assert.equal(start({ transcript_path: "/u/.claude/projects/-u/w/remote-control/w.jsonl" }).headless, false, "Remote Control");
+  const resumed = run([ev("SessionStart", { source: "resume", model: "claude-opus-5-5" })], run([ev("SessionStart", { source: "startup" })]));
+  assert.equal(resumed.sessions["H:w"].headless, false, "opened interactively later");
+});

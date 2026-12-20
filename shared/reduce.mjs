@@ -24,7 +24,10 @@ export const isRunPrompt = (text) => typeof text === "string" && RUN_PROMPTS.som
 const APP_TAG = /^<(task-notification|command-|local-command|system-reminder|bash-|user-prompt-submit-hook)/;
 export const isAppPrompt = (text) => APP_TAG.test(String(text ?? "").trimStart());
 const COMPACT_SUMMARY = /^This session is being continued from a previous conversation/;
-const headlessOf = (ses) => TEMP_DIR.test(ses.cwd ?? "") || (ses.ran && !ses.typed);
+// Claude Code sends `model` with SessionStart only in an interactive session, so a start without it is a print-mode
+// (`claude -p`) or SDK run. Remote Control sessions are typed from the phone or Duet, so they stay chats.
+const REMOTE = /[\\/]remote-control[\\/]/;
+const headlessOf = (ses) => TEMP_DIR.test(ses.cwd ?? "") || (ses.ran && !ses.typed) || (ses.print && !REMOTE.test(ses.transcript_path ?? ""));
 const PERMISSION = "permission_prompt";
 
 export const emptyState = () => ({ sessions: {}, updated: new Date(0).toISOString() });
@@ -83,7 +86,7 @@ function newSession(key, host, sessionId, ts) {
     permission_mode: null, source: null, started: ts, last_seen: ts, status: "idle",
     ask: null, ask_at: null, current_tool: null, tool_count: 0, last_message: null,
     subagents: {}, pending_dispatches: [], trail: [], iterations: 0, waiting_reason: null, waiting_type: null, waiting_tool: null,
-    entrypoint: null, transcript_path: null, headless: false, typed: false, ran: false, empty: true,
+    entrypoint: null, transcript_path: null, headless: false, typed: false, ran: false, print: false, empty: true,
   };
 }
 
@@ -191,6 +194,8 @@ function applyEvent(s, ev, maxTrail) {
       if (newer && ev.source !== "compact") ses.status = "idle";
       if (Date.parse(ts) < Date.parse(ses.started)) ses.started = ts;
       if (ev.source) ses.source = ev.source;
+      if (ev.source === "startup") ses.print = !("model" in ev);
+      else if ("model" in ev) ses.print = false;
       put(ses.trail, { ts, kind: "start", text: clip(ev.source ?? "start", 160) });
       break;
     case "UserPromptSubmit":

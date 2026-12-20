@@ -90,7 +90,8 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
       started: hook?.started ?? (Date.parse(live.created) || Date.parse(live.updated)),
       live,
       archived: live.archived,
-      headless: hook?.headless ?? false,
+      // Canopy started this chat, so it is never a background run; the server says the same once its state arrives.
+      headless: false,
       root: live.root ?? hook?.root ?? null, why: hook?.why ?? null,
       account: live.account ?? hook?.account,
       // A Canopy engine row is listed as soon as it exists; an empty hook must not hide it mid-turn.
