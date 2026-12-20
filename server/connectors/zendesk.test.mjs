@@ -130,3 +130,40 @@ test("search paging stops after 10 pages", async () => {
   await zendeskConnector({ oauth: oauth(), fetch }).actions.newItems.run(ctx());
   assert.equal(calls.length, 10);
 });
+
+const page = (over) => ({ tickets: [], users: [], organizations: [], groups: [], after_cursor: "c1", after_url: `${B}/api/v2/incremental/tickets/cursor.json?cursor=c1`, end_of_stream: false, ...over });
+const sample = { ...ticket, type: "problem", organization_id: 4, assignee_id: 1, group_id: 3, description: "private body", custom_fields: [{ id: 11, value: "fixed" }, { id: 12, value: null }] };
+
+test("export reads from start time, keeps the feed fields and drops the ticket body", async () => {
+  const { fetch, calls } = fake(() => [200, page({ tickets: [sample], users: [{ id: 1, name: "Ana", email: "a@example.test" }], organizations: [{ id: 4, name: "Acme Co", notes: "x" }], groups: [{ id: 3, name: "Tier 2" }], end_of_stream: true })]);
+  const c = zendeskConnector({ oauth: oauth(), fetch });
+  assert.equal(c.actions.export.kind, "read");
+  assert.equal(c.actions.export.localOnly, true);
+  const r = await c.actions.export.run(ctx(), { startTime: 1700000000 });
+  assert.equal(calls[0].url, `${B}/api/v2/incremental/tickets/cursor.json?include=users,groups,organizations&start_time=1700000000`);
+  assert.equal(calls[0].auth, "Bearer tok");
+  assert.deepEqual(r, {
+    tickets: [{ id: 7, subject: "Printer", status: "open", type: "problem", created_at: ticket.created_at, updated_at: ticket.updated_at, assignee_id: 1, group_id: 3, organization_id: 4,
+      custom_fields: [{ id: 11, value: "fixed" }, { id: 12, value: null }] }],
+    users: [{ id: 1, name: "Ana" }], organizations: [{ id: 4, name: "Acme Co" }], groups: [{ id: 3, name: "Tier 2" }], cursor: "c1", endOfStream: true,
+  });
+});
+
+test("export resumes from a cursor, follows pages and stops at the page cap", async () => {
+  let n = 0;
+  const { fetch, calls } = fake(() => [200, page({ tickets: [{ ...ticket, id: ++n }], after_cursor: `c${n}` })]);
+  const c = zendeskConnector({ oauth: oauth(), fetch });
+  const r = await c.actions.export.run(ctx(), { cursor: "c0", maxPages: 3 });
+  assert.equal(calls.length, 3);
+  assert.match(calls[0].url, /cursor=c0$/);
+  assert.match(calls[1].url, /cursor=c1$/);
+  assert.deepEqual([r.tickets.length, r.cursor, r.endOfStream], [3, "c3", false]);
+  assert.equal((await c.actions.export.run(ctx(), { cursor: "c3", maxPages: 99 })).tickets.length, 10);
+  assert.equal(calls.length, 13);
+});
+
+test("export needs a start time or a clean cursor, and a 401 asks to sign in again", async () => {
+  const c = zendeskConnector({ oauth: oauth(), fetch: fake(() => [401, {}]).fetch });
+  for (const bad of [{}, { startTime: "abc" }, { startTime: -5 }, { cursor: "a&b" }, { cursor: 5 }]) await assert.rejects(c.actions.export.run(ctx(), bad), (e) => e.status === 400);
+  await assert.rejects(c.actions.export.run(ctx(), { startTime: 1 }), (e) => e.status === 401);
+});
