@@ -24,7 +24,13 @@ export const isRunPrompt = (text) => typeof text === "string" && RUN_PROMPTS.som
 const APP_TAG = /^<(task-notification|command-|local-command|system-reminder|bash-|user-prompt-submit-hook)/;
 export const isAppPrompt = (text) => APP_TAG.test(String(text ?? "").trimStart());
 const COMPACT_SUMMARY = /^This session is being continued from a previous conversation/;
-const headlessOf = (ses) => TEMP_DIR.test(ses.cwd ?? "") || (ses.ran && !ses.typed);
+// Claude Code sends `model` with SessionStart only in an interactive session, so a start without it is a print-mode
+// (`claude -p`) or SDK run. Remote Control sessions are typed from the phone or Duet, so they stay chats.
+const REMOTE = /[\\/]remote-control[\\/]/;
+// A background run that failed, stalled, waits on you, or ended on a NEEDS JOSH or HARNESS PROBLEM line stays in Recents.
+const MARK = /^(NEEDS JOSH|HARNESS PROBLEM):.*$/m;
+const needsYou = (ses) => !!ses.flag || ses.status === "waiting" || ses.status === "stale";
+const headlessOf = (ses) => TEMP_DIR.test(ses.cwd ?? "") || (ses.ran && !ses.typed) || (ses.print && !REMOTE.test(ses.transcript_path ?? "") && !needsYou(ses));
 const PERMISSION = "permission_prompt";
 
 export const emptyState = () => ({ sessions: {}, updated: new Date(0).toISOString() });
@@ -83,7 +89,7 @@ function newSession(key, host, sessionId, ts) {
     permission_mode: null, source: null, started: ts, last_seen: ts, status: "idle",
     ask: null, ask_at: null, current_tool: null, tool_count: 0, last_message: null,
     subagents: {}, pending_dispatches: [], trail: [], iterations: 0, waiting_reason: null, waiting_type: null, waiting_tool: null,
-    entrypoint: null, transcript_path: null, headless: false, typed: false, ran: false, empty: true,
+    entrypoint: null, transcript_path: null, headless: false, typed: false, ran: false, print: false, flag: null, empty: true,
   };
 }
 
@@ -191,6 +197,8 @@ function applyEvent(s, ev, maxTrail) {
       if (newer && ev.source !== "compact") ses.status = "idle";
       if (Date.parse(ts) < Date.parse(ses.started)) ses.started = ts;
       if (ev.source) ses.source = ev.source;
+      if (ev.source === "startup") ses.print = !("model" in ev);
+      else if ("model" in ev) ses.print = false;
       put(ses.trail, { ts, kind: "start", text: clip(ev.source ?? "start", 160) });
       break;
     case "UserPromptSubmit":
@@ -304,6 +312,10 @@ function applyEvent(s, ev, maxTrail) {
       ses.current_tool = null;
       ses.last_message = clip(ev.last_assistant_message, 500);
       put(ses.trail, { ts, kind: "message", text: ses.last_message });
+      ses.flag = clip(MARK.exec(ev.last_assistant_message ?? "")?.[0], 200) || ses.flag;
+      break;
+    case "StopFailure":
+      if (!sub) ses.flag = clip(`Failed: ${ev.error ?? "the turn ended on an error"}`, 200);
       break;
     case "AssistantText": {
       if (ev.usage && !duplicateUsage) {
@@ -396,7 +408,7 @@ export function markStale(state, nowIso) {
     if (!staleChat && !quiet.length) continue;
     next ??= { ...state, sessions: { ...state.sessions } };
     const copy = { ...ses, subagents: { ...ses.subagents } };
-    if (staleChat) copy.status = "stale";
+    if (staleChat) { copy.status = "stale"; copy.headless = copy.headless && headlessOf(copy); }
     for (const [id, w] of quiet) copy.subagents[id] = { ...w, status: "done", current_tool: null };
     next.sessions[k] = copy;
   }

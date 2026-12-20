@@ -93,3 +93,10 @@ test("readFirstPrompt accepts JSON whitespace around the user type", () => {
     assert.equal(readFirstPrompt(file), "Scheduled unattended check.");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("server: a print-mode run hides unless Canopy started it", () => {
+  const state = reduce(emptyState(), ev({ hook_event_name: "SessionStart", source: "startup" }));
+  const h = createHeadless({ read: () => null });
+  assert.equal(h.apply(state, []).sessions["MAIN-PC:s1"].headless, true);
+  assert.equal(h.apply(state, ["s1"]).sessions["MAIN-PC:s1"].headless, false);
+});
