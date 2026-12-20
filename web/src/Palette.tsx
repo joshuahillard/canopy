@@ -12,6 +12,9 @@ import { useVaultSearch, type VaultHit } from './vault/palette'; // board lane
 import { matchSnippet, requestJump, searchTranscripts, type SearchChat, type SearchHit } from './qol/search';
 import { shortAge } from './canopy/live';
 import { qolCommands } from './qol/commands';
+import { useSkills } from './qol/skills';
+import { useAccounts } from './customers/accounts';
+import { openCustomers } from './customers/route';
 
 interface Row { cmd?: PaletteCommand; item?: Item; note?: VaultHit; hit?: { chat: SearchChat; hit: SearchHit } }
 
@@ -23,7 +26,7 @@ export function optionIndex(rows: Row[], i: number): number {
   for (let j = at - 1; j >= 0; j--) if (!rows[j].cmd?.status) return j;
   return 0;
 }
-const groupOf = (r: Row) => (r.cmd ? (r.cmd.status ? 'Status' : 'Actions') : r.hit ? 'In messages' : r.note ? (r.note.group ?? 'Notes') : 'Chats');
+const groupOf = (r: Row) => (r.cmd ? (r.cmd.status ? 'Status' : (r.cmd.group ?? 'Actions')) : r.hit ? 'In messages' : r.note ? (r.note.group ?? 'Notes') : 'Chats');
 
 function ItemSub({ it, terms }: { it: Item; terms: string[] }) {
   const m = matchSnippet(it.title, it.body, terms);
@@ -78,7 +81,7 @@ export function buildItems(sessions: Record<string, Session>, titles: Record<str
   return items;
 }
 
-export interface PaletteCommand { id: string; label: string; keys?: string; run: () => void; status?: boolean }
+export interface PaletteCommand { id: string; label: string; keys?: string; run: () => void; status?: boolean; /** Heading the row sits under; Actions when absent. */ group?: string; /** Quiet text after the label. */ note?: string }
 
 export function Palette({
   open,
@@ -104,26 +107,40 @@ export function Palette({
   const input = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const reduce = useReducedMotion();
+  /** True while the palette lists models instead of everything. */
+  const [models, setModels] = useState(false);
+  const { accounts } = useAccounts();
+  const skills = useSkills(open);
 
   // Clear on close, not on open: letters typed right after Ctrl+K would otherwise join the last query before it clears.
   useEffect(() => {
     if (open) input.current?.focus();
-    else { setQ(''); setIdx(0); }
+    else { setQ(''); setIdx(0); setModels(false); }
   }, [open]);
 
   const all = useMemo(() => buildItems(sessions, titles), [sessions, titles]);
-  const notes = useVaultSearch(q, open);
+  const notes = useVaultSearch(q, open && !models);
   const shown = useMemo<Row[]>(() => {
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const cmds: Row[] = ([...commands, ...qolCommands()] as PaletteCommand[])
-      .filter((c) => terms.every((t) => c.label.toLowerCase().includes(t)))
+    const every = (text: string) => terms.every((t) => text.toLowerCase().includes(t));
+    const list = [...commands, ...qolCommands()] as PaletteCommand[];
+    const modelCmds = list.filter((c) => c.id.startsWith('model-') && c.id !== 'model-current');
+    // The model rows from the shell collapse into one row that opens them as a sub-list.
+    if (models) return modelCmds.filter((c) => every(c.label)).map((c) => ({ cmd: { ...c, group: 'Default model' } }));
+    const more: PaletteCommand[] = modelCmds.length ? [{ id: 'model-more', label: 'Set default model...', run: () => {} }] : [];
+    const cmds: Row[] = [...list.filter((c) => !modelCmds.includes(c)), ...more]
+      .filter((c) => every(c.label))
       .sort((a, b) => Number(!!a.status) - Number(!!b.status))
       .map((c) => ({ cmd: c }));
+    const accountRows: Row[] = !terms.length ? [] : accounts.filter((a) => every(a.key)).slice(0, 6)
+      .map((a) => ({ cmd: { id: `account-${a.folder}`, label: a.key, note: `${a.open} open · ${a.blocked} blocked`, group: 'Accounts', run: () => openCustomers(a.folder) } }));
+    const skillRows: Row[] = !terms.length ? [] : skills.filter((k) => every(`${k.name} ${k.description}`)).slice(0, 6)
+      .map((k) => ({ cmd: { id: `skill-${k.name}`, label: `/${k.name}`, note: k.description, group: 'Skills', run: () => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { prompt: `/${k.name} ` } })) } }));
     const chats: Row[] = all
       .filter((it) => terms.every((t) => it.hay.includes(t) || it.title.toLowerCase().includes(t)))
       .map((item) => ({ item }));
-    return [...cmds, ...chats];
-  }, [all, commands, q]);
+    return [...cmds, ...accountRows, ...skillRows, ...chats];
+  }, [all, commands, q, models, accounts, skills]);
   const noteRows = useMemo<Row[]>(() => notes.slice(0, 8).map((note) => ({ note })), [notes]); // board lane: vault rows always fit under the 50-row cap
 
   const [found, setFound] = useState<{ q: string; chats: SearchChat[]; total: number; failed?: boolean } | null>(null);
@@ -131,7 +148,7 @@ export function Palette({
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const query = q.trim();
-    if (!open || query.length < 3) { setFound(null); setSearching(false); return; }
+    if (!open || models || query.length < 3) { setFound(null); setSearching(false); return; }
     const controller = new AbortController();
     setSearching(true);
     const timer = setTimeout(() => {
@@ -141,16 +158,17 @@ export function Palette({
         .finally(() => { if (!controller.signal.aborted) setSearching(false); });
     }, 180);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [q, open, attempt]);
+  }, [q, open, attempt, models]);
   const searchFailed = !!found?.failed && found.q === q.trim() && !searching;
   const rows = useMemo<Row[]>(() => {
+    if (models) return shown;
     if (!found || found.q !== q.trim()) return [...shown.slice(0, 50 - noteRows.length), ...noteRows];
     // Two copies of one reply can share a preview; show each preview once per chat.
     // When the words name a command, the command is the answer; keep message hits to a few below it.
     const commandHit = shown.some((r) => r.cmd);
     const hits: Row[] = found.chats.filter((c) => !deleted.has(c.key)).flatMap((chat) => chat.hits.filter((h, i, all) => all.findIndex((x) => x.snippet === h.snippet) === i).slice(0, 2).map((hit) => ({ hit: { chat, hit } }))).slice(0, commandHit ? 4 : 14);
     return [...shown.slice(0, 50 - hits.length - noteRows.length), ...hits, ...noteRows];
-  }, [found, shown, noteRows, q, deleted]);
+  }, [found, shown, noteRows, q, deleted, models]);
 
   // When late results (message hits, vault rows) arrive for the same query, the highlight stays on its row.
   const picked = useRef<string | null>(null);
@@ -162,11 +180,13 @@ export function Palette({
   useEffect(() => { picked.current = rows[idx] ? rowKey(rows[idx]) : null; }, [idx]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     document.getElementById(`palette-opt-${idx}`)?.scrollIntoView({ block: 'nearest' });
-  }, [idx]);
+  }, [idx, rows.length]);
 
   const pick = (r: Row) => {
     if (r.cmd?.status) return;
-    if (r.cmd) {
+    if (r.cmd?.id === 'model-more') {
+      setModels(true); setQ(''); setIdx(0);
+    } else if (r.cmd) {
       onClose();
       r.cmd.run();
     } else if (r.note) {
@@ -211,7 +231,7 @@ export function Palette({
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={onKey}
-          placeholder="Search chats, messages, notes and commands"
+          placeholder={models ? 'Choose the default model' : 'Search chats, messages, notes, accounts, skills and commands'}
           role="combobox"
           aria-label="Command palette"
           aria-expanded="true"
@@ -222,7 +242,7 @@ export function Palette({
           className="w-full bg-transparent text-[length:var(--fs-title)] text-text outline-none focus-visible:underline focus-visible:decoration-[var(--focus-ring)] focus-visible:underline-offset-4 placeholder:text-text-3"
         />
       </div>
-      <ul ref={listRef} id="palette-list" role="listbox" aria-label="Results" className="max-h-[60vh] overflow-y-auto p-1">
+      <ul ref={listRef} id="palette-list" role="listbox" aria-label="Results" className="max-h-[var(--pal-list-max)] scroll-pb-2 overflow-y-auto p-1 pb-2">
         {rows.length === 0 && <li role="presentation" className="px-3 py-2 text-[length:var(--fs-body)] text-text-2">{searching ? 'Searching messages…' : searchFailed ? 'Message search failed.' : 'Nothing matches this search.'}</li>}
         {rows.map((r, i) => {
           const it = r.item;
@@ -259,7 +279,8 @@ export function Palette({
                 ) : r.cmd ? (
                   <div className="flex items-center gap-2.5 text-[length:var(--fs-title)] text-text">
                     {statusRow ? <Info size={14} className="shrink-0 text-text-3" aria-hidden /> : <Zap size={14} className="shrink-0 text-text-3" aria-hidden />}
-                    <span className="min-w-0 flex-1 truncate">{r.cmd.label}</span>
+                    <span className="min-w-0 truncate">{r.cmd.label}</span>
+                    <span className="min-w-0 flex-1 truncate text-[length:var(--fs-meta)] text-text-2">{r.cmd.note}</span>
                     {r.cmd.keys && !statusRow && <kbd className="nk-kbd ml-auto shrink-0">{formatKeys(r.cmd.keys)}</kbd>}
                   </div>
                 ) : r.note ? (

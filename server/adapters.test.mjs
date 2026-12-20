@@ -188,3 +188,11 @@ test("buildSpawnArgs and buildCodexArgs pass attachment dirs", () => {
   assert.ok(!resumed.includes("--add-dir"));
   assert.ok(resumed.includes(`sandbox_workspace_write.writable_roots=${JSON.stringify([dir])}`));
 });
+
+test("claude init passes skills and slash commands through", async () => {
+  const { parseLine } = await import("./claudeAdapter.mjs");
+  const [ev] = parseLine(JSON.stringify({ type: "system", subtype: "init", session_id: "s1", model: "m", skills: ["ceops-foreman"], slash_commands: ["compact"] }));
+  assert.deepEqual([ev.skills, ev.slashCommands], [["ceops-foreman"], ["compact"]]);
+  const [bare] = parseLine(JSON.stringify({ type: "system", subtype: "init", session_id: "s1" }));
+  assert.deepEqual([bare.skills, bare.slashCommands], [[], []]);
+});

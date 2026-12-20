@@ -21,6 +21,7 @@
 @import "./src/ui/boot.css";
 @import "./src/sidebar.css";
 @import "./src/projects/projects.css";
+@import "./src/customers/customers.css"; /* foreman lane */
 @import "./src/mascot/duck.css";
 @import "./src/canopy/timeline.css";
 @import "./src/canopies/canopies.css";

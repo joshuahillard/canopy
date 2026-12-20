@@ -10,7 +10,8 @@ import { crossSite } from "./httpGuard.mjs";
 import { fail } from "./http.mjs";
 import { platform } from "./platform.mjs";
 import { branches, checkout } from "./gitBranch.mjs";
-import { foremanAccounts } from "./foremanAccounts.mjs";
+import { foremanAccounts, foremanAccount, foremanFile } from "./foremanAccounts.mjs";
+import { foremanSkills } from "./foremanSkills.mjs";
 
 const MAX_LOGO = 2 * 1024 * 1024;
 const MAX_JSON = 100_000;
@@ -392,9 +393,16 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
   }
 
   async function route(req, res, url) {
-    if (req.method === "GET" && url.pathname === "/api/projects/foreman-accounts") {
+    if (req.method === "GET" && /^\/api\/projects\/foreman-(accounts|account|file|skills)$/.test(url.pathname)) {
       if (crossSite(req)) { res.writeHead(403); res.end(); return true; }
-      json(res, 200, foremanAccounts(url.searchParams.get("folder")));
+      const q = (k) => url.searchParams.get(k);
+      const kind = url.pathname.slice("/api/projects/foreman-".length);
+      const body = kind === "accounts" ? foremanAccounts(q("folder"))
+        : kind === "account" ? foremanAccount(q("folder"))
+        : kind === "file" ? foremanFile(q("folder"), q("path"))
+        : foremanSkills();
+      if (!body) { res.writeHead(404); res.end(); return true; }
+      json(res, 200, body);
       return true;
     }
     const m = /^\/api\/projects(?:\/([^/]+)(?:\/(logo|reveal|editor|branches))?)?$/.exec(url.pathname);

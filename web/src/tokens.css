@@ -100,3 +100,7 @@
 /* Work graph cues and motion (F5). --dur-panel and --dur-settle are shared with the Systems tab (DECISIONS Q7b). */
 :root { --dur-panel: var(--dur-base); --dur-settle: 600ms; --wg-fade-ms: 200ms; --wg-appear-ms: 160ms; --wg-attn-pulse: 2400ms; --wg-glow-24h: 0.5; --wg-glow-7d: 0.22; --wg-stale-a: 0.3; --wg-ring-w: 2px; --wg-panel-slide: 12px; --wg-attn: var(--amber); --wg-lens-w: 22rem; }
 @media (prefers-reduced-motion: reduce) { :root { --dur-panel: 0ms; --dur-settle: 0ms; --wg-fade-ms: 0ms; --wg-appear-ms: 0ms; --wg-attn-pulse: 0ms; } }
+
+/* foreman lane */
+/* Palette list height: the 60vh it had, held to what fits under the overlay's 12vh top gap and its search and footer rows, so the last row is never cut off. */
+:root { --pal-list-max: min(60vh, calc(88vh - 9rem)); }
