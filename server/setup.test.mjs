@@ -312,3 +312,9 @@ test("integrations: plain objects of plain values, size capped, kept across a re
   assert.deepEqual(createSetup({ file }).get().integrations, ok);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("integrations merge per connector, so one form keeps the other connectors and unshown keys", () => {
+  let c = applySetup(defaultConfig(), { integrations: { zen: { subdomain: "acme", gmailQuery: "x" }, g: { clientId: "a" } } });
+  c = applySetup(c, { integrations: { zen: { subdomain: "beta", redirectPort: 1234 } } });
+  assert.deepEqual(c.integrations, { zen: { subdomain: "beta", gmailQuery: "x", redirectPort: 1234 }, g: { clientId: "a" } });
+});

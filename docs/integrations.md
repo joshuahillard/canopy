@@ -6,6 +6,8 @@ How a connector reaches the Inbox, automation triggers and an OAuth sign-in. Git
 
 ```js
 {
+  // OAuth settings an admin fills in under Settings > Inbox when status reports configured:false. Saved to integrations.<id>. type: "text" | "secret" | "number".
+  adminFields: [{ key: "clientId", label: "Client ID", type: "text", required: true }],
   // Inbox source. The action returns { items: InboxItem[] }. Args: { state: "open" | "all", mine: boolean }.
   inbox: { action: "inbox", label: "Tickets" },
   // Item body and comments. Args: { id }. Returns InboxDetails (web/src/connectors/inboxModel.ts).

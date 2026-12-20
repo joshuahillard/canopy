@@ -23,6 +23,12 @@ test("zendesk connector is valid and declares its inbox and event", () => {
   assert.deepEqual([c.auth, c.fields, c.inbox, c.details, c.events], ["oauth", [], { action: "inbox", label: "Tickets" }, "details", { ticket_created: { label: "New ticket", action: "newItems" } }]);
 });
 
+test("zendesk and google define the admin settings their status asks for", async () => {
+  const { googleConnector } = await import("./google/index.mjs");
+  assert.deepEqual(zendeskConnector({ oauth: oauth() }).adminFields.map((f) => [f.key, f.type]), [["subdomain", "text"], ["clientId", "text"], ["redirectPort", "number"]]);
+  assert.deepEqual(googleConnector({ oauth: oauth() }).adminFields.map((f) => f.key), ["clientId", "clientSecret", "redirectPort", "gmailQuery"]);
+});
+
 test("status asks for admin settings, then reports the signed-in name", async () => {
   const c = zendeskConnector({ oauth: oauth(), fetch: fake(() => [200, { user: { id: 1, name: "Ana" } }]).fetch });
   for (const cfg of [{}, { subdomain: "acme" }, { clientId: "c" }, { subdomain: "Bad.Host", clientId: "c" }]) {

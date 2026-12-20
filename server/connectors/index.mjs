@@ -18,6 +18,8 @@ export function validate(c) {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(c.id)) return "id must be lowercase letters, digits and dashes";
   if (!AUTHS.includes(c.auth)) return "auth must be cli-login, token or oauth";
   if (!Array.isArray(c.fields) || c.fields.some((f) => !f || typeof f.key !== "string" || typeof f.label !== "string" || !["text", "secret"].includes(f.type))) return "fields are malformed";
+  // adminFields: the integrations.<id> settings an OAuth connector reads, filled in once by an admin when status reports configured:false.
+  if (c.adminFields !== undefined && (!Array.isArray(c.adminFields) || c.adminFields.some((f) => !f || typeof f.key !== "string" || !f.key || typeof f.label !== "string" || !["text", "secret", "number"].includes(f.type) || (f.required !== undefined && typeof f.required !== "boolean")))) return "adminFields are malformed";
   for (const fn of ["status", "signIn", "signOut"]) if (typeof c[fn] !== "function") return `${fn} must be a function`;
   if (c.env !== undefined && (!c.env || typeof c.env !== "object" || Object.values(c.env).some((k) => typeof k !== "string"))) return "env must map variable names to secret keys";
   if (!c.actions || typeof c.actions !== "object") return "actions must be an object";
@@ -121,7 +123,7 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
   async function view(c, refresh, device) {
     const accts = await Promise.all(accounts.list(c.id).map(async (a) => ({ ...a, status: await statusView(c, refresh, slotOf(c, a.id, device)) })));
     return {
-      id: c.id, name: c.name, icon: c.icon, group: c.group, auth: c.auth, fields: c.fields,
+      id: c.id, name: c.name, icon: c.icon, group: c.group, auth: c.auth, fields: c.fields, ...(c.adminFields && { adminFields: c.adminFields }),
       status: accts[0].status, accounts: accts, multiAccount: accounts.multi(c.id), ...(c.perDevice && { perDevice: true }),
       actions: Object.entries(c.actions).map(([name, a]) => ({ name, kind: a.kind, label: a.label })),
       ...(c.inbox && { inbox: c.inbox }), ...(c.details && { details: c.details }),
