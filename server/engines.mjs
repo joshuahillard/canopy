@@ -60,7 +60,7 @@ export async function probeHost(h, { exec = execText, runProbe = run, local = lo
   const os = firstLine(await exec("ssh", [...SSH, "--", h.ssh, "uname -s"]));
   if (os !== "Darwin" && os !== "Linux") return runProbe(probeArgs(h, local));
   const overSsh = (cmd, args) => exec("ssh", [...SSH, "--", h.ssh, [cmd, ...args].map(shQuote).join(" ")]);
-  return probePosix({ exec: overSsh, plat: makePlatform({ platform: os === "Darwin" ? "darwin" : "linux" }) });
+  return probePosix({ exec: overSsh, exists: () => false, plat: makePlatform({ platform: os === "Darwin" ? "darwin" : "linux" }) });
 }
 
 const firstLine = (t) => String(t ?? "").split(/\r?\n/).find((l) => l.trim())?.trim() ?? "";
@@ -79,11 +79,19 @@ export async function claudeInstalls({ exec = execText, plat = platform, exists 
   }));
 }
 
-export async function probePosix({ exec = execText, plat = platform } = {}) {
+const semver = (s) => String(s).match(/\d+\.\d+\.\d+/)?.[0].split(".").map(Number);
+const newer = (a, b) => { const x = semver(a.version), y = semver(b.version); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+
+export async function probePosix({ exec = execText, plat = platform, exists = fs.existsSync } = {}) {
   const where = async (name) => { const [c, a] = plat.whichCommand(name); return firstLine(await exec(c, a)); };
   const r = {};
-  const claude = await where("claude");
-  if (claude) r.claude = { path: claude, version: firstLine(await exec(claude, ["--version"])) };
+  // With two installs the login shell may pick the old one while `claude update` updates the other, so run the newest.
+  const best = (await claudeInstalls({ exec, plat, exists })).filter((c) => semver(c.version)).reduce((a, c) => (!a || newer(c, a) ? c : a), null);
+  if (best) r.claude = best;
+  else {
+    const claude = await where("claude");
+    if (claude) r.claude = { path: claude, version: firstLine(await exec(claude, ["--version"])) };
+  }
   const codex = await where("codex");
   if (codex) {
     let models = [];
