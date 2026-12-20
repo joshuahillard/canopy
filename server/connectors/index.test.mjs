@@ -315,3 +315,20 @@ test("validate checks inbox, details and events against actions; view and ctx ex
   assert.deepEqual(await c.action("zen", "list"), { subdomain: "acme" });
   t.cleanup();
 });
+
+test("validate checks adminFields; they reach the view, and saved integrations reach ctx.config", async () => {
+  const base = { id: "a", name: "n", icon: "i", group: "g", auth: "oauth", fields: [], status() {}, signIn() {}, signOut() {}, actions: {} };
+  const field = { key: "clientId", label: "Client ID", type: "text", required: true };
+  assert.equal(validate({ ...base, adminFields: [field, { key: "p", label: "Port", type: "number" }] }), null);
+  for (const bad of ["x", [null], [{ ...field, type: "bool" }], [{ ...field, key: "" }], [{ ...field, required: "yes" }]]) assert.match(validate({ ...base, adminFields: bad }), /adminFields/);
+  const t = setup();
+  t.mk("a", "z", `export default { id: "z", name: "Z", icon: "x", group: "Tools", auth: "oauth", fields: [], adminFields: [{ key: "subdomain", label: "Subdomain", type: "text", required: true }],
+    status: (ctx) => ctx.config.subdomain ? { installed: true, signedIn: false, detail: "" } : { installed: true, signedIn: false, configured: false, detail: "Ask" }, signIn() {}, signOut() {}, actions: {} };`);
+  let cfg = {};
+  const c = createConnectors({ dirs: [path.join(t.tmp, "a")], secrets, platform: linux, integrations: () => cfg });
+  const row = async () => (await c.list(true)).find((v) => v.id === "z");
+  assert.deepEqual([(await row()).adminFields.map((f) => f.key), (await row()).status.configured], [["subdomain"], false]);
+  cfg = { z: { subdomain: "acme" } };
+  assert.equal((await row()).status.configured, undefined);
+  t.cleanup();
+});

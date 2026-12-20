@@ -54,6 +54,11 @@ export function zendeskConnector({ fetch = globalThis.fetch, oauth = zendeskOaut
 
   return {
     id: "zendesk", name: "Zendesk", icon: "zendesk", group: "Tools", auth: "oauth", fields: [],
+    adminFields: [
+      { key: "subdomain", label: "Subdomain", type: "text", required: true },
+      { key: "clientId", label: "Client ID", type: "text", required: true },
+      { key: "redirectPort", label: "Redirect port", type: "number", required: true },
+    ],
     inbox: { action: "inbox", label: "Tickets" }, details: "details",
     events: { ticket_created: { label: "New ticket", action: "newItems" } },
 

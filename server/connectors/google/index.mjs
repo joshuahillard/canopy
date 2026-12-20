@@ -65,6 +65,12 @@ export function googleConnector({ fetch = globalThis.fetch, oauth = googleOauth,
 
   return {
     id: "google", name: "Google", icon: "google", group: "Tools", auth: "oauth", fields: [],
+    adminFields: [
+      { key: "clientId", label: "Client ID", type: "text", required: true },
+      { key: "clientSecret", label: "Client secret", type: "secret" },
+      { key: "redirectPort", label: "Redirect port", type: "number", required: true },
+      { key: "gmailQuery", label: "Gmail search", type: "text" },
+    ],
     inbox: { action: "inbox", label: "Mail and meetings" }, details: "details",
     events: {
       email_received: { label: "New email", action: "newEmail" },

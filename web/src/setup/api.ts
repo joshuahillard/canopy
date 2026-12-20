@@ -9,7 +9,7 @@ export interface SetupConfig {
   correctionsQueue: string | null;
   configPath: string;
 }
-export type SetupPatch = Partial<Pick<SetupConfig, 'user' | 'setupDone' | 'machines' | 'correctionsQueue'>>;
+export type SetupPatch = Partial<Pick<SetupConfig, 'user' | 'setupDone' | 'machines' | 'correctionsQueue'>> & { integrations?: Record<string, Record<string, string | number | boolean>> };
 
 export type StorageId = 'icloud' | 'gdrive' | 'dropbox' | 'onedrive' | 'local';
 export interface StorageApp { id: StorageId; label: string; path: string; found: boolean }
