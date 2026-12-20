@@ -95,10 +95,9 @@ test("POSIX probe runs the newest of two installs and finds an nvm-only install 
   const ver = { "/old/bin/claude": "2.1.75 (Claude Code)\n", "/n/bin/claude": "2.1.323 (Claude Code)\n" };
   const exec = async (cmd, args) => cmd === "/bin/sh" ? (args[1].startsWith("which -a") ? "/old/bin/claude\n/n/bin/claude\n" : "/old/bin/claude\n") : ver[cmd] ?? null;
   assert.equal(JSON.parse(await probePosix({ exec, plat })).claude.path, "/n/bin/claude");
-  const nvm = makePlatform({ platform: "linux", env: { NVM_DIR: "/nvm" }, home: "/h", hostname: "box", exists: (f) => f === "/nvm/versions/node/v22.1.0/bin" });
-  nvm.cliDirs = () => ["/nvm/versions/node/v22.1.0/bin/claude"];
+  plat.cliDirs = () => ["/nvm/versions/node/v22.1.0/bin/claude"];
   const only = async (cmd) => cmd === "/nvm/versions/node/v22.1.0/bin/claude" ? "2.1.323 (Claude Code)\n" : null;
-  const r = JSON.parse(await probePosix({ exec: only, plat: nvm, exists: () => true }));
+  const r = JSON.parse(await probePosix({ exec: only, plat, exists: () => true }));
   assert.equal(r.claude.path, "/nvm/versions/node/v22.1.0/bin/claude");
 });
 
