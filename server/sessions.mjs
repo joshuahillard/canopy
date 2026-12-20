@@ -13,10 +13,11 @@ import { sshCommand, SSH_OPTS } from "./handoff.mjs";
 import { handoffBrief } from "./modelHandoff.mjs";
 import { fail } from "./http.mjs";
 import { LIVE, launch, checkTuning, defaultTitle } from "./sessionHelpers.mjs";
+import { validId } from "./linearDrafts.mjs";
 import { save, readLog, loadLog, metaPath, logPath } from "./sessionLog.mjs";
 import { buildClaudeUserMessage, codexStdinPrompt, codexImagePaths, cursorStdinPrompt } from "./attachmentDelivery.mjs";
 
-export function createSessionManager({ dir, command, env, engineCommands = {}, autoResume = true, machines = () => [], spawnFn = spawn, accounts = sharedAccounts(), connectorEnv = () => ({}), connectorEnvNames = () => [], attachments } = {}) {
+export function createSessionManager({ dir, command, env, engineCommands = {}, autoResume = true, machines = () => [], spawnFn = spawn, accounts = sharedAccounts(), connectorEnv = () => ({}), connectorEnvNames = () => [], attachments, onTurnEnd } = {}) {
   const cmd = command?.length ? command : cliCommand("claude");
   const sessions = new Map();
   // Exits of removed sessions, so shutdown still waits for their processes.
@@ -88,6 +89,14 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     const full = { seq: ++s.seq, ts: new Date().toISOString(), ...event };
     log.push(full);
     s.meta.last = full.ts;
+    if (onTurnEnd) {
+      if (event.type === "tool_use" || event.type === "tool_result") (s.turnEvents ??= []).push(event);
+      else if (event.type === "result") {
+        const events = s.turnEvents ?? [];
+        s.turnEvents = [];
+        if (!event.isError) Promise.resolve().then(() => onTurnEnd({ sessionId: s.meta.id, events })).catch(() => {});
+      }
+    }
     try {
       fs.mkdirSync(dir, { recursive: true });
       fs.appendFileSync(logPath(dir, s.meta.id), JSON.stringify(full) + "\n");
@@ -717,16 +726,22 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
 
     update(id, patch) {
       const s = need(id);
-      if (Object.keys(patch).some((key) => !["title", "model", "mode", "effort", "fast"].includes(key))) throw fail(400, "unknown session field");
+      if (Object.keys(patch).some((key) => !["title", "model", "mode", "effort", "fast", "linearIssue"].includes(key))) throw fail(400, "unknown session field");
       if (Object.hasOwn(patch, "model") && !validModel(patch.model)) throw fail(400, "invalid model");
       if (Object.hasOwn(patch, "model") && engineOf(patch.model) !== engineOf(s.meta.model)) throw fail(400, "model belongs to another engine");
       if (Object.hasOwn(patch, "mode") && !SESSION_MODES.includes(patch.mode)) throw fail(400, "invalid mode");
       checkTuning(patch);
+      if (Object.hasOwn(patch, "linearIssue") && patch.linearIssue !== null && !validId(patch.linearIssue?.id)) throw fail(400, "invalid linear issue");
       if (Object.hasOwn(patch, "title") && (typeof patch.title !== "string" || !patch.title.trim())) throw fail(400, "title is required");
       if (Object.hasOwn(patch, "model")) s.meta.model = patch.model;
       if (Object.hasOwn(patch, "mode")) s.meta.mode = patch.mode;
       if (Object.hasOwn(patch, "effort")) s.meta.effort = patch.effort || null;
       if (Object.hasOwn(patch, "fast")) s.meta.fast = !!patch.fast;
+      if (Object.hasOwn(patch, "linearIssue")) {
+        const i = patch.linearIssue;
+        if (i) s.meta.linearIssue = { id: i.id, identifier: String(i.identifier ?? "").slice(0, 40), title: String(i.title ?? "").slice(0, 300), url: String(i.url ?? "").slice(0, 500) };
+        else delete s.meta.linearIssue;
+      }
       if (Object.hasOwn(patch, "title")) {
         s.meta.title = patch.title.trim();
         s.meta.renamed = true;

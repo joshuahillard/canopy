@@ -6,6 +6,7 @@ import { BrandLogo } from '../logos';
 import { setMark, useChatMarks } from '../qol/chatMarks';
 import type { LinkedIssue } from '../qol/chatMarks';
 import { runAction, useConnectors } from './api';
+import { request } from '../request';
 import { safeHref } from '../safeHref';
 import { linearComment } from './linearComment';
 import { pickIssue } from './linearPick';
@@ -15,13 +16,14 @@ type Issue = LinkedIssue & { state?: string; stateType?: string };
 type Message = { mine: boolean; text: string };
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
+const sentLinks = new Set<string>();
 const picks = new Map<string, Picked<Issue>>();
 
 const exact = async (key: string) => (await runAction<{ issues: Issue[] }>('linear', 'issues', { query: key })).issues.find((i) => i.identifier === key) ?? null;
 
 /** Chat header button: comment on the Linear issue this chat is about (linked, branch, chat text or title). The comment is drafted from the chat in the shape
  *  of your recent comments on that issue's team, and posts only from the preview. Hidden until Linear is connected. */
-export function ChatLinearButton({ sessionKey, branch, messages, title }: { sessionKey: string; branch?: string; messages: Message[]; title?: string }) {
+export function ChatLinearButton({ sessionKey, liveId, branch, messages, title }: { sessionKey: string; liveId?: string | null; branch?: string; messages: Message[]; title?: string }) {
   const texts = messages.map((m) => m.text).reverse();
   const { list } = useConnectors();
   const linked = useChatMarks()[sessionKey]?.linear;
@@ -39,8 +41,18 @@ export function ChatLinearButton({ sessionKey, branch, messages, title }: { sess
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected, sessionKey, linked?.id, branch, title, textKey]);
-  if (!connected) return null;
   const target: Picked<Issue> | null = linked ? { issue: linked, source: 'linked' } : picked;
+  // The server drafts a comment when this chat finishes a step, so it needs the issue this button resolved.
+  const issue = target?.issue;
+  useEffect(() => {
+    if (!liveId || !issue) return;
+    const { id, identifier, title, url } = issue;
+    const sent = `${liveId}:${id}`;
+    if (sentLinks.has(sent)) return;
+    sentLinks.add(sent);
+    void request(`/api/sessions/${encodeURIComponent(liveId)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ linearIssue: { id, identifier, title, url } }) }).catch(() => sentLinks.delete(sent));
+  }, [liveId, issue?.id]);
+  if (!connected) return null;
   const label = target ? `Comment on ${target.issue.identifier}` : 'Link a Linear issue';
   return <>
     <Button variant="ghost" onClick={() => setOpen(target ? 'preview' : 'pick')} title={target ? `${target.issue.title} (${target.source === 'linked' ? 'linked' : `found from ${target.source}`})` : label} aria-label={label}>
