@@ -28,10 +28,10 @@ const secrets = {
   remove: async (s, a) => store.delete(`${s}/${a}`),
 };
 
-function call(h, method, url, body) {
+function call(h, method, url, body, local) {
   return new Promise((resolve) => {
     const json = (_res, code, obj) => resolve({ code, body: obj });
-    const handled = h.handle({ method, body }, {}, new URL(url, "http://x"), { json, readBody: (req, _r, cb) => cb(req.body ?? {}) });
+    const handled = h.handle({ method, body }, {}, new URL(url, "http://x"), { json, local, readBody: (req, _r, cb) => cb(req.body ?? {}) });
     if (!handled) resolve({ handled: false });
   });
 }
@@ -330,5 +330,17 @@ test("validate checks adminFields; they reach the view, and saved integrations r
   assert.deepEqual([(await row()).adminFields.map((f) => f.key), (await row()).status.configured], [["subdomain"], false]);
   cfg = { z: { subdomain: "acme" } };
   assert.equal((await row()).status.configured, undefined);
+  t.cleanup();
+});
+
+test("a localOnly action refuses callers that are not on this PC", async () => {
+  const t = setup();
+  t.mk("a", "alpha", good("alpha").replace("look: {", 'look: { localOnly: true,'));
+  const c = createConnectors({ dirs: [path.join(t.tmp, "a")], secrets, platform: linux });
+  for (const local of [undefined, false]) {
+    const r = await call(c, "POST", "/api/connectors/alpha/actions/look", {}, local);
+    assert.equal(r.code, 403);
+  }
+  assert.deepEqual((await call(c, "POST", "/api/connectors/alpha/actions/look", { x: 1 }, true)).body, { a: { x: 1 } });
   t.cleanup();
 });

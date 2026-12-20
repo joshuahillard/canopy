@@ -196,7 +196,7 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
       .map((c) => syncEnv(c, slotOf(c, c.id, device))));
   }
 
-  function handle(req, res, url, { json, readBody, device }) {
+  function handle(req, res, url, { json, readBody, device, local }) {
     const u = typeof url === "string" ? new URL(url, "http://x") : url;
     const m = /^\/api\/connectors(?:\/([^/]+)(?:\/(signin|signout|accounts(?:\/([^/]+))?|actions\/([^/]+)))?)?$/.exec(u.pathname);
     const fail = (err) => json(res, err.status ?? 500, { error: err.message });
@@ -223,6 +223,7 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
     run1(async () => {
       await loaded;
       if (!connectors.has(id)) return json(res, 404, { error: "unknown connector" });
+      if (name && connectors.get(id).actions?.[name]?.localOnly && local !== true) return json(res, 403, { error: "This action runs only on the PC that runs Canopy." });
       readBody(req, res, (body) => run1(async () => {
         if (verb === "signin") {
           if (!signIn(id, body, device)) return json(res, 409, { error: "sign-in already running" });
