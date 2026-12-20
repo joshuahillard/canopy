@@ -6,7 +6,7 @@ export type InboxTab = string;
 interface InboxRoute { open: boolean; tab: InboxTab }
 
 // A connector tab in the URL counts once the connector list has loaded; until then it falls back to the previous tab.
-const isTab = (v: string | null): v is InboxTab => v === 'github' || v === 'linear' || !!inboxConnectors(connectorStore().list).find((c) => c.id === v);
+const isTab = (v: string | null): v is InboxTab => v === 'attention' || v === 'github' || v === 'linear' || !!inboxConnectors(connectorStore().list).find((c) => c.id === v);
 
 export function legacyInboxTab(search: string): InboxTab | null {
   const p = new URLSearchParams(search);
@@ -28,7 +28,8 @@ const urlFor = (tab: InboxTab) => `?view=inbox&tab=${tab}`;
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
 
-let route: InboxRoute = { open: false, tab: 'github' };
+// Attention is the one list of everything that needs Josh, so the Inbox opens on it.
+let route: InboxRoute = { open: false, tab: 'attention' };
 let nav = 0; // bumps on every navigation so a late tab resolution can tell it is stale
 if (typeof window !== 'undefined') {
   const legacy = legacyInboxTab(location.search);

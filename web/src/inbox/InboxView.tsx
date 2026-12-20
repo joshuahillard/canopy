@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, CheckCheck, ChevronLeft, ExternalLink, Mail, RefreshCw, Search } from 'lucide-react';
+import { Bell, CalendarDays, CheckCheck, ChevronLeft, ExternalLink, Mail, RefreshCw, Search } from 'lucide-react';
 import { fetchInboxDetails, fetchLinearDrafts, fetchInboxItems, githubPrAction, githubRepos, inboxAuthError, inboxConnectors, linearTeams, loadConnectors, useConnectors } from '../connectors/api';
 import { ConnectorIcon } from '../connectors/ConnectorIcon';
 import { SignInPanel, useSignIn } from '../connectors/useSignIn';
@@ -21,6 +21,8 @@ import { DraftCard, InboxLabelChip, InboxMiniCard, kindLabel, statusIcon } from 
 import { InboxProviderMark, PROVIDER_NAMES } from './InboxProviderMark';
 import { inboxAgentPrompt, inboxAskPrompt } from './model/inboxAsk';
 import type { InboxTab } from './route';
+import { useNotifications } from '../notify/api';
+import { AttentionTab, attentionCount } from '../notify/AttentionTab';
 import { BP_PHONE, useViewportWidth } from '../layout';
 
 // Below this viewport width the three day columns do not fit, so the single list shows.
@@ -155,7 +157,10 @@ function Detail({ item, onChanged }: { item: InboxItem; onChanged: () => void })
   );
 }
 
-export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) => void }) {
+type InboxProps = { tab: InboxTab; onTab: (t: InboxTab) => void };
+
+export function InboxPage({ tab, onTab }: InboxProps) {
+  const notify = useNotifications();
   const id = tab;
   const { list, error: listError, reload: reloadList } = useConnectors();
   const connectorSignIn = useSignIn(id, () => { void loadConnectors(true, true); setReload((n) => n + 1); });
@@ -278,8 +283,12 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
   const draftCards = draftRows.map((d) => <DraftCard key={inboxKey(d)} item={d} active={current ? inboxKey(d) === inboxKey(current) : false} posted={postedUrls[d.id]?.url} onSelect={() => setSelected(inboxKey(d))} />);
 
   // Five labelled tabs overflow the list panel, so only the open tab keeps its name; the others show their logo and name it on hover.
-  const tabs = useMemo(() => [{ id: 'github', name: 'GitHub' }, { id: 'linear', name: 'Linear' }, ...inboxConnectors(list)]
-    .map((c) => ({ value: c.id, label: c.name, iconOnly: c.id !== id, icon: ({ size }: { size?: number }) => <ConnectorIcon id={c.id} icon="" size={size} /> })), [list, id]);
+  const attention = attentionCount(notify.list);
+  const tabs = useMemo(() => [
+    { value: 'attention', label: attention ? `Attention ${attention}` : 'Attention', iconOnly: false, icon: ({ size }: { size?: number }) => <Bell size={size} aria-hidden /> },
+    ...[{ id: 'github', name: 'GitHub' }, { id: 'linear', name: 'Linear' }, ...inboxConnectors(list)]
+      .map((c) => ({ value: c.id, label: c.name, iconOnly: c.id !== id, icon: ({ size }: { size?: number }) => <ConnectorIcon id={c.id} icon="" size={size} /> })),
+  ], [list, id, notify, attention]);
   const source = <>
     <Segmented label="Inbox source" value={id} onChange={onTab} options={tabs} />
     <InboxConnectMenu />
@@ -307,6 +316,8 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
         : <div className="grid h-full place-items-center text-[var(--text-2)]">Pick an item to read it.</div>}
     </Panel>
   );
+
+  if (id === 'attention') return <AttentionTab source={source} notify={notify} />;
 
   if (day) return (
     <main id="main" tabIndex={-1} aria-label="Inbox" className="relative isolate flex h-full flex-col p-[var(--space-6)]">
