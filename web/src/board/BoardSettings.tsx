@@ -113,11 +113,13 @@ export function BoardSection({ onOpenBoard }: { onOpenBoard: (path: string) => v
           ? <Hint>No projects found yet. Start a chat, then refresh.</Hint>
           : <>
             <Hint>Projects found in your chats, which can differ from the sidebar list. Turn on to create a board for that project.</Hint>
-            {names.map((n) => (
-              <Row key={n} label={n}>
-                <Switch on={!skip.includes(n)} label={`Include ${n}`} onChange={(on) => setProject(n, on)} />
-              </Row>
-            ))}
+            <div className="st-scroll">
+              {names.map((n) => (
+                <Row key={n} label={n}>
+                  <Switch on={!skip.includes(n)} label={`Include ${n}`} onChange={(on) => setProject(n, on)} />
+                </Row>
+              ))}
+            </div>
           </>}
       </Field>
 

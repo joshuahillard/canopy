@@ -96,6 +96,7 @@ test('Settings > Inbox holds the GitHub and Linear sign-in; Archive lists archiv
   await expect(page.getByText('No archived projects.')).toBeVisible();
   await expect(page.getByRole('switch', { name: 'List archived items in the sidebar' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Starred chats' })).toBeVisible();
+  await expect(page.locator('.pv-card.cg-glass')).toHaveCount(0);
 });
 
 test('old linear and github links open the Inbox sign-in in Settings', async ({ page }) => {

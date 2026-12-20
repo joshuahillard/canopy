@@ -582,7 +582,7 @@ export function Sidebar(p: {
               {(navCompact || appsOpen) && (
                 <div className={navCompact ? 'aw-nav-stack' : 'aw-nav-nest'} data-nav-group="apps">
                   {item('dashboard', LayoutDashboard, 'Dashboard', p.onDashboard)}
-                  {APPS.map((a) => item(a.id, a.icon, a.label, a.open, a.id === 'infra' ? { badge: infraAttention.systems + infraAttention.graph } : undefined))}
+                  {APPS.map((a) => item(a.id, a.icon, a.label, a.open, a.id === 'infra' ? { badge: infraAttention.systems } : undefined))}
                 </div>
               )}
             </>}

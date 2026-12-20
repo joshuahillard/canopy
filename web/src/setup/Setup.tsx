@@ -151,7 +151,7 @@ function SetupForm({ cfg, firstDetect, onNext, onSkip }: { cfg: SetupConfig; fir
                     <span className={`su-dot ${c.status.installed ? 'is-on' : ''}`} aria-hidden="true" />
                     <span className="text-text">{c.name}</span>
                     <span className="su-ver">{readSettings().providers?.maskEmails ? maskEmail(statusText(c.status)) : statusText(c.status)}</span>
-                    {!c.status.installed && INSTALL_URL[c.id] && <a className="text-[12px] underline" href={INSTALL_URL[c.id]} target="_blank" rel="noreferrer">How to install {c.name}</a>}
+                    {!c.status.installed && INSTALL_URL[c.id] && <a className="nk-btn nk-btn-ghost" href={INSTALL_URL[c.id]} target="_blank" rel="noreferrer">How to install {c.name}</a>}
                     {c.status.installed && !c.status.signedIn && (
                       <Button disabled={!!c.status.pending} onClick={() => { void signInConnector(c.id).then(() => reloadConnectors(), (e) => setErr(message(e))); }}>{c.status.pending ? 'Signing in' : 'Sign in'}</Button>
                     )}
@@ -234,7 +234,7 @@ export function HealthPage({ embedded }: { embedded?: boolean } = {}) {
     <div className={embedded ? undefined : 'hl-page'}>
       <div className={embedded ? 'flex flex-col gap-4' : 'hl-wrap'}>
         {embedded
-          ? <div className="flex items-center justify-between gap-3"><p className="text-[12px] text-text-2">{checked}</p><Button icon={RefreshCw} onClick={retry}>Refresh</Button></div>
+          ? <div className="st-row"><p className="text-[12px] text-text-2">{checked}</p><Button icon={RefreshCw} onClick={retry}>Refresh</Button></div>
           : <PageHeader title="Health" subtitle={checked} actions={<Button icon={RefreshCw} onClick={retry}>Refresh</Button>} />}
         {error && !data && <Failed error={error} onRetry={retry} />}
         {!error && !data && <Skeleton rows={5} label="Checking the server" />}
@@ -268,20 +268,24 @@ function ProblemItem({ p, onChanged }: { p: HealthProblem; onChanged: () => void
     setBusy(false);
   };
   return (
-    <li className="hl-row" style={{ alignItems: 'start' }}>
+    <li className="hl-row" style={{ alignItems: 'start', gridTemplateColumns: '12px minmax(0, 1fr)' }}>
       <span className="hl-dot" style={{ background: DOT[p.severity], marginTop: 5 }} aria-hidden="true" />
       <span className="min-w-0">
-        <span className="hl-name">{p.title}</span>
-        <span className="block hl-meta"><span className="sr-only">{SEVERITY[p.severity]}. </span>{SEVERITY[p.severity]} · {p.where}</span>
+        <span className="flex items-center justify-between gap-3">
+          <span className="min-w-0">
+            <span className="hl-name">{p.title}</span>
+            <span className="block hl-meta"><span className="sr-only">{SEVERITY[p.severity]}. </span>{SEVERITY[p.severity]} · {p.where}</span>
+          </span>
+          <span className="flex flex-none items-center gap-2">
+            {act && <Button disabled={busy} onClick={run}>{busy ? 'Working...' : act.label}</Button>}
+            {p.fix.settings && <Button onClick={() => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: p.fix.settings }))}>Open settings</Button>}
+          </span>
+        </span>
         {p.evidence.length > 0 && <ul className="m-0 mt-1 list-none p-0 hl-meta">{p.evidence.map((e, i) => <li key={i} className="hl-path" style={PATH_STYLE}>{e}</li>)}</ul>}
         <span className="mt-1 block text-[13px] text-text-2">Impact: {p.impact}</span>
         <span className="mt-1 block text-[13px]">Fix: {p.fix.text}</span>
         {p.fix.command && <code className="mt-1 block select-all overflow-x-auto rounded-[var(--radius-s)] px-2 py-1 text-[12px]" style={{ background: 'var(--hover, rgba(127,127,127,.12))' }}>{p.fix.command}</code>}
         {err && <span role="alert" className="mt-1 block text-[13px] text-stale">{err}</span>}
-      </span>
-      <span className="flex flex-col items-end gap-2">
-        {act && <Button disabled={busy} onClick={run}>{busy ? 'Working...' : act.label}</Button>}
-        {p.fix.settings && <Button onClick={() => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: p.fix.settings }))}>Open settings</Button>}
       </span>
     </li>
   );

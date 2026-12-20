@@ -136,7 +136,7 @@ function AppUpdateCard({ current }: { current: string }) {
         <div className="up-main">
           <div className="up-row" style={{ padding: 0 }}>
             <ConnectorIcon id="github" icon="github" />
-            <span className="up-label" style={{ whiteSpace: 'normal' }}>Sign in to GitHub to get Canopy updates</span>
+            <span className="up-label">Sign in to GitHub to get Canopy updates</span>
           </div>
           <SignInPanel label="Sign in to GitHub" phase={si.phase} error={si.error} prompt={si.prompt} onClick={() => void si.start()} />
         </div>
@@ -150,8 +150,8 @@ function AppUpdateCard({ current }: { current: string }) {
       <div className="up-main">
         <div className="up-body">
           <span className="up-title">Update available</span>
-          {state.status === 'updating' ? <span className="up-sub is-wrap">Updating to {doc.version}. Canopy restarts when it is done.</span>
-            : state.status === 'stalled' ? <span className="up-sub is-wrap">Update to {doc.version} did not start</span>
+          {state.status === 'updating' ? <span className="up-sub">Updating to {doc.version}. Canopy restarts when it is done.</span>
+            : state.status === 'stalled' ? <span className="up-sub">Update to {doc.version} did not start</span>
             : <span className="up-sub">Canopy {current} → {doc.version}{sub ? ` · ${sub}` : ''}</span>}
         </div>
         <div className="up-actions">

@@ -244,6 +244,7 @@ function Ready({ payload, model, refetch }: { payload: WorkGraphPayload; model: 
               ))}
             </ul>
           )}
+          {searching && nav.q.trim() && results.length === 0 && <p className="wg-hits wg-nohits cg-glass-sm" role="status">No notes match &ldquo;{nav.q.trim()}&rdquo;</p>}
         </div>
         <IconButton icon={Plus} label="Zoom in" onClick={() => controls.current?.zoomBy(1.4)} />
         <IconButton icon={Minus} label="Zoom out" onClick={() => controls.current?.zoomBy(1 / 1.4)} />
@@ -272,6 +273,7 @@ function Ready({ payload, model, refetch }: { payload: WorkGraphPayload; model: 
           )}
         </div>
       )}
+      {drawer && segment && <FlowList model={model} segment={segment} onClose={() => setSegment(null)} onDay={g.setDay} />}
       {drawer ? (
         <div className="wg-drawer cg-glass">
           <section className="wg-dsec wg-dsec-heat">
@@ -281,11 +283,6 @@ function Ready({ payload, model, refetch }: { payload: WorkGraphPayload; model: 
           <section className="wg-dsec wg-dsec-flow">
             <div className="wg-panel-h">Ask to shipped<span>same session, last year</span></div>
             <FlowSankey flow={payload.flow} active={segment} onSegment={setSegment} />
-            {segment && (
-              <div className="wg-flowlist">
-                <FlowList model={model} segment={segment} onClose={() => setSegment(null)} onDay={g.setDay} />
-              </div>
-            )}
           </section>
           <IconButton className="wg-collapse" icon={ChevronDown} label="Hide year and flow" onClick={() => setDrawer(false)} />
         </div>

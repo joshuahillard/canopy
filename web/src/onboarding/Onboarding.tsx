@@ -24,16 +24,20 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const next = () => setStep((n) => n + 1);
 
   return (
-    <main id="main" tabIndex={-1} className="su-page outline-none">
-      <div className="su-card">
+    <main id="main" tabIndex={-1} className="su-page relative isolate outline-none">
+      <div className="dg-field-pin !absolute !-z-10 inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
+      <div className="su-card glass">
         <header className="su-head">
           <div className="ob-top">
             <CanopyMark size={28} sprout />
-            {step < 4 && step !== 1 && <button type="button" className="ob-skip" onClick={() => void finish()}>Skip setup</button>}
+            {step < 4 && step !== 1 && <Button variant="ghost" onClick={() => void finish()}>Skip setup</Button>}
           </div>
-          <ol className="ob-dots" aria-label={`Step ${step + 1} of ${TITLES.length}`}>
-            {TITLES.map((t, i) => <li key={t} className={i === step ? 'is-now' : i < step ? 'is-past' : ''} aria-current={i === step ? 'step' : undefined}><span className="sr-only">{t}</span></li>)}
-          </ol>
+          <div className="ob-progress">
+            <ol className="ob-dots">
+              {TITLES.map((t, i) => <li key={t} className={i === step ? 'is-now' : i < step ? 'is-past' : ''} aria-current={i === step ? 'step' : undefined}><span className="sr-only">{t}</span></li>)}
+            </ol>
+            <span className="ob-step-text">Step {step + 1} of {TITLES.length}</span>
+          </div>
           <h1>{TITLES[step]}</h1>
         </header>
         {step === 0 && <Welcome onNext={next} />}
@@ -45,7 +49,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
             {made.length > 0
               ? <div className="flex flex-col gap-2"><p className="text-[length:var(--fs-body)] text-text-2">Made for you:</p><ul className="ob-made">{made.map((m) => <li key={m}>{m}</li>)}</ul></div>
               : <p className="text-[length:var(--fs-body)] text-text-2">Your folder is linked.</p>}
-            <div className="su-actions"><span /><Button variant="primary" onClick={() => void finish()}>Open Canopy</Button></div>
+            <div className="su-actions"><Button variant="primary" onClick={() => void finish()}>Open Canopy</Button></div>
           </>
         )}
         {err && <p role="alert" className="text-[length:var(--fs-body)] text-stale">{err}</p>}

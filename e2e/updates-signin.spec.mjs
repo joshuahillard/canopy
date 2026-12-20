@@ -50,6 +50,7 @@ test('update card: sign in once, show the code, and disappear after success', as
   await stub(page, state);
   await page.goto(`${base}/`);
   await expect(card(page)).toContainText('Sign in to GitHub to get Canopy updates');
+  expect(await card(page).locator('.up-label').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(13);
   const btn = card(page).getByRole('button', { name: 'Sign in to GitHub' });
   await btn.click();
   await expect(card(page)).toContainText('Waiting for browser…');

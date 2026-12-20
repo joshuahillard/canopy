@@ -45,7 +45,7 @@ export function Heatmap({ heat, selected, onDay, enabled }: { heat: HeatDay[]; s
   return (
     <div className="wg-hm">
       <div className="wg-hm-wrap">
-        <div className="wg-hm-days" aria-hidden><span>Mon</span><span>Wed</span><span>Fri</span></div>
+        <div className="wg-hm-days" aria-hidden>{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => <span key={d}>{d}</span>)}</div>
         <div className="wg-hm-main">
           <div className="wg-hm-months" aria-hidden>{months.map((m) => <span key={m.col} style={{ gridColumn: m.col + 1 }}>{m.label}</span>)}</div>
           <div className="wg-hm-grid" role="group" aria-label={`Activity in the last year, ${plural(total, 'event')}`}>

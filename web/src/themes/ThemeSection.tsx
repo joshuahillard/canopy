@@ -100,15 +100,17 @@ export function ThemeSection() {
 
   const mode = currentMode();
   const working = busy === 'make' || busy === 'tweak';
+  const makeWhy = busy ? 'Wait for the current step to finish.' : !prompt.trim() ? 'Describe the look first.' : '';
+  const installWhy = busy ? 'Wait for the current step to finish.' : !url.trim() ? 'Enter a theme URL first.' : '';
   return (
     <>
       <Field label="Custom theme">
         <div className="th-grid">
           <button type="button" className="cg-glass-sm th-card" aria-pressed={!active} onClick={() => apply(null)}>
-            <span className="th-thumb" /><span>Default</span>
+            <span className="th-thumb th-swatches" aria-hidden>{['--bg', '--surface', '--accent-fill', '--text'].map((v) => <i key={v} style={{ background: `var(${v})` }} />)}</span><span>Default</span>
           </button>
           {loaded && active && !saved.some((s) => s.id === active.id) && (
-            <button type="button" className="cg-glass-sm th-card" aria-pressed><span className="th-thumb" /><span>{active.name} (not saved)</span></button>
+            <button type="button" className="cg-glass-sm th-card" aria-pressed><span className="th-thumb th-swatches" aria-hidden>{['--bg', '--surface', '--accent-fill', '--text'].map((v) => <i key={v} style={{ background: `var(${v})` }} />)}</span><span>{active.name} (not saved)</span></button>
           )}
           {saved.map((s) => (
             <button key={s.id} type="button" className="cg-glass-sm th-card" aria-pressed={active?.id === s.id} onClick={() => apply(s)}>
@@ -124,14 +126,14 @@ export function ThemeSection() {
             <Button variant="ghost" disabled={!!busy} aria-label={`Delete theme ${s.theme.name}`} onClick={() => void remove(s)}>Delete</Button>
           </Row>
         ))}
-        <p role="status" aria-live="polite" className="text-[12px] text-text-2">{working ? 'Working. This can take up to a minute.' : msg}</p>
+        <p role="status" aria-live="polite" className="text-[length:var(--fs-meta)] text-text-2">{working ? 'Working. This can take up to a minute.' : msg}</p>
         {err && <p role="alert" className="text-[12px]" style={{ color: 'var(--color-waiting)' }}>{err}</p>}
       </Field>
       <Field label="Make a theme">
         <label className="flex flex-col gap-1 text-[length:var(--fs-meta)] text-text">Describe the look
           <textarea className="st-input" rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Warm paper with a forest green accent" />
         </label>
-        <div><Button variant="primary" disabled={!!busy || !prompt.trim()} onClick={() => void generate(prompt.trim())}>{busy === 'make' ? 'Making...' : 'Make'}</Button></div>
+        <div className="th-action"><Button variant="primary" disabled={!!makeWhy} title={makeWhy || undefined} onClick={() => void generate(prompt.trim())}>{busy === 'make' ? 'Making...' : 'Make'}</Button>{makeWhy && <Hint>{makeWhy}</Hint>}</div>
         {draft && (
           <>
             <div className="th-preview" style={previewVars(draft, mode) as CSSProperties} role="img" aria-label={`Preview of ${draft.name} in ${mode} mode`}>
@@ -161,7 +163,7 @@ export function ThemeSection() {
           <input className="st-input" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://github.com/owner/repo" />
           <span className="text-text-3">Or a link to a .canopy-theme.json file.</span>
         </label>
-        <div><Button disabled={!!busy || !url.trim()} onClick={() => void install()}>{busy === 'install' ? 'Installing...' : 'Install'}</Button></div>
+        <div className="th-action"><Button disabled={!!installWhy} title={installWhy || undefined} onClick={() => void install()}>{busy === 'install' ? 'Installing...' : 'Install'}</Button>{installWhy && <Hint>{installWhy}</Hint>}</div>
         <div>
           <input ref={fileInput} type="file" accept=".json,application/json" hidden aria-label="Theme file" onChange={(e) => void pickFile(e.target.files?.[0])} />
           <Button disabled={!!busy} onClick={() => fileInput.current?.click()}>{busy === 'file' ? 'Adding...' : 'Add theme file'}</Button>

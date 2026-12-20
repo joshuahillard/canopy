@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Check, Filter, Save, SlidersHorizontal, User, X } from 'lucide-react';
 import { Button, Segmented } from '../ui';
+import { Switch } from '../settings/ui';
 import type { BoardCfg, Filters, GroupKey, ShownKey, SortKey, View } from './boardCfg';
 import { SHOWN_KEYS } from './boardCfg';
 
@@ -56,14 +57,13 @@ function CheckPop({ label, count, groups }: { label: string; count: number; grou
       </Button>
       {open && (
         <div className="tb-pop-menu glass" role="group" aria-label={label}>
-          {groups.map((g, gi) => (
+          {groups.filter((g) => g.options.length > 0).map((g, gi) => (
             <div key={g.title ?? gi} role="group" aria-label={g.title} className="tb-grp">
               {g.title && <div className="tb-grp-h">{g.title}{g.onClear && !!g.selected && <Button variant="ghost" className="tb-opt-clear" onClick={g.onClear}>Clear</Button>}</div>}
-              {g.options.length === 0 && <div className="tb-empty">Nothing to pick yet</div>}
               {g.options.map((o) => (
                 <label key={o.value} className="st-tab tb-opt">
-                  <input type="checkbox" checked={g.checked(o.value)} onChange={() => g.onToggle(o.value)} />
                   <span className="truncate">{o.label}</span>
+                  <Switch on={g.checked(o.value)} label={o.label} onChange={() => g.onToggle(o.value)} />
                 </label>
               ))}
             </div>
@@ -146,11 +146,12 @@ export function Toolbar(p: ToolbarProps) {
       <div className="tb-row">
         {p.picker}
         <span className="tb-sep" aria-hidden />
-        <div className="tb-tabs">
-          <Segmented label="Saved views" value={cfg.view} onChange={p.onSwitch} options={cfg.views.map((v) => ({ value: v.name, label: v.name }))} />
-          {p.modified && <span className="tb-dot" title="Unsaved changes" role="img" aria-label="unsaved changes" />}
-        </div>
-        <span className="tb-sep" aria-hidden />
+        {cfg.views.length > 1 && <>
+          <div className="tb-tabs">
+            <Segmented label="Saved views" value={cfg.view} onChange={p.onSwitch} options={cfg.views.map((v) => ({ value: v.name, label: v.name }))} />
+          </div>
+          <span className="tb-sep" aria-hidden />
+        </>}
         <div className="tb-chips" role="search" aria-label="Filters">
           <CheckPop label="Filters" count={filterCount} groups={[
             ...LIST_FILTERS.map((x) => ({ title: x.label, options: p.values[x.key].map((v) => ({ value: v, label: v })), selected: f[x.key].length,
@@ -172,6 +173,8 @@ export function Toolbar(p: ToolbarProps) {
             onPick: () => p.onView({ shown: view.shown.includes(k) ? view.shown.filter((x) => x !== k) : SHOWN_KEYS.filter((x) => x === k || view.shown.includes(x)) }) })) },
           { rows: [{ kind: 'action', label: 'Board fields', icon: <SlidersHorizontal size={14} aria-hidden />, onPick: p.onFields }] },
         ]} />
+        <div className="tb-save">
+        {p.modified && <span className="tb-dot" title="Unsaved changes" role="img" aria-label="unsaved changes" />}
         {naming ? (
           <form className="tb-name" onSubmit={(e) => { e.preventDefault(); finishSave(); }}>
             <input className="st-input" autoFocus value={name} onChange={(e) => setName(e.target.value)} aria-label="View name" placeholder="View name"
@@ -179,6 +182,7 @@ export function Toolbar(p: ToolbarProps) {
             <Button type="submit" variant="primary" className="tb-ctl" disabled={!name.trim()}>Save</Button>
           </form>
         ) : <Button icon={Save} className="tb-ctl" onClick={startSave}>Save view</Button>}
+        </div>
       </div>
     </div>
   );

@@ -7,7 +7,7 @@ interface Row { key: string; choice: Choice; name: string; note: string; disable
 
 const joinPath = (base: string, leaf: string) => `${base.replace(/[\\/]+$/, '')}${base.includes('\\') ? '\\' : '/'}${leaf}`;
 const keyOf = (c: Choice) => `${c.id}:${c.path}`;
-const message = (e: unknown) => (e instanceof Error ? e.message : 'Could not reach the Canopy server.');
+const message = (e: unknown) => (e instanceof Error && !(e instanceof TypeError) ? e.message : 'Could not reach the Canopy server.');
 
 function rowsFrom(det: Detect): Row[] {
   const rows: Row[] = det.vaults.map((v) => ({ key: `obsidian:${v.path}`, choice: { id: 'obsidian', path: v.path }, name: `Obsidian: ${v.name}`, note: v.path, disabled: false }));

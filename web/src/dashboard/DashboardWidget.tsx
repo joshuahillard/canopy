@@ -2,6 +2,7 @@ import { type ReactNode, useRef } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { GripVertical, Pencil, X } from 'lucide-react';
 import { leafSpring } from '../ui/motion';
+import { Button, IconButton, Menu, Segmented } from '../ui';
 import { RANGE_LABEL } from './usageMath';
 import { RangeSlot } from './rangeSlot';
 import type { DataSet } from './facts';
@@ -69,11 +70,11 @@ export function DashboardWidget({
     >
       {editing && (
         <div className="hm-dash-toolbar">
-          <button
-            type="button"
+          <IconButton
+            icon={GripVertical}
+            label={`Reorder ${label}, position ${index + 1} of ${total}`}
             className="hm-dash-handle"
             draggable
-            aria-label={`Reorder ${label}`}
             aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
             onDragStart={(e) => {
               e.dataTransfer.setData('text/canopy-widget', item.id);
@@ -85,67 +86,42 @@ export function DashboardWidget({
               if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); onMoveKey(item.id, -1); }
               if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); onMoveKey(item.id, 1); }
             }}
-          >
-            <GripVertical size={14} aria-hidden />
-            <span className="sr-only">{label}, position {index + 1} of {total}</span>
-          </button>
+          />
           <div className="hm-dash-toolbar-mid">
-            {([1, 2, 3] as const).map((s) => (
-              <button
-                key={s}
-                type="button"
-                className={item.size === s ? 'hm-dash-pill is-on' : 'hm-dash-pill'}
-                aria-pressed={item.size === s}
-                aria-label={`${label} size ${SIZE_LABEL[s]}`}
-                onClick={() => onSize(s)}
-              >
-                {SIZE_LABEL[s][0]}
-              </button>
-            ))}
+            <Segmented label={`${label} size`} value={String(item.size) as '1' | '2' | '3'} onChange={(v) => onSize(Number(v) as WidgetSize)}
+              options={([1, 2, 3] as const).map((n) => ({ value: String(n) as '1' | '2' | '3', label: SIZE_LABEL[n][0] }))} />
             {onTall && TALL_WIDGETS.has(item.id) && (
-              <button type="button" className={item.tall ? 'hm-dash-pill is-on' : 'hm-dash-pill'} aria-pressed={Boolean(item.tall)}
-                aria-label={`Tall ${label}`} title="Show twice as many rows" onClick={() => onTall(!item.tall)}>Tall</button>
+              <Button variant={item.tall ? 'primary' : 'default'} aria-pressed={Boolean(item.tall)} aria-label={`Tall ${label}`} title="Show twice as many rows" onClick={() => onTall(!item.tall)}>Tall</Button>
             )}
             {onCost && COST_WIDGETS.has(item.id) && (
-              <button type="button" className={costOn ? 'hm-dash-pill is-on' : 'hm-dash-pill'} aria-pressed={costOn}
-                aria-label={`Cost ${label}`} title="Show estimated cost" onClick={() => onCost(!costOn)}>Cost</button>
+              <Button variant={costOn ? 'primary' : 'default'} aria-pressed={costOn} aria-label={`Cost ${label}`} title="Show estimated cost" onClick={() => onCost(!costOn)}>Cost</Button>
             )}
           </div>
-          {chart && onEditChart && (
-            <button type="button" className="hm-dash-remove" aria-label={`Edit chart ${label}`} title="Edit chart" onClick={onEditChart}>
-              <Pencil size={14} aria-hidden />
-            </button>
-          )}
-          <button type="button" className="hm-dash-remove" aria-label={chart ? `Delete chart ${label}` : `Remove ${label} from dashboard`} onClick={(e) => {
+          {chart && onEditChart && <IconButton icon={Pencil} label={`Edit chart ${label}`} onClick={onEditChart} />}
+          <IconButton icon={X} label={chart ? `Delete chart ${label}` : `Remove ${label} from dashboard`} onClick={(e) => {
             const handles = Array.from(document.querySelectorAll<HTMLElement>('.hm-dash-handle'));
             const mine = e.currentTarget.closest('.hm-dash-toolbar')?.querySelector<HTMLElement>('.hm-dash-handle');
             const i = mine ? handles.indexOf(mine) : -1;
             const next = handles[i + 1] ?? handles[i - 1] ?? document.querySelector<HTMLElement>('.hm-dash-primary');
             if (chart && onRemoveChart) onRemoveChart(); else onHide();
             requestAnimationFrame(() => next?.focus());
-          }}>
-            <X size={14} aria-hidden />
-          </button>
+          }} />
         </div>
       )}
       {editing && onSource && !chart && DATA_SET_WIDGETS.has(item.id) && (
-        <label className="ds-source">
+        <div className="ds-source">
           <span>Data</span>
-          <select aria-label={`${label} data`} value={dataSets.some((d) => d.id === item.dataSet) ? item.dataSet : ''} onChange={(e) => onSource(e.target.value || null)}>
-            <option value="">Dashboard range</option>
-            {dataSets.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
-        </label>
+          <Menu label={`${label} data`} className="ds-menu" width={240} value={dataSets.some((d) => d.id === item.dataSet) ? item.dataSet : ''}
+            trigger={dataSets.find((d) => d.id === item.dataSet)?.name ?? 'Dashboard range'}
+            entries={[{ value: '', label: 'Dashboard range' }, ...dataSets.map((d) => ({ value: d.id, label: d.name }))]}
+            onSelect={(v) => onSource(v || null)} />
+        </div>
       )}
       <RangeSlot.Provider value={canRange && editing ? (
-        <select
-          className="hm-dash-range dg-range"
-          aria-label={`${label} time range`}
-          value={item.range ?? 'today'}
-          onChange={(e) => onRange(e.target.value as TileTimeRange)}
-        >
-          {(rangesOf(item.id) ?? []).map((r) => <option key={r} value={r}>{RANGE_LABEL[r]}</option>)}
-        </select>
+        <Menu label={`${label} time range`} width={160} value={item.range ?? 'today'}
+          trigger={RANGE_LABEL[item.range ?? 'today']}
+          entries={(rangesOf(item.id) ?? []).map((r) => ({ value: r, label: RANGE_LABEL[r] }))}
+          onSelect={(v) => onRange(v as TileTimeRange)} />
       ) : null}>
         {children}
       </RangeSlot.Provider>

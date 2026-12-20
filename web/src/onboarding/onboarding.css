@@ -1,5 +1,7 @@
 .ob-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-r-2); }
-.ob-dots { display: flex; gap: var(--space-half); list-style: none; margin: var(--space-r-1) 0 0; padding: 0; }
+.ob-progress { display: flex; align-items: center; gap: var(--space-r-3); margin-top: var(--space-r-1); }
+.ob-step-text { font-size: var(--fs-meta); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.ob-dots { display: flex; gap: var(--space-half); list-style: none; margin: 0; padding: 0; }
 .ob-dots li { width: 8px; height: 8px; border-radius: 999px; background: var(--border); transition: background 0.2s, width 0.2s; }
 .ob-dots li.is-past { background: var(--done); }
 .ob-dots li.is-now { width: 22px; background: var(--accent-fill); }
@@ -17,4 +19,9 @@
   .ob-card { animation: none; }
   .ob-dots li { transition: none; }
 }
+/* First-run page: a glass card centered over the colored field. Selectors carry an extra class to win over the base su-* rules in tailwind.css. */
+main.su-page { display: flex; background: transparent; }
+main.su-page > .su-card { width: min(var(--su-w), 100% - 2rem); margin: auto; padding: var(--space-r-6); border-radius: var(--r-card); }
+.su-card .su-field > label, .su-card .su-label { color: var(--text); }
+.su-card .su-actions > :last-child { margin-left: auto; }
 .su-actions .nk-btn { min-height: var(--control-h-lg); }

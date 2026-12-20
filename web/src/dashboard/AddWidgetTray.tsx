@@ -3,6 +3,7 @@ import {
   Activity, Calendar, CalendarDays, ChartColumn, ChartPie, CircleCheck, Cpu, Database, DollarSign, Folder, GitCommit, Grid3x3,
   Hash, Hourglass, ListChecks, MessageSquare, Radio, Star, Sun, Timer, TrendingUp, Wrench,
 } from 'lucide-react';
+import { Button } from '../ui/buttons';
 import type { DashboardItem } from './types';
 import { WIDGET_LABELS } from './types';
 
@@ -72,7 +73,7 @@ const ICONS: Record<string, LucideIcon> = {
 
 const labels = WIDGET_LABELS as Record<string, string>;
 
-export function AddWidgetTray({ hidden, onAdd, labelOf }: { hidden: DashboardItem[]; onAdd: (id: DashboardItem['id']) => void; labelOf?: (id: DashboardItem['id']) => string }) {
+export function AddWidgetTray({ hidden, onAdd, onClose, labelOf }: { hidden: DashboardItem[]; onAdd: (id: DashboardItem['id']) => void; onClose: () => void; labelOf?: (id: DashboardItem['id']) => string }) {
   const byId = new Map(hidden.map((i) => [i.id as string, i]));
   const charts = hidden.filter((i) => i.id.startsWith('chart:'));
   const groups = [...GROUPS, { title: 'Your charts', ids: charts.map((i) => i.id) }]
@@ -80,9 +81,12 @@ export function AddWidgetTray({ hidden, onAdd, labelOf }: { hidden: DashboardIte
     .filter((g) => g.items.length > 0);
   return (
     <section className="hm-dash-tray" aria-labelledby="hm-dash-tray-title">
-      <h2 id="hm-dash-tray-title" className="hm-dash-tray-title">Add widget</h2>
+      <div className="hm-dash-tray-head">
+        <h2 id="hm-dash-tray-title" className="hm-dash-tray-title">Add widget</h2>
+        <Button variant="primary" className="hm-dash-tray-done" onClick={onClose}>Done</Button>
+      </div>
       {groups.length === 0
-        ? <p className="dt-gallery-empty">Every widget is on the dashboard</p>
+        ? <p className="dt-gallery-empty">Every widget is already on the dashboard.</p>
         : (
           <div className="dt-gallery">
             {groups.map((g) => (
@@ -99,15 +103,15 @@ export function AddWidgetTray({ hidden, onAdd, labelOf }: { hidden: DashboardIte
                           <div className="dt-card-name" title={label}>{label}</div>
                           <div className="dt-card-desc" id={`dt-desc-${i.id}`}>{DESCRIPTIONS[i.id] ?? ''}</div>
                         </div>
-                        <button type="button" className="dt-card-add" aria-label={`Add ${label}`} aria-describedby={`dt-desc-${i.id}`}
+                        <Button className="dt-card-add" aria-label={`Add ${label}`} aria-describedby={`dt-desc-${i.id}`}
                           onClick={(e) => {
                             // The card disappears once added; keep focus in the gallery, or on Done when it empties.
                             const all = Array.from(document.querySelectorAll<HTMLElement>('.dt-card-add'));
                             const at = all.indexOf(e.currentTarget);
                             const next = all[at + 1] ?? all[at - 1];
                             onAdd(i.id);
-                            requestAnimationFrame(() => (next?.isConnected ? next : document.querySelector<HTMLElement>('.hm-dash-primary'))?.focus());
-                          }}>Add</button>
+                            requestAnimationFrame(() => (next?.isConnected ? next : document.querySelector<HTMLElement>('.hm-dash-tray-done'))?.focus());
+                          }}>Add</Button>
                       </div>
                     );
                   })}

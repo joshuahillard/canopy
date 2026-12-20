@@ -5,8 +5,8 @@ export const Hint = ({ children }: { children: ReactNode }) => <p className="tex
 export const Field = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="flex flex-col gap-2"><H>{label}</H>{children}</div>
 );
-export const Row = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => (
-  <div className="st-row"><div className="min-w-0"><div className="text-[length:var(--fs-body)] text-text">{label}</div>{hint && <Hint>{hint}</Hint>}</div>{children}</div>
+export const Row = ({ label, hint, title, className = '', children }: { label: string; hint?: string; title?: string; className?: string; children: ReactNode }) => (
+  <div className={`st-row ${className}`} title={title}><div className="min-w-0"><div className="text-[length:var(--fs-body)] text-text">{label}</div>{hint && <Hint>{hint}</Hint>}</div>{children}</div>
 );
 export function Switch({ on, label, busy, onChange }: { on: boolean; label: string; busy?: boolean; onChange: (v: boolean) => void }) {
   return <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={busy} className="st-sw" onClick={() => onChange(!on)} />;
@@ -18,7 +18,7 @@ export function Slider({ value, label, low, high, onChange }: { value: number; l
       <span aria-hidden>{low}</span>
       <input type="range" min={0} max={100} step={5} value={value} aria-label={label} aria-valuetext={`${value} percent solid`} className="st-range" onChange={(e) => onChange(Number(e.target.value))} />
       <span aria-hidden>{high}</span>
-      <output className="w-8 text-right text-[13px] tabular-nums text-text" aria-hidden>{value}</output>
+      <output className="min-w-12 text-right text-[length:var(--fs-body)] tabular-nums text-text" aria-hidden>{value <= 0 ? low : value >= 100 ? high : `${value}%`}</output>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '../ui';
 import { Field, Hint, Switch, call } from './ui';
 
@@ -14,14 +14,14 @@ export function PluginsSection() {
   const [busy, setBusy] = useState('');
   const running = useRef(false);
 
-  useEffect(() => {
-    void (async () => {
-      const r = await call<Data>('api/config/plugins');
-      if (r.status === 404) { setMissing(true); setD({ installed: [], available: [] }); return; }
-      if (!r.ok || !r.data) { setErr(r.error ?? 'Could not load'); setD({ installed: [], available: [] }); return; }
-      setD({ installed: r.data.installed ?? [], available: r.data.available ?? [] });
-    })();
+  const load = useCallback(async () => {
+    setErr('');
+    const r = await call<Data>('api/config/plugins');
+    if (r.status === 404) { setMissing(true); setD({ installed: [], available: [] }); return; }
+    if (!r.ok || !r.data) { setErr(r.error ?? 'Could not load'); return; }
+    setD({ installed: r.data.installed ?? [], available: r.data.available ?? [] });
   }, []);
+  useEffect(() => { void load(); }, [load]);
 
   const act = async (id: string, verb: 'enable' | 'disable' | 'install' | 'update' | 'uninstall') => {
     if (running.current) return;
@@ -38,13 +38,22 @@ export function PluginsSection() {
   const inst = d?.installed.filter((p) => f(p.name) || f(p.description)) ?? [];
   const avail = (d?.available.filter((p) => f(p.name) || f(p.description)) ?? []).sort((a, b) => (b.installs ?? 0) - (a.installs ?? 0));
 
+  if (err && !d) {
+    return (
+      <div className="st-error">
+        <p role="alert" className="text-[length:var(--fs-meta)] text-stale">{err}</p>
+        <Button onClick={() => void load()}>Retry</Button>
+      </div>
+    );
+  }
+
   return (
     <>
       <Hint>Changes apply to new chats.</Hint>
       <input className="st-input" aria-label="Search plugins" placeholder="Search plugins" value={q} onChange={(e) => setQ(e.target.value)} />
       {d === null && <Hint>Loading...</Hint>}
       {missing && <Hint>Not available yet.</Hint>}
-      {err && <p role="alert" className="text-[12px] text-stale">{err}</p>}
+      {err && <p role="alert" className="text-[length:var(--fs-meta)] text-stale">{err}</p>}
       {d && !missing && (
         <>
           <Field label="Installed">

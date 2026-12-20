@@ -46,8 +46,8 @@ test('filterCards applies status, src and q', () => {
 });
 
 test('counts cross-filter', () => {
-  assert.deepEqual(statusCounts(cards, F({ status: 'ok' })), { all: 8, attention: 2, running: 1, ok: 3 });
-  assert.deepEqual(statusCounts(cards, F({ src: 'launchd' })), { all: 3, attention: 2, running: 0, ok: 1 });
+  assert.deepEqual(statusCounts(cards, F({ status: 'ok' })), { all: 8, attention: 2, running: 1, ok: 3, other: 2 });
+  assert.deepEqual(statusCounts(cards, F({ src: 'launchd' })), { all: 3, attention: 2, running: 0, ok: 1, other: 0 });
   assert.deepEqual(srcCounts(cards, F({ status: 'attention' })), { launchd: 2, vercel: 0, lake: 0, dataset: 0, cloud: 0 });
   assert.equal(srcCounts(cards, F({ src: 'lake' })).launchd, 3);
 });
@@ -86,8 +86,29 @@ test('snoozed cards bucket as ok and drop out of the attention count', () => {
   assert.equal(M.bucketOf(snoozed, now), 'ok');
   assert.equal(M.bucketOf(expired, now), 'attention');
   const all = [...cards, snoozed];
-  assert.equal(M.attentionCount(all, now), 2);
-  assert.equal(M.attentionCount(all, now), statusCounts(all, F()).attention);
+  assert.equal(M.infraAttentionCount(all, now), 2);
+  assert.equal(M.infraAttentionCount(all, now), statusCounts(all, F()).attention);
+});
+
+test('one number: all is the sum of the chips, other has its own chip, snoozed counts as ok', () => {
+  const now = Date.now();
+  const snoozed = c('job:s', 'job', 'snz', 'failed', { red: true, snoozedUntil: now + 5000, source: 'launchd' });
+  const all = [...cards, snoozed];
+  const sc = statusCounts(all, F());
+  assert.equal(sc.all, sc.attention + sc.running + sc.ok + sc.other);
+  assert.equal(sc.other, 2);
+  assert.equal(sc.attention, M.infraAttentionCount(all, now));
+  assert.deepEqual(filterCards(all, F({ status: 'other' })).map((x) => x.id), ['dataset:f', 'gap:claude-routines']);
+  assert.equal(readFilters(new URLSearchParams('status=other')).status, 'other');
+  assert.match(M.subtitle(all, now), new RegExp(`${M.infraAttentionCount(all, now)} need attention$`));
+});
+
+test('header kind counts equal the source chips', () => {
+  const sub = M.subtitle(cards, 0);
+  const rc = srcCounts(cards, F());
+  assert.match(sub, new RegExp(`${rc.cloud} cloud agents`));
+  assert.match(sub, new RegExp(`${rc.launchd} jobs`));
+  assert.match(sub, /1 lake source,/);
 });
 
 test('overdue and sinceText', () => {
@@ -114,6 +135,7 @@ test('fixPrompt carries the card, the last 40 log lines and the read-first instr
   assert.doesNotMatch(p, /line9\b/);
   assert.match(p, /propose a fix/);
   assert.match(M.fixPrompt(cards[0], null), /Plist: n\/a/);
+  assert.match(M.fixPrompt({ ...cards[0], detail: 'Last exit 1' }, null), /^Last exit: 1$/m);
 });
 
 test('srcLabel names the job group Task Scheduler when the jobs come from Windows', () => {

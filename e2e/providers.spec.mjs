@@ -73,7 +73,28 @@ test('Providers has Accounts, Usage and privacy, then Agent CLIs, in that order,
   await expect(page.getByTestId('machines')).toBeVisible();
   for (const t of ['Claude usage', 'Tools', 'Privacy', 'Connectors']) await expect(page.getByRole('heading', { name: t, level: 4, exact: true })).toHaveCount(0);
   await expect(page.getByTestId('github-section')).toHaveCount(0);
-  await expect(page.getByTestId('accounts-claude').locator('xpath=..')).toHaveClass(/cg-glass/);
+  await expect(page.getByTestId('accounts-claude').locator('xpath=..')).toHaveClass(/pv-card/);
+});
+
+test('Plugins load error shows only the error and Retry', async ({ page }) => {
+  let calls = 0;
+  await page.route('**/api/config/plugins', (r) => { calls += 1; return calls === 1 ? r.fulfill({ status: 500, json: { error: 'Could not read plugins' } }) : r.fulfill({ json: { installed: [], available: [] } }); });
+  await page.goto(`${base}/?view=settings&section=plugins`);
+  await expect(page.getByRole('alert')).toContainText('Could not read plugins');
+  await expect(page.getByText('Nothing installed.')).toHaveCount(0);
+  await expect(page.getByText('Nothing available.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByText('Nothing installed.')).toBeVisible();
+});
+
+test('MCP config sample is a placeholder, and Shortcuts rows keep one height', async ({ page }) => {
+  await page.goto(`${base}/?view=settings&section=mcp`);
+  const box = page.getByLabel('Server config JSON');
+  await expect(box).toHaveValue('');
+  await expect(box).toHaveAttribute('placeholder', /package-name/);
+  await page.getByRole('tab', { name: 'Shortcuts' }).click();
+  const heights = await page.locator('.st-row').evaluateAll((rows) => rows.map((r) => Math.round(r.getBoundingClientRect().height)));
+  expect(new Set(heights.slice(0, 3)).size).toBe(1);
 });
 
 test('accounts: usage meter, default tag, rename and remove, show remaining and email mask', async ({ page }) => {
@@ -95,6 +116,7 @@ test('accounts: usage meter, default tag, rename and remove, show remaining and 
   await expect(account.getByRole('meter', { name: 'Weekly limit' })).toHaveAttribute('aria-valuenow', '57');
   await expect(account.getByRole('meter', { name: 'Weekly limit' })).toContainText('57% left');
   expect((await account.getByRole('meter', { name: 'Weekly limit' }).boundingBox()).height).toBeLessThan(30);
+  expect((await account.getByRole('meter', { name: 'Weekly limit' }).boundingBox()).width).toBeGreaterThan(150);
   const extra = page.getByTestId(`account-${second.id}`);
   await expect(extra).toContainText('Work');
   await expect(extra.getByRole('button', { name: 'Remove Work' })).toBeVisible();

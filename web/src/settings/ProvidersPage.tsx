@@ -41,7 +41,7 @@ function Group({ id, title, hint, action, children }: { id: string; title: strin
         </div>
         {action}
       </div>
-      <div className="cg-glass overflow-hidden rounded-[var(--radius-m)]">{children}</div>
+      <div className="pv-card">{children}</div>
     </section>
   );
 }

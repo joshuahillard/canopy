@@ -10,7 +10,7 @@
 .bd-detail .bd-detail-title { margin: 0; font-size: var(--fs-title); font-weight: var(--fw-semibold); }
 .bd-detail .bd-detail-title:hover { background: var(--hover); }
 .bd-detail .bd-detail-inline { margin-left: auto; }
-.bd-detail .bd-detail-inline .bd-detail-select { min-width: 140px; }
+.bd-detail .bd-detail-inline > button { min-width: 140px; }
 .bd-detail .bd-detail-row { min-height: var(--control-h-lg); gap: var(--space-2); }
 
 /* One control height; 14 px icon box with aligned labels. */

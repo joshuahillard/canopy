@@ -18,10 +18,11 @@ export function CloudAgentsWidget({ local, localRunning }: { local: LocalRun[]; 
     ...local.map(r => ({ ...r, source: 'Local', cloud: false, url: null as string | null, startedAt: r.startedAt as number | null, durationMs: r.durationMs as number | null, status: r.status === 'working' ? 'running' : r.status })),
     ...(cloud?.runs ?? []).map(r => ({ ...r, cloud: true })),
   ].sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0)), [local, cloud]);
+  const sourceLabel = (source: string) => cloud?.sources.find(x => x.source === source)?.label ?? source;
   const bySource = useMemo(() => {
     const counts = new Map<string, number>();
     for (const r of runs) counts.set(r.source, (counts.get(r.source) ?? 0) + 1);
-    return [...counts].map(([source, value], i) => ({ key: source, label: source === 'Local' ? 'Local' : cloud?.sources.find(s => s.source === source)?.label ?? source, value, color: source === 'Local' ? COLORS[0] : COLORS[1 + (i % (COLORS.length - 1))] }));
+    return [...counts].map(([source, value], i) => ({ key: source, label: source === 'Local' ? 'Local' : sourceLabel(source), value, color: source === 'Local' ? COLORS[0] : COLORS[1 + (i % (COLORS.length - 1))] }));
   }, [runs, cloud]);
   const cloudRunning = (cloud?.runs ?? []).filter(r => r.status === 'running').length;
   const cloudCount = cloud?.runs.length ?? 0;
@@ -33,10 +34,12 @@ export function CloudAgentsWidget({ local, localRunning }: { local: LocalRun[]; 
           {runs.length ? (
             <>
               <Donut size={88} format={String} rows={bySource} totalLabel="runs" />
-              <ul className="cc-legend">{runs.slice(0, 6).map(r => (
+              <ul className="dg-runs" aria-label="Recent agent runs">{runs.slice(0, 6).map(r => (
                 <li key={`${r.source}:${r.id}`}>
-                  <span className="dg-trunc">{r.url ? <a href={r.url} target="_blank" rel="noreferrer">{r.name}</a> : r.name}</span>
-                  <b className="dg-num">{r.cloud ? 'Cloud' : 'Local'} · {r.source} · {r.status} · {fmtStart(r.startedAt)}{r.durationMs != null ? ` · ${fmtDur(r.durationMs)}` : ''}</b>
+                  <span className="dg-run-name dg-trunc">{r.url ? <a href={r.url} target="_blank" rel="noreferrer">{r.name}</a> : r.name}</span>
+                  <span className="dg-run-meta">{r.cloud ? sourceLabel(r.source) : 'Local'}</span>
+                  <span className="dg-run-meta">{r.status}</span>
+                  <span className="dg-run-meta dg-num is-time">{[fmtStart(r.startedAt), r.durationMs != null ? fmtDur(r.durationMs) : ''].filter(Boolean).join(' · ')}</span>
                 </li>
               ))}</ul>
             </>

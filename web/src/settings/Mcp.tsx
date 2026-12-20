@@ -3,6 +3,8 @@ import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '../ui';
 import { Field, Hint, call } from './ui';
 
+const SAMPLE = '{\n  "command": "npx",\n  "args": ["-y", "package-name"]\n}';
+
 interface Server { name: string; type?: string; command?: string; url?: string; args?: string[] }
 
 export function McpSection() {
@@ -10,7 +12,7 @@ export function McpSection() {
   const [err, setErr] = useState('');
   const [missing, setMissing] = useState(false);
   const [name, setName] = useState('');
-  const [json, setJson] = useState('{\n  "command": "npx",\n  "args": ["-y", "package-name"]\n}');
+  const [json, setJson] = useState('');
   const [formErr, setFormErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState('');
@@ -57,16 +59,16 @@ export function McpSection() {
               <div className="truncate text-[12px] text-text-2">{s.url ?? [s.command, ...(s.args ?? [])].filter(Boolean).join(' ')}</div>
             </div>
             {confirm === s.name ? (
-              <span className="flex gap-2"><Button disabled={busy} onClick={() => remove(s.name)}>Confirm remove</Button><Button variant="ghost" onClick={() => setConfirm('')}>Cancel</Button></span>
+              <span className="flex gap-2"><Button variant="ghost" className="st-danger" disabled={busy} onClick={() => remove(s.name)}>Confirm remove</Button><Button variant="ghost" onClick={() => setConfirm('')}>Cancel</Button></span>
             ) : (
-              <Button variant="ghost" icon={Trash2} aria-label={`Remove ${s.name}`} onClick={() => setConfirm(s.name)}>Remove</Button>
+              <Button variant="ghost" className="st-danger" icon={Trash2} aria-label={`Remove ${s.name}`} onClick={() => setConfirm(s.name)}>Remove</Button>
             )}
           </div>
         ))}
       </Field>
       <Field label="Add server">
         <input className="st-input" aria-label="Server name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
-        <textarea className="st-input" aria-label="Server config JSON" rows={6} spellCheck={false} style={{ fontFamily: 'ui-monospace, Consolas, monospace' }} value={json} onChange={(e) => setJson(e.target.value)} />
+        <textarea className="st-input" aria-label="Server config JSON" rows={6} placeholder={SAMPLE} spellCheck={false} style={{ fontFamily: 'ui-monospace, Consolas, monospace' }} value={json} onChange={(e) => setJson(e.target.value)} />
         {formErr && <p role="alert" className="text-[12px] text-stale">{formErr}</p>}
         <div><Button variant="primary" icon={Plus} disabled={busy} onClick={add}>{busy ? 'Adding...' : 'Add server'}</Button></div>
       </Field>

@@ -1,16 +1,18 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { CustomChartWidget } from './CustomChart';
+import { Button, GlassOverlay, Menu } from '../ui';
 import { newId } from '../board/api';
 import { MAX_SETS } from './storage';
 import { BREAKDOWNS, METRICS, isAllowed, type Breakdown, type ChartType, type CustomChart, type DataSet, type Facts, type Metric } from './facts';
 
-const TYPES: [ChartType, string][] = [['bars', 'Bars'], ['line', 'Line'], ['stacked', 'Stacked bars'], ['donut', 'Donut'], ['number', 'Single number']];
+const TYPES: [ChartType, string, string][] = [['bars', 'Bars', 'Bars'], ['line', 'Line', 'Line'], ['stacked', 'Stacked', 'Stacked bars'], ['donut', 'Donut', 'Donut'], ['number', 'Number', 'Single number']];
 const isTime = (b: Breakdown) => b === 'day' || b === 'hour';
 
 function autoTitle(m: Metric, b: Breakdown) {
   const ml = METRICS.find(x => x.id === m)!.label, bl = BREAKDOWNS.find(x => x.id === b)!.label.toLowerCase();
   return b === 'none' ? ml : `${ml} by ${bl}`;
 }
+const typeWhy = (t: ChartType, b: Breakdown) => (typeOk(t, b) ? undefined : b === 'none' ? 'Total has no breakdown, so only Single number applies.' : t === 'donut' ? 'Donut needs a breakdown other than Day or Hour.' : 'Line needs a Day or Hour breakdown.');
 function typeOk(t: ChartType, b: Breakdown) {
   if (b === 'none') return t === 'number';
   if (t === 'line') return isTime(b);
@@ -20,7 +22,6 @@ function typeOk(t: ChartType, b: Breakdown) {
 
 /** `full`: the dashboard already keeps MAX_SETS charts, so a new one cannot be saved. */
 export function CustomChartBuilder({ dataSets, facts, initial, full, onSave, onClose }: { dataSets: DataSet[]; facts: Facts | null; initial?: CustomChart; full?: boolean; onSave: (c: CustomChart) => void; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
   const uid = useId();
   const [dataSet, setDataSet] = useState<string | null>(initial?.dataSet ?? null);
   const [metric, setMetric] = useState<Metric>(initial?.metric ?? 'tokens');
@@ -30,8 +31,6 @@ export function CustomChartBuilder({ dataSets, facts, initial, full, onSave, onC
   const [edited, setEdited] = useState(Boolean(initial));
   const [id] = useState(() => initial?.id ?? newId().slice(-8));
   const [now] = useState(() => Date.now());
-
-  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); }, []);
 
   const change = (m: Metric, b: Breakdown) => {
     const nb = isAllowed(m, b) ? b : 'day';
@@ -44,35 +43,37 @@ export function CustomChartBuilder({ dataSets, facts, initial, full, onSave, onC
   const set = dataSets.find(s => s.id === dataSet) ?? null;
   const blocked = Boolean(full && !initial);
 
+  const hint = [...new Set(TYPES.map(([t]) => typeWhy(t, by)).filter(Boolean))].join(' ');
+
   return (
-    <dialog ref={ref} className="cb-dialog" aria-labelledby={`${uid}-h`} onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === ref.current) onClose(); }}>
+    <GlassOverlay open onClose={onClose} className="cb-dialog" labelledBy={`${uid}-h`}>
       <form className="cb-form" onSubmit={(e) => { e.preventDefault(); if (!blocked) onSave(chart); }}>
         <h2 id={`${uid}-h`} className="cb-h">{initial ? 'Edit chart' : 'Add chart'}</h2>
         <div className="cb-grid">
           <div className="cb-fields">
-            <label className="cb-field"><span>Data set</span>
-              <select value={dataSet ?? ''} onChange={e => setDataSet(e.target.value || null)}>
-                <option value="">Dashboard range</option>
-                {dataSets.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
-            </label>
-            <label className="cb-field"><span>Metric</span>
-              <select value={metric} onChange={e => change(e.target.value as Metric, by)}>
-                {METRICS.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
-              </select>
-            </label>
-            <label className="cb-field"><span>Breakdown</span>
-              <select value={by} onChange={e => change(metric, e.target.value as Breakdown)}>
-                {BREAKDOWNS.map(b => <option key={b.id} value={b.id} disabled={!isAllowed(metric, b.id)}>{b.label}</option>)}
-              </select>
-            </label>
+            <div className="cb-field"><span>Data set</span>
+              <Menu label="Data set" className="cb-menu" width={300} value={dataSet ?? ''} onSelect={(v) => setDataSet(v || null)}
+                trigger={set?.name ?? 'Dashboard range'}
+                entries={[{ value: '', label: 'Dashboard range' }, ...dataSets.map(s => ({ value: s.id, label: s.name }))]} />
+            </div>
+            <div className="cb-field"><span>Metric</span>
+              <Menu label="Metric" className="cb-menu" width={300} value={metric} onSelect={(v) => change(v as Metric, by)}
+                trigger={METRICS.find(m => m.id === metric)?.label}
+                entries={METRICS.map(m => ({ value: m.id, label: m.label }))} />
+            </div>
+            <div className="cb-field"><span>Breakdown</span>
+              <Menu label="Breakdown" className="cb-menu" width={300} value={by} onSelect={(v) => change(metric, v as Breakdown)}
+                trigger={BREAKDOWNS.find(b => b.id === by)?.label}
+                entries={BREAKDOWNS.map(b => ({ value: b.id, label: b.label, disabled: !isAllowed(metric, b.id) }))} />
+            </div>
             <div className="cb-field">
               <span id={`${uid}-t`}>Chart type</span>
-              <div className="dg-seg cb-seg" role="radiogroup" aria-labelledby={`${uid}-t`} aria-label="Chart type">
-                {TYPES.map(([t, text]) => (
-                  <button key={t} type="button" role="radio" aria-checked={type === t} className={type === t ? 'is-on' : ''} disabled={!typeOk(t, by)} onClick={() => setType(t)}>{text}</button>
+              <div className="cb-seg" role="radiogroup" aria-labelledby={`${uid}-t`}>
+                {TYPES.map(([t, text, full]) => (
+                  <button key={t} type="button" role="radio" aria-checked={type === t} aria-label={full} title={typeWhy(t, by) ?? full} className={type === t ? 'is-on' : ''} disabled={!typeOk(t, by)} onClick={() => setType(t)}>{text}</button>
                 ))}
               </div>
+              {hint && <span className="cb-hint">{hint}</span>}
             </div>
             <label className="cb-field"><span>Title</span>
               <input type="text" value={title} maxLength={80} onChange={e => { setTitle(e.target.value); setEdited(true); }} />
@@ -84,10 +85,10 @@ export function CustomChartBuilder({ dataSets, facts, initial, full, onSave, onC
         </div>
         {blocked && <p className="cb-full" role="alert">This dashboard holds {MAX_SETS} charts, the most it keeps. Remove a chart to add another.</p>}
         <div className="cb-actions">
-          <button type="button" className="cb-btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="cb-btn cb-primary" disabled={blocked}>Save</button>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={blocked}>Save</Button>
         </div>
       </form>
-    </dialog>
+    </GlassOverlay>
   );
 }

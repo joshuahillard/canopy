@@ -30,15 +30,30 @@ test('the Glass to solid slider sets the root property, turns blur off at Solid,
   const slider = page.getByRole('slider', { name: 'Glass to solid' });
   const root = () => page.evaluate(() => ({ s: getComputedStyle(document.documentElement).getPropertyValue('--cg-strength').trim(), solid: document.documentElement.classList.contains('cg-solid') }));
   await expect(slider).toHaveValue('0');
+  await expect(page.locator('output')).toHaveText('Glass');
   await slider.focus();
   await page.keyboard.press('End');
   await expect(slider).toHaveValue('100');
+  await expect(page.locator('output')).toHaveText('Solid');
   expect(await root()).toEqual({ s: '0', solid: true });
   await page.keyboard.press('Home');
   for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowRight');
   await expect(slider).toHaveValue('50');
+  await expect(page.locator('output')).toHaveText('50%');
   expect(await root()).toEqual({ s: '0.5', solid: false });
   await page.reload();
   await expect(page.getByRole('slider', { name: 'Glass to solid' })).toHaveValue('50');
   expect(await root()).toEqual({ s: '0.5', solid: false });
+});
+
+test('the Settings sheet grows on a wide screen and the rail opens without a focus ring', async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await page.goto(`${base}/?view=settings&section=data`);
+  const shell = page.locator('.st-shell');
+  await expect(shell).toBeVisible();
+  const box = await shell.boundingBox();
+  expect(box.width).toBeGreaterThan(1200);
+  expect(box.height).toBeLessThanOrEqual(1100);
+  const outline = await page.getByRole('tab', { selected: true }).evaluate((el) => getComputedStyle(el).outlineStyle);
+  expect(outline).toBe('none');
 });
