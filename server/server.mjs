@@ -60,6 +60,7 @@ import { json, readBody, cachedJson, pack } from "./http.mjs";
 import { createStatic } from "./static.mjs";
 import { createPhoneRoutes } from "./phoneRoutes.mjs";
 import { createDashboardRoutes } from "./dashboardRoutes.mjs";
+import { createLinearDrafts } from "./linearDrafts.mjs";
 import { createSessionRoutes } from "./sessionRoutes.mjs";
 import { createAttachmentStore } from "./attachments.mjs";
 import { createAttachmentRoutes } from "./attachmentRoutes.mjs";
@@ -220,10 +221,12 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const sessionIds = { has: () => false };
   const attachmentStore = createAttachmentStore({ root: attachmentRoot, sessions: sessionIds });
   const connectorsOf = (o) => connectors({ extraDir: setup.get().connectorsDir, integrations: () => setup.get().integrations ?? {}, ...o });
-  const sessions = createSessionManager({ dir: sessionsDir, command: claudeCommand, env: claudeEnv, machines: () => setup.get().machines,
+  let linearDrafts;
+  const sessions = createSessionManager({ onTurnEnd: (e) => linearDrafts?.turnEnd(e), dir: sessionsDir, command: claudeCommand, env: claudeEnv, machines: () => setup.get().machines,
     connectorEnv: (device) => connectorsOf().env(device), connectorEnvNames: () => connectorsOf().envNames(),
     attachments: attachmentStore });
   sessionIds.has = (id) => sessions.has(id);
+  linearDrafts = createLinearDrafts({ file: path.join(dataDir, "..", "linear-drafts.json"), sessions, action: (...a) => connectorsOf().action(...a) });
   setInterval(() => attachmentStore.sweepStaging(), 24 * 60 * 60 * 1000).unref();
   const remoteAgents = createRemoteAgents({ file: path.join(dataDir, "..", "cloud-agents.json"), overrides: (id) => canopies.runSettings(id) });
   const automations = createAutomations({ file: path.join(dataDir, "..", "automations.json"), sessions, notify, remote: remoteAgents,
@@ -495,6 +498,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   // Feature modules that answer a whole /api/<prefix>; each refuses a cross-site write first.
   const prefixRoutes = [
     ["/api/connectors", (req, res, url) => connectorsOf().handle(req, res, url, { json, readBody, device: deviceOf(req, res) })],
+    ["/api/linear-drafts", (req, res, url) => linearDrafts.handle(req, res, url, { json, readBody })],
     ["/api/remote-agents", (req, res, url) => remoteAgents.handle(req, res, url, { json, readBody })],
     ["/api/canopies", (req, res, url) => canopies.handle(req, res, url, { json, readBody })],
     ["/api/forest", (req, res, url) => forestLink.handle(req, res, url, { json, readBody })],

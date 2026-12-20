@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, CheckCheck, ChevronLeft, ExternalLink, Mail, RefreshCw, Search } from 'lucide-react';
-import { fetchInboxDetails, fetchInboxItems, githubPrAction, githubRepos, inboxAuthError, inboxConnectors, linearTeams, loadConnectors, useConnectors } from '../connectors/api';
+import { fetchInboxDetails, fetchLinearDrafts, fetchInboxItems, githubPrAction, githubRepos, inboxAuthError, inboxConnectors, linearTeams, loadConnectors, useConnectors } from '../connectors/api';
 import { ConnectorIcon } from '../connectors/ConnectorIcon';
 import { SignInPanel, useSignIn } from '../connectors/useSignIn';
 import { applyInboxFilters, hasActiveInboxFilters, inboxFetchState, inboxItemRef, inboxItemStatus, loadInboxFilters, saveInboxFilters } from '../connectors/inboxFilters';
@@ -16,7 +16,8 @@ import { InboxComments } from './InboxComments';
 import { GithubCommentBody } from './githubCommentRender';
 import { InboxConnectMenu, openInboxSettings } from './InboxConnectMenu';
 import { InboxFiltersMenu } from './InboxFiltersMenu';
-import { InboxLabelChip, InboxMiniCard, kindLabel, statusIcon } from './InboxMiniCard';
+import { DraftPane, PostedPane } from './DraftPane';
+import { DraftCard, InboxLabelChip, InboxMiniCard, kindLabel, statusIcon } from './InboxMiniCard';
 import { InboxProviderMark, PROVIDER_NAMES } from './InboxProviderMark';
 import { inboxAgentPrompt, inboxAskPrompt } from './model/inboxAsk';
 import type { InboxTab } from './route';
@@ -169,6 +170,8 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
   const [teamsError, setTeamsError] = useState('');
   const [cloned, setCloned] = useState<string[]>([]);
   const [reload, setReload] = useState(0);
+  const [drafts, setDrafts] = useState<InboxItem[]>([]);
+  const [postedUrls, setPostedUrls] = useState<Record<string, { item: InboxItem; url: string }>>({});
   const [authNeeded, setAuthNeeded] = useState(false);
 
   const connector = list?.find((c) => c.id === id);
@@ -183,6 +186,15 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
     setError('');
     setAuthNeeded(false);
   }, [id]);
+
+  // Queued comment drafts show on the Linear tab above the issues; a posted one stays until the tab changes.
+  useEffect(() => {
+    if (id !== 'linear') { setDrafts([]); return; }
+    let stale = false;
+    fetchLinearDrafts().then((r) => { if (!stale) setDrafts(r.items); }, () => {});
+    return () => { stale = true; };
+  }, [id, reload]);
+  useEffect(() => setPostedUrls({}), [id]);
 
   const set = useCallback((patch: Partial<InboxFilters>) => setF((prev) => {
     const next = { ...prev, ...patch };
@@ -228,10 +240,12 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
   const filters = useMemo<InboxFilters>(() => (id === 'linear' && seen ? { ...f, hiddenLinearProjects: seen.hiddenLinearProjects } : f), [id, seen, f]);
   const shown = useMemo(() => applyInboxFilters(items ?? [], filters), [items, filters]);
   // On the phone nothing opens until it is picked, so an unread item is not marked seen behind the list.
-  const current = shown.find((i) => inboxKey(i) === selected) ?? (phone ? undefined : shown[0]);
+  const draftRows = useMemo(() => [...drafts, ...Object.values(postedUrls).map((p) => p.item).filter((p) => !drafts.some((d) => d.id === p.id))], [drafts, postedUrls]);
+  const isDraft = (i: InboxItem) => i.kind === 'draft';
+  const current = [...draftRows, ...shown].find((i) => inboxKey(i) === selected) ?? (phone ? undefined : draftRows[0] ?? shown[0]);
   const currentUnseen = current ? isInboxItemUnseen(seen, current) : false;
 
-  useEffect(() => { if (current && currentUnseen) void markInboxSeen([current]); }, [current, currentUnseen]);
+  useEffect(() => { if (current && !isDraft(current) && currentUnseen) void markInboxSeen([current]); }, [current, currentUnseen]);
 
   const shownError = error || (waitingTeams ? teamsError : '');
   // Mail and meetings get their own columns; the phone keeps the one list.
@@ -261,6 +275,7 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
   else if (!items) body = <p role="status" className="p-3 text-[var(--text-2)]">Loading</p>;
   else if (!shown.length) body = <p className="p-3 text-[var(--text-2)]">No matching items.</p>;
   else body = shown.map((i) => <InboxMiniCard key={inboxKey(i)} item={i} active={current ? inboxKey(i) === inboxKey(current) : false} unseen={isInboxItemUnseen(seen, i)} onSelect={() => setSelected(inboxKey(i))} />);
+  const draftCards = draftRows.map((d) => <DraftCard key={inboxKey(d)} item={d} active={current ? inboxKey(d) === inboxKey(current) : false} posted={postedUrls[d.id]?.url} onSelect={() => setSelected(inboxKey(d))} />);
 
   // Five labelled tabs overflow the list panel, so only the open tab keeps its name; the others show their logo and name it on hover.
   const tabs = useMemo(() => [{ id: 'github', name: 'GitHub' }, { id: 'linear', name: 'Linear' }, ...inboxConnectors(list)]
@@ -283,7 +298,11 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
   const reading = (
     <Panel glass padded={false} className="ib-read min-w-0 flex-1">
       <button type="button" className="ib-back pv-ghost" onClick={() => setSelected('')}><ChevronLeft size={16} aria-hidden />Inbox</button>
-      {current
+      {current && isDraft(current)
+        ? (postedUrls[current.id]
+          ? <PostedPane key={inboxKey(current)} item={current} url={postedUrls[current.id].url} />
+          : <DraftPane key={inboxKey(current)} item={current} onChanged={() => setReload((n) => n + 1)} onPosted={(url) => setPostedUrls((m) => ({ ...m, [current.id]: { item: current, url } }))} />)
+        : current
         ? <Detail key={inboxKey(current)} item={current} onChanged={() => setReload((n) => n + 1)} />
         : <div className="grid h-full place-items-center text-[var(--text-2)]">Pick an item to read it.</div>}
     </Panel>
@@ -311,7 +330,7 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
             <div className="flex flex-wrap items-center justify-between gap-2">{source}</div>
             {search}
           </div>
-          <div aria-label={`${name} items`} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">{body}</div>
+          <div aria-label={`${name} items`} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">{draftCards}{body}</div>
         </Panel>
         {reading}
       </div>
