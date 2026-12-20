@@ -5,7 +5,7 @@ import { test } from '../web/node_modules/@playwright/test/index.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createServer } from '../server/server.mjs';
-import { mockInbox } from './inbox.spec.mjs';
+import { mockInbox } from './fixtures-inbox.mjs';
 import { mockNotify } from './fixtures-notify.mjs';
 
 const SIZES = [[1712, 1000], [2560, 1440]];
@@ -43,8 +43,8 @@ async function openPage(browser, [w, h], url) {
 
 test.describe('notify shots', () => {
   for (const [w, h] of SIZES) {
-    test(`variant A at ${w}x${h}`, { timeout: 60_000 }, async ({ browser }) => {
-      const { context, page } = await openPage(browser, [w, h], `${base}/?view=inbox&tab=attention&notif=a`);
+    test(`attention tab at ${w}x${h}`, { timeout: 60_000 }, async ({ browser }) => {
+      const { context, page } = await openPage(browser, [w, h], `${base}/?view=inbox&tab=attention`);
       await page.screenshot({ path: path.join(SHOTS, `a-${w}.png`) });
       if (w === 1712) {
         await page.locator('[data-notif-row]').nth(1).click();
@@ -55,15 +55,5 @@ test.describe('notify shots', () => {
       await context.close();
     });
 
-    test(`variant B at ${w}x${h}`, { timeout: 60_000 }, async ({ browser }) => {
-      const { context, page } = await openPage(browser, [w, h], `${base}/?view=inbox&notif=b`);
-      await page.screenshot({ path: path.join(SHOTS, `b-${w}.png`) });
-      if (w === 1712) {
-        await page.locator('[data-notif-row]').first().click();
-        await page.waitForSelector('[data-notif-detail]');
-        await page.screenshot({ path: path.join(SHOTS, `b-open-${w}.png`) });
-      }
-      await context.close();
-    });
   }
 });
