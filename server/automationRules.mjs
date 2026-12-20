@@ -161,4 +161,16 @@ export function migrate(a) {
   return a;
 }
 
+const ATTENTION = [
+  /\bAPI Error\b/i, /\brefused\b/i, /(?<!not |no |nothing |never )\bblocked\b/i, /\bnot authorized\b|\bunauthorized\b/i,
+  /\bpermission denied\b/i, /\blogin (?:has )?expired\b/i, /\bcould(?: not|n't) (?:reach|read|access)\b/i, /\bwent to sleep\b/i,
+  /\bneeds? (?:to )?sign(?:-| )in\b|\bsign(?:-| )in again\b|\bre-?authori[sz]/i,
+];
+
+/** The first or last line of a run's report when it says a source was blocked or the API failed, else null. */
+export function attentionOf(text) {
+  const lines = String(text ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+  return [lines[0], lines.at(-1)].find((l) => l && ATTENTION.some((re) => re.test(l))) ?? null;
+}
+
 export { MINUTE };

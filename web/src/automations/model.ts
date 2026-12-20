@@ -2,7 +2,7 @@ export type ScheduleKind = 'hourly' | 'daily' | 'weekdays' | 'weekly';
 /** 'time', 'github', 'linear', a placeholder id, or the id of a connector that declares events. */
 export type TriggerKind = string;
 export type PermissionMode = 'acceptEdits' | 'default' | 'plan' | 'auto' | 'bypassPermissions';
-export type RunStatusView = 'pending' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'skipped' | 'cancelled';
+export type RunStatusView = 'pending' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'attention' | 'skipped' | 'cancelled';
 
 export interface AutomationTrigger {
   id: string;
@@ -22,7 +22,7 @@ export interface Workspace { mode: 'current' | 'worktree' | 'existing'; path?: s
 export interface Run {
   id: string;
   automationId: string;
-  status: 'pending' | 'running' | 'waiting' | 'done' | 'failed' | 'cancelled';
+  status: 'pending' | 'running' | 'waiting' | 'done' | 'failed' | 'attention' | 'cancelled';
   sessionId: string | null;
   startedAt: string;
   endedAt: string | null;
@@ -36,6 +36,9 @@ export interface Run {
   skipped?: boolean;
   url?: string;
   account?: string;
+  automationName?: string;
+  branch?: string | null;
+  kept?: boolean;
 }
 
 export interface Automation {
@@ -47,6 +50,7 @@ export interface Automation {
   model: string | null;
   agent?: string;
   canopy?: string | null;
+  owner?: string | null;
   mode?: PermissionMode;
   enabled: boolean;
   triggers: AutomationTrigger[];
@@ -279,12 +283,6 @@ export function runStatus(run: Pick<Run, 'status'> & { skipped?: boolean }): Run
 
 export const runChatShown = (run: Pick<Run, 'sessionId' | 'posted' | 'needsInput'>): boolean => Boolean(run.sessionId) && (run.posted || run.needsInput);
 
-export function runTriggerLabel(run: Pick<Run, 'trigger' | 'source'>): string {
-  if (run.trigger === 'manual') return 'Manual';
-  if (run.trigger === 'event') return run.source?.title ? `Event: ${run.source.title}` : 'Event';
-  return 'Scheduled';
-}
-
 const DASH = '—';
 
 export function formatRunAt(at: string | number | null | undefined): string {
@@ -312,40 +310,99 @@ export function nextRunPreview(at: string): string {
   return `Next run ${day}, ${pad(d.getHours())}:${pad(d.getMinutes())} ${zone}`;
 }
 
+type OwnerInput = { owner?: string | null; canopy?: string | null; agent?: string; cwd: string };
+type CanopyRef = { id: string; cwd?: string; projects?: string[] };
+
+/** The server's `owner` first, then the old fields, then the folder. No match means no owner. */
 export function ownerOf(
-  a: { canopy?: string | null; agent?: string; cwd: string },
-  canopies: { id: string; cwd?: string; projects?: string[] }[],
+  a: OwnerInput,
+  canopies: CanopyRef[],
   folderOf: (projectId: string) => string | undefined = () => undefined,
 ): string | null {
   const known = (id: string | null | undefined) => (id && canopies.some((c) => c.id === id) ? id : null);
-  return known(a.canopy) ?? known(a.agent)
+  return known(a.owner) ?? known(a.canopy) ?? known(a.agent)
     ?? canopies.find((c) => c.cwd === a.cwd || c.projects?.some((p) => folderOf(p) === a.cwd))?.id
-    ?? canopies[0]?.id ?? null;
+    ?? null;
 }
 
-export interface FailureStreak { count: number; since: string; error: string }
-export const FAILURE_STREAK_MIN = 3;
+/** The runs whose automation belongs to the Canopy. A null Canopy keeps every run. */
+export function scopeRuns<R extends { automationId: string }>(
+  runs: R[],
+  automations: (OwnerInput & { id: string })[],
+  canopyId: string | null,
+  canopies: CanopyRef[],
+  folderOf?: (projectId: string) => string | undefined,
+): R[] {
+  if (!canopyId) return runs;
+  const mine = new Set(automations.filter((a) => ownerOf(a, canopies, folderOf) === canopyId).map((a) => a.id));
+  return runs.filter((r) => mine.has(r.automationId));
+}
 
-/**
- * Consecutive failed runs from the newest (runs come newest first). Active runs at the head, and skipped or
- * cancelled runs anywhere, are passed over: they neither count nor end the streak. A succeeded run ends it.
- * Null below FAILURE_STREAK_MIN.
- */
-export function failureStreak(runs: Run[]): FailureStreak | null {
-  const failed: Run[] = [];
-  for (const run of runs) {
-    const s = runStatus(run);
-    if (s === 'failed') failed.push(run);
-    else if (s === 'succeeded') break;
+/** Where a run's result opens: the cloud page, or the local chat. */
+export function runLink(run: Pick<Run, 'url' | 'sessionId'>): { kind: 'chat' | 'url'; href: string } | null {
+  if (run.url) return { kind: 'url', href: run.url };
+  if (run.sessionId) return { kind: 'chat', href: `?chat=${encodeURIComponent(`live:${run.sessionId}`)}` };
+  return null;
+}
+
+export const PAUSED = 'Paused';
+
+export type StatusTone = 'ok' | 'quiet' | 'warn' | 'bad' | 'live' | 'none';
+export function statusWord(run: Pick<Run, 'status' | 'skipped'> | null): { word: string; tone: StatusTone } {
+  if (!run) return { word: 'Not run yet', tone: 'none' };
+  switch (runStatus(run)) {
+    case 'succeeded': return { word: 'Worked', tone: 'ok' };
+    case 'skipped': return { word: 'Nothing to report', tone: 'quiet' };
+    case 'attention': return { word: 'Needs you', tone: 'warn' };
+    case 'failed': return { word: 'Failed', tone: 'bad' };
+    case 'waiting': return { word: 'Waiting on you', tone: 'warn' };
+    case 'cancelled': return { word: 'Cancelled', tone: 'quiet' };
+    default: return { word: 'Running', tone: 'live' };
   }
-  if (failed.length < FAILURE_STREAK_MIN) return null;
-  const tally = new Map<string, number>();
-  for (const run of failed) {
-    const line = (run.error ?? '').split('\n')[0].trim();
-    tally.set(line, (tally.get(line) ?? 0) + 1);
+}
+
+const HOUSE_RULES = /shared rules|\broots\b|house rules|current owner|^read\b.*\bfirst\.?$/i;
+/** The prompt without its leading house-rules sentences ("Read the Shared Rules.md and your Roots first."). */
+export function promptBody(prompt: string): string {
+  let rest = (prompt ?? '').trim();
+  for (;;) {
+    const sentence = rest.match(/^[^\n]*?[.!?](?=\s|$)/)?.[0] ?? rest.split('\n')[0];
+    if (!sentence || !HOUSE_RULES.test(sentence.trim())) return rest;
+    rest = rest.slice(sentence.length).trim();
   }
-  let error = '';
-  let best = 0;
-  for (const [line, n] of tally) if (n > best) { best = n; error = line; } // Map keeps insertion order, so ties go to the newest
-  return { count: failed.length, since: failed[failed.length - 1].startedAt, error };
+}
+
+/** The description, or the first sentence of the prompt body. */
+export function whatItDoes(a: { description?: string; prompt: string }): string {
+  const d = a.description?.trim();
+  if (d) return d;
+  const first = promptBody(a.prompt).split('\n').find((l) => l.trim())?.trim() ?? '';
+  return first.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? first;
+}
+
+/** "7:00 tomorrow", "Fri 9:00", "7:00" for today. */
+export function nextLabel(iso: string | null, now = Date.now()): string | null {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (Number.isNaN(t)) return null;
+  const clock = new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const day = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
+  const diff = Math.round((day(t) - day(now)) / 86_400_000);
+  if (t - now < 3_600_000 && t >= now) return `in ${Math.max(1, Math.round((t - now) / 60_000))} min`;
+  if (diff <= 0) return clock;
+  if (diff === 1) return `${clock} tomorrow`;
+  if (diff < 7) return `${new Date(t).toLocaleDateString('en-US', { weekday: 'short' })} ${clock}`;
+  return `${new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${clock}`;
+}
+
+/** One line for when it runs next: Paused, Next 7:00 tomorrow, Watching for an issue is opened. */
+export function nextLine(a: Pick<Automation, 'enabled' | 'nextDue' | 'triggers'>, now = Date.now()): string {
+  if (!a.enabled) return PAUSED;
+  const next = nextLabel(a.nextDue, now);
+  if (next) return `Next ${next}`;
+  const events = a.triggers.filter((t) => t.kind !== 'time');
+  if (events.length && events.length === a.triggers.length) {
+    const phrases = [...new Set(events.map((t) => triggerEvents(t.kind).find((e) => e.id === t.event)?.phrase ?? t.event))];
+    return `Watching for ${phrases.join(' or ')}`;
+  }
+  return 'No schedule';
 }

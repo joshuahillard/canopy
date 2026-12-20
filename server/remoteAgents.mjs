@@ -11,7 +11,7 @@ import { cliCommand } from "./codexAdapter.mjs";
 import { fail } from "./http.mjs";
 import { readJson, RENAME_RETRY } from "./jsonFile.mjs";
 
-const MAX_RUNS = 200;
+const RUNS_PER_AGENT = 50;
 const GUARD = fileURLToPath(new URL("./cloud_write_guard.py", import.meta.url));
 // Credentials that would override the login folder's sign-in.
 const AUTH_ENV = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"];
@@ -161,7 +161,9 @@ export function createRemoteAgents({ file, overrides = () => ({}), dir = path.jo
     if (!id) throw fail(502, `${a.name} did not start: ${out.trim().split("\n")[0] || "no output"}`);
     const r = { id, agentId, automationId, cwd: where, account: acct.email, startedAt: new Date(now()).toISOString(), sessionId: null, url: null, state: "running" };
     cfg.runs.push(r);
-    cfg.runs.splice(0, Math.max(0, cfg.runs.length - MAX_RUNS));
+    const mine = cfg.runs.filter((x) => x.agentId === agentId);
+    const old = new Set(mine.filter((x) => x.state !== "running").slice(0, Math.max(0, mine.length - RUNS_PER_AGENT)));
+    if (old.size) cfg.runs = cfg.runs.filter((x) => !old.has(x));
     save();
     return r;
   }
@@ -198,7 +200,7 @@ export function createRemoteAgents({ file, overrides = () => ({}), dir = path.jo
     async poll(id) {
       await refresh();
       const r = find(id);
-      return { state: r.state, url: r.url, text: r.state === "done" && r.sessionId ? lastText(transcript(r)) : null };
+      return { state: r.state, url: r.url, sessionId: r.sessionId, text: r.state === "done" && r.sessionId ? lastText(transcript(r)) : null };
     },
     /** Every run on record, newest last. */
     runs: () => cfg.runs.map((r) => ({ ...r })),

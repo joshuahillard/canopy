@@ -69,12 +69,19 @@ export function createCanopies({ file, remote, automations, sessionsDir, now = D
       const last = lines(path.join(sessionsDir, `${meta.id}.jsonl`)).reverse().find((e) => e.type === "assistant_text" && e.text?.trim());
       return { kind: "season", sessionId: meta.id, title: meta.title, startedAt: meta.created, resultLine: last?.text.trim().split("\n")[0] ?? "" };
     });
+    const owned = new Set((automations?.list() ?? []).filter((u) => u.owner === id).map((u) => u.id));
+    const known = new Set(habits.map((h) => h.sessionId));
+    const seasons = [...owned].flatMap((aid) => automations.runs(aid)).filter((r) => !known.has(r.sessionId)).map((r) => ({
+      kind: "season", sessionId: r.sessionId ?? r.id, title: r.automationName ?? "Season", startedAt: r.startedAt,
+      resultLine: r.skipped ? "Nothing to report" : [r.summary, r.error].flatMap((t) => String(t ?? "").split("\n")).find((l) => l.trim())?.trim() ?? "",
+      status: r.status, url: r.url ?? undefined,
+    }));
     // Cloud runs started from the Canopy chat: the answer was copied into the chat by sync().
     const cloud = remote.runs().filter((r) => r.agentId === id && !r.automationId).map((r) => {
       const answer = [...chatEvents].reverse().find((e) => e.runId === r.id && e.type === "assistant_text");
       return { kind: "run", sessionId: r.id, title: `Run ${new Date(r.startedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`, startedAt: r.startedAt, resultLine: answer?.text?.split("\n")[0] ?? (r.state === "running" ? "Running" : ""), url: r.url ?? undefined };
     });
-    return [...habits, ...cloud].sort((p, q) => String(q.startedAt).localeCompare(String(p.startedAt)));
+    return [...habits, ...seasons, ...cloud].sort((p, q) => String(q.startedAt).localeCompare(String(p.startedAt)));
   };
 
   // Reads the cloud runs once (throttled), then copies each finished run's answer and tool steps into the chat whose
@@ -172,7 +179,7 @@ export function createCanopies({ file, remote, automations, sessionsDir, now = D
       const extra = extras();
       return agents().map((a) => {
         const x = extra.get(a.id) ?? {};
-        const due = autos.filter((u) => (u.canopy ?? u.agent) === a.id && u.enabled !== false && u.nextDue).map((u) => u.nextDue).sort()[0] ?? null;
+        const due = autos.filter((u) => u.owner === a.id && u.enabled !== false && u.nextDue).map((u) => u.nextDue).sort()[0] ?? null;
         return {
           id: a.id, name: x.name ?? a.name, job: x.job ?? null, color: x.color ?? null,
           busy: running.has(a.id), nextRun: due, chatId: x.monoSession ?? null, cwd: a.cwd ?? "", projects: x.projects ?? [],

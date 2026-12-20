@@ -6,16 +6,17 @@ import { writeAtomic } from "./jsonFile.mjs";
 import { platform } from "./platform.mjs";
 import { fail } from "./http.mjs";
 import {
-  EVENTS, nextDue, MINUTE, migrate, clean, mirror, scheduleOf, timeTriggers, eventTriggers,
+  EVENTS, nextDue, MINUTE, migrate, clean, mirror, scheduleOf, timeTriggers, eventTriggers, attentionOf,
 } from "./automationRules.mjs";
 
 export { nextDue } from "./automationRules.mjs";
 export const SENTINEL = "NOTHING_TO_REPORT";
 
 const MAX_AUTOMATIONS = 20;
-const MAX_RUNS = 200;
+const RUNS_PER_AUTOMATION = 50;
+const MAX_RUNS = 2000;
 const MAX_SEEN = 500;
-const MAX_GONE = 1000;
+const MAX_IDS = 5000;
 const BUDGET = 60 * MINUTE;
 const APPROVAL_LIMIT = 12 * 60 * MINUTE;
 const POLL_EVERY = 5 * MINUTE;
@@ -40,17 +41,31 @@ export function createAutomations({
 } = {}) {
   const worktreesDir = cfg.worktreesDir ?? platform.dataPath("automation-worktrees");
   const timer = (fn, ms) => setTimer(fn, ms);
-  let data = { automations: [], runs: [], gone: [], notified: {} };
+  let data = { automations: [], runs: [], runIds: [], backfilled: false, notified: {} };
   try {
     const raw = JSON.parse(fs.readFileSync(file, "utf8"));
-    data = { automations: Array.isArray(raw.automations) ? raw.automations : [], runs: Array.isArray(raw.runs) ? raw.runs : [], gone: Array.isArray(raw.gone) ? raw.gone : [], notified: raw.notified && typeof raw.notified === "object" && !Array.isArray(raw.notified) ? raw.notified : {} };
+    data = { automations: Array.isArray(raw.automations) ? raw.automations : [], runs: Array.isArray(raw.runs) ? raw.runs : [], runIds: [...(Array.isArray(raw.gone) ? raw.gone : []), ...(Array.isArray(raw.runIds) ? raw.runIds : [])], backfilled: raw.backfilled === true, notified: raw.notified && typeof raw.notified === "object" && !Array.isArray(raw.notified) ? raw.notified : {} };
   } catch { /* missing or corrupt file starts empty */ }
   data.automations.forEach(migrate);
   for (const r of data.runs) {
     r.trigger ??= r.source ? "event" : "scheduled";
     r.event ??= null;
     if (r.status === "done" && !r.posted) r.skipped = true;
+    const flagged = r.status === "done" && r.posted ? attentionOf(r.summary) : null;
+    if (flagged) { r.status = "attention"; r.error ??= flagged; }
   }
+  for (const a of data.automations) {
+    const last = data.runs.findLast((r) => r.automationId === a.id);
+    if (!a.lastError && (last?.status === "failed" || last?.status === "attention")) { a.lastError = last.error; a.errorFrom = "run"; }
+  }
+
+  const ledger = new Set(data.runIds);
+  const remember = (id) => {
+    if (typeof id !== "string" || !id || ledger.has(id)) return false;
+    ledger.add(id);
+    while (ledger.size > MAX_IDS) ledger.delete(ledger.values().next().value);
+    return true;
+  };
 
   const live = new Map();
   const inflight = new Set();
@@ -62,6 +77,7 @@ export function createAutomations({
   const save = () => {
     try {
       fs.mkdirSync(path.dirname(file), { recursive: true });
+      data.runIds = [...ledger];
       writeAtomic(file, JSON.stringify(data));
     } catch (err) { console.error("automations: save failed:", err.message); }
   };
@@ -78,24 +94,36 @@ export function createAutomations({
   }
   const lastRunOf = (a) => { for (let i = data.runs.length - 1; i >= 0; i--) if (data.runs[i].automationId === a.id) return data.runs[i]; return null; };
   const view = (a) => {
-    const { lastDue, seen, seeded, polledAt, ...rest } = a;
-    return { ...rest, nextDue: nextOf(a), lastRun: lastRunOf(a) };
+    const { lastDue, seen, seeded, polledAt, errorFrom, ...rest } = a;
+    return { ...rest, owner: a.canopy ?? a.agent ?? null, nextDue: nextOf(a), lastRun: lastRunOf(a) };
   };
 
   const claudeIdOf = (r) => {
-    if (r.claudeSessionId || !r.sessionId) return r.claudeSessionId ?? null;
-    try { r.claudeSessionId = sessions.list().find((s) => s.id === r.sessionId)?.claudeSessionId ?? null; } catch { /* chat already gone */ }
-    return r.claudeSessionId;
+    if (!r.claudeSessionId && r.sessionId) {
+      try { r.claudeSessionId = sessions.list().find((s) => s.id === r.sessionId)?.claudeSessionId ?? null; } catch { /* chat already gone */ }
+    }
+    remember(r.claudeSessionId);
+    return r.claudeSessionId ?? null;
   };
   function dropChat(r) {
     if (!hidden(r)) return;
-    const cid = claudeIdOf(r);
-    if (cid && !data.gone.includes(cid)) data.gone.push(cid);
-    data.gone = data.gone.slice(-MAX_GONE);
+    claudeIdOf(r);
     try { sessions.remove(r.sessionId); } catch { /* already removed */ }
   }
 
   // ---- runs
+
+  function trim(pred, cap) {
+    const mine = data.runs.filter(pred);
+    let extra = mine.length - cap;
+    for (const x of mine) {
+      if (extra <= 0) break;
+      if (ACTIVE.has(x.status)) continue;
+      dropChat(x);
+      data.runs.splice(data.runs.indexOf(x), 1);
+      extra--;
+    }
+  }
 
   function newRun(a, over) {
     const r = {
@@ -104,12 +132,8 @@ export function createAutomations({
       posted: false, needsInput: false, summary: "", error: null, ...over,
     };
     data.runs.push(r);
-    while (data.runs.length > MAX_RUNS) {
-      const i = data.runs.findIndex((x) => !ACTIVE.has(x.status));
-      if (i < 0) break;
-      dropChat(data.runs[i]);
-      data.runs.splice(i, 1);
-    }
+    trim((x) => x.automationId === a.id, RUNS_PER_AUTOMATION);
+    trim(() => true, MAX_RUNS);
     return r;
   }
 
@@ -133,7 +157,8 @@ export function createAutomations({
     if (data.notified[key] === day) return;
     data.notified = Object.fromEntries(Object.entries(data.notified).filter(([, d]) => d === day));
     data.notified[key] = day;
-    try { notify("Canopy automation failed", `${name}: ${line}`.slice(0, 120)); } catch { /* a missed notification is not an error */ }
+    const title = r.status === "attention" ? "Canopy season needs you" : "Canopy season failed";
+    try { notify(title, `${name}: ${line}`.slice(0, 120)); } catch { /* a missed notification is not an error */ }
   }
 
   function endRun(r, status, error = null) {
@@ -142,17 +167,21 @@ export function createAutomations({
     if (h) { clearLive(h); h.unsub?.(); live.delete(r.id); }
     const text = (h?.text ?? []).join("\n\n");
     const quiet = h?.quiet ?? false;
-    r.status = status;
-    r.error = error;
-    r.endedAt = iso();
     r.posted = text.trim() !== "" && !quiet;
+    const flagged = status === "done" && r.posted ? attentionOf(text) : null;
+    r.status = flagged ? "attention" : status;
+    r.error = flagged ?? error;
+    r.endedAt = iso();
     r.summary = text.slice(0, 500);
     if (status === "done" && !r.posted) r.skipped = true;
     claudeIdOf(r);
     if (r.sessionId) { try { sessions.stop(r.sessionId); } catch { /* already stopped */ } }
     if (r.cloudId && remote && (status !== "done" || quiet)) Promise.resolve().then(() => remote.stop(r.cloudId)).catch(() => {});
     cleanupWorktree(r);
-    if (status === "failed") notifyFailure(r);
+    const a = data.automations.find((x) => x.id === r.automationId);
+    if (a && (r.status === "failed" || r.status === "attention")) { a.lastError = r.error; a.errorFrom = "run"; }
+    else if (a && r.status === "done") { a.lastError = null; a.errorFrom = null; }
+    if (r.status === "failed" || r.status === "attention") notifyFailure(r);
     save();
   }
 
@@ -219,6 +248,7 @@ export function createAutomations({
             const s = await remote.poll(cloud.id);
             if (!ACTIVE.has(r.status)) return;
             if (s.url) r.url = s.url;
+            if (s.sessionId) { r.claudeSessionId = s.sessionId; if (remember(s.sessionId)) save(); }
             if (s.state === "done") { if (s.text) { h.text.push(s.text); if (s.text.trim() === SENTINEL) h.quiet = true; } endRun(r, "done"); return; }
             if (s.state === "ended") { endRun(r, "failed", "The cloud session ended before it answered."); return; }
             if (s.state === "blocked") { endRun(r, "failed", "The cloud session is waiting on a permission Canopy cannot answer."); return; }
@@ -400,7 +430,7 @@ export function createAutomations({
       }
     }
     a.seen = a.seen.slice(-MAX_SEEN);
-    a.lastError = error;
+    if (error || a.errorFrom !== "run") { a.lastError = error; a.errorFrom = error ? "poll" : null; }
     if (!error && !waiting) a.polledAt = startedAt;
     save();
   }
@@ -462,7 +492,8 @@ export function createAutomations({
     arm();
   }
 
-  const runsOf = (pred, limit = Infinity) => data.runs.filter(pred).reverse().slice(0, limit);
+  const runsOf = (pred, limit = Infinity) => data.runs.filter(pred).reverse().slice(0, limit)
+    .map((r) => ({ ...r, automationName: data.automations.find((a) => a.id === r.automationId)?.name ?? null }));
 
   async function start() {
     stopping = false;
@@ -521,11 +552,25 @@ export function createAutomations({
     list: () => data.automations.map(view),
     create, update, remove, runNow, cancel, tick, poll, start, stop, handle,
     runs: (id) => runsOf((r) => r.automationId === id),
-    allRuns: (limit = 50) => runsOf(() => true, limit),
+    allRuns: (limit = 50) => runsOf(() => true, Math.min(limit, MAX_RUNS)),
     hiddenSessions() {
-      const hiddenRuns = data.runs.filter(hidden);
-      for (const r of hiddenRuns) claudeIdOf(r);
-      return { ids: hiddenRuns.map((r) => r.sessionId), claudeIds: [...new Set([...data.gone, ...hiddenRuns.map((r) => r.claudeSessionId).filter(Boolean)])] };
+      for (const r of data.runs) claudeIdOf(r);
+      return { ids: data.runs.filter(hidden).map((r) => r.sessionId), claudeIds: [...ledger] };
+    },
+    rememberRunIds(ids) {
+      let added = false;
+      for (const id of ids) added = remember(id) || added;
+      if (added) save();
+    },
+    backfilled: () => data.backfilled,
+    // Runs from before the ledger are found once by their prompt; a season prompt typed by hand later is a chat.
+    backfill(asks) {
+      const heads = data.automations.map((a) => a.prompt).filter(Boolean).map((p) => `${p}\n\n`);
+      // `ask` is clipped to 300 characters, so a long season prompt matches on that clip.
+      const isSeason = (ask) => !!ask && heads.some((h) => ask.startsWith(h) || (ask.length >= 300 && h.startsWith(ask)));
+      for (const s of asks) if (isSeason(s.ask)) remember(s.session_id);
+      data.backfilled = true;
+      save();
     },
     runSessions: () => new Set(data.runs.map((r) => r.sessionId).filter(Boolean)),
   };

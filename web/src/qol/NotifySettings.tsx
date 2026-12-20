@@ -41,7 +41,7 @@ export function NotifySettings({ sound, onSound }: { sound: boolean; onSound: (o
     </fieldset>
     <Row label="Daily budget warning" hint={budget ? `Warns at 80% and 100% of $${budget.toFixed(2)} a day, in Canopy and on the desktop when that is on.` : 'Set a daily budget to get a warning at 80% and 100% of it.'}>
       <span className="flex items-center gap-2">
-        <label className="flex h-[30px] items-center gap-1 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-[13px] text-text-2">$
+        <label className="flex h-[var(--control-h-lg)] items-center gap-1 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-[13px] text-text-2">$
           <input type="number" min="0" step="1" inputMode="decimal" aria-label="Daily budget in US dollars" placeholder="off" defaultValue={budget ?? ''}
             onChange={(e) => setBudget(e.target.value ? Number(e.target.value) : null)}
             className="w-14 bg-transparent text-text tabular-nums outline-none" />
@@ -51,7 +51,7 @@ export function NotifySettings({ sound, onSound }: { sound: boolean; onSound: (o
       </span>
     </Row>
     <Row label="Fast-spending chat warning" hint={p.runawayUsd > 0 ? `Warns when one working chat spends more than $${p.runawayUsd} in 10 minutes.` : 'Off. Set a dollar amount to watch for a chat spending fast.'}>
-      <label className="flex h-[30px] items-center gap-1 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-[13px] text-text-2">$
+      <label className="flex h-[var(--control-h-lg)] items-center gap-1 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-[13px] text-text-2">$
         <input type="number" min="0" step="1" inputMode="decimal" aria-label="Dollars in 10 minutes before a chat counts as spending fast" placeholder="off" defaultValue={p.runawayUsd || ''}
           onBlur={(e) => setNotify({ runawayUsd: Math.max(0, Number(e.target.value) || 0) })}
           onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
@@ -59,6 +59,7 @@ export function NotifySettings({ sound, onSound }: { sound: boolean; onSound: (o
         <span className="text-text-3">per 10 min</span>
       </label>
     </Row>
+    <Row label="Season failures" hint="A Mac notification once per error per day, sent by Canopy."><span className="text-[length:var(--fs-body)] text-text-2">Always on</span></Row>
     <Row label="Sound" hint="A soft tone when a chat waits or an agent returns.">
       <Segmented value={sound ? 'on' : 'off'} options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} onChange={(v) => onSound(v === 'on')} />
     </Row>
@@ -74,9 +75,10 @@ export function NotifySettings({ sound, onSound }: { sound: boolean; onSound: (o
       </div>
     </div>}
     <div className="flex flex-wrap items-center gap-2">
-      <Button disabled={!p.desktop || perm !== 'granted'} onClick={() => showNotification('Canopy test', 'Notifications are working.')}>Send a test notification</Button>
+      <Button className="disabled:!opacity-40 disabled:!text-text-3" disabled={!p.desktop || perm !== 'granted'} onClick={() => showNotification('Canopy test', 'Notifications are working.')}>Send a test notification</Button>
       <Button disabled={!sound} onClick={() => playTone('waiting', true)}>Play the tone</Button>
     </div>
+    {(!p.desktop || perm !== 'granted') && <Hint>Turn on desktop notifications to send a test.</Hint>}
     <Hint>These settings live in this browser.</Hint>
   </>;
 }
