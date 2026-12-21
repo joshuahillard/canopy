@@ -1,3 +1,4 @@
+import { listCodexCloud } from "./codexCloud.mjs";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -83,19 +84,18 @@ function parseRoutineCommits(out, repo) {
   }));
 }
 
-function parseCodex(out) {
-  const j = JSON.parse(out);
+function parseCodex(j) {
   const tasks = Array.isArray(j) ? j : j.tasks || [];
   return tasks.map((t) => ({ ...blank, id: `codex:${t.id}`, name: t.title || t.name || String(t.id), source: "codex", status: mapStatus(t.status), startedAt: ms(t.created_at ?? t.createdAt ?? t.updated_at), repo: t.environment_label || t.repo || null, url: t.url || null }));
 }
 
-export function createCloudAgents({ run = defaultRun, cursorKey = defaultCursorKey, fetch: fetchFn = globalThis.fetch, now = Date.now, ttlMs = 60_000, repos = ["joshuahillard/agent-ops"] } = {}) {
+export function createCloudAgents({ run = defaultRun, codexList = listCodexCloud, cursorKey = defaultCursorKey, fetch: fetchFn = globalThis.fetch, now = Date.now, ttlMs = 60_000, repos = ["joshuahillard/agent-ops"] } = {}) {
   let cached = null;
   let cachedAt = 0;
 
   const probes = () => [
     { source: "github", label: "GitHub Actions", go: async () => (await Promise.all(repos.map(async (r) => parseGithub(await run("gh", ["run", "list", "--repo", r, "--limit", "20", "--json", "databaseId,name,displayTitle,status,conclusion,createdAt,updatedAt,url"]), r)))).flat() },
-    { source: "codex", label: "Codex cloud tasks", go: async () => parseCodex(await run("codex", ["cloud", "list", "--json", "--limit", "20"])) },
+    { source: "codex", label: "Codex cloud tasks", go: async () => parseCodex(await codexList()) },
     { source: "claude", label: "Claude routines (from pushed commits)", go: async () => (await Promise.all(repos.map(async (r) => parseRoutineCommits(await run("gh", ["api", `repos/${r}/commits?per_page=30`]), r)))).flat() },
     { source: "cursor", label: "Cursor cloud agents", go: async () => {
       const key = await cursorKey();

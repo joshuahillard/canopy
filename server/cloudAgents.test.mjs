@@ -4,7 +4,7 @@ import { createCloudAgents, mapStatus } from "./cloudAgents.mjs";
 
 // No test reaches the network or the real key.
 const noFetch = async () => { throw new Error("no network in tests"); };
-const make = (o) => createCloudAgents({ run: fake().run, cursorKey: async () => null, fetch: noFetch, ...o });
+const make = (o) => createCloudAgents({ codexList: async () => JSON.parse(await (o?.run ?? fake().run)("codex", [])), run: fake().run, cursorKey: async () => null, fetch: noFetch, ...o });
 
 const ghOut = JSON.stringify([
   { databaseId: 1, displayTitle: "daily", status: "completed", conclusion: "success", createdAt: "2026-11-03T06:00:00Z", updatedAt: "2026-11-03T06:01:00Z", url: "u1" },
