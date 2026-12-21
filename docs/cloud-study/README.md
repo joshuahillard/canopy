@@ -82,6 +82,20 @@ Josh picked B, Codex's dense page, with adjustments. He ticked three: bring the 
 - Queue: two lines per item (crew and kind above, the ask below), no truncation, one Review button.
 - Fit: at 1712x1000 the header, KPIs, graph and queue fill the first screen and the fleet table starts on it with about ten rows visible; the rest scrolls. At 2560x1440 everything fits with room.
 
+## The tenth pass: Codex's critique as the spec
+
+Josh rejected the ninth pass and ticked all three causes offered: the execution looked cheap, Claude's changes had ruined Codex's B, and the dashboard shape itself. Codex reviewed the ninth-pass shot against MESH before its credits ran out and called the problem execution, not shape: the glass washes muddied every surface, the graph nodes read as form controls, everything carried the same weight, density was uncontrolled, the sparklines were decoration, and the repeated Canopy marks should go first. Codex could not build the next pass (workspace out of credits) and Gemini's quota is exhausted until Dec 27, so Josh told Claude to keep going. This pass treats the critique as the spec.
+
+- Surfaces: flat near-black panels (`--surface` on `--bg`), one hairline (`--glass-edge`), no glass, no banner, the background gradient at 7 percent. This departs from DESIGN.md's frosted glass; if Josh picks it, DESIGN.md gets a "dense data page" section that allows flat surfaces where the content is numbers and tables.
+- Type: title 14/500, body 13/400, meta 12.5/400, KPI value 34/500 from the existing tokens. Bright text only for values, names and decisions.
+- Live run: a contained canvas with the running agent's five steps as distinct nodes (done, running with a glow, next dimmed), then a 6 am to 9 pm strip with one tick per run today colored by crew, and the last five runs with their one-line result. This replaces the sixteen-node graph; the agents are a table, not a diagram.
+- Approval queue: seven items, ask first, crew and kind under it, a severity tag, Review.
+- Crew strip: five cards with a crew-colored rule, health pill, one line on what the crew did, agent count and next fire time.
+- Fleet: sorted needs-you and running first, five rows shown with Show all 16, runs in seven days as a number and a bar against the expected count for the cadence.
+- No Canopy marks on the page; crews are identified by color only.
+
+Fit: at 1712x1000 the first screen holds the KPIs, the live run, the queue and the crew strip; the fleet starts below it. At 2560x1440 everything fits.
+
 ## The Obsidian connection
 
 What exists: the Work vault connector (`server/connectors/vault/index.mjs`) reads `20 Outputs/Cloud/needs-josh.json` into Inbox items. It does not know where an agent's markdown should live. Today every cloud task writes its dated report to `20 Outputs/Cloud/<task>/YYYY-MM-DD.md` on a `claude/<task>` branch, and the vault's autocommit job merges only files under `20 Outputs/Daily Agenda/` and `20 Outputs/Cloud/` (`_System/scripts/cloud_merge.py`).
@@ -97,4 +111,4 @@ Gotchas: the autocommit job owns the Cloud folder, so the route step must never 
 
 ## Difference in one line
 
-One variant again: B, the dense command center, now with Canopy's header, a readable queue and the crew-colored graph.
+One variant: the MESH shape on flat surfaces, built to Codex's critique.

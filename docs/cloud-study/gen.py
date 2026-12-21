@@ -1,7 +1,7 @@
 import os
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
-# Ninth pass, 2026-12-20: the dense command center Josh picked (B), with the Canopy header, queue air and the
-# crew-colored graph. Earlier passes are described in README.md. Data is real as of Sun 2026-12-20 from the work vault.
+# Tenth pass, 2026-12-20 21:20 ET: the MESH shape with Codex's critique as the spec: flat near-black panels, one
+# hairline, a strict type scale, a live run canvas, a crew strip, five fleet rows. Earlier passes are in README.md.
 # Agent fields: name, state, cadence, last, next, preview, needs
 CREWS = [
  ("Your day", "var(--accent-text)", [
@@ -38,8 +38,6 @@ AUDIT_ASK=("4 approval batches wait on you.",[
  ("Batch 2","Name new owners for 10 Active cards held only by departed people, and unassigned Bamboo Health"),
  ("Batch 3","Move rows B1 to B15 to Backlog: Active with no 7-day evidence"),
  ("Batch 4","Promote B16 to B18 and create Triage card B19 for SPS Commerce")])
-CM='<svg class="cm" viewBox="0 0 24 24" style="--c:{c}"><path class="leaf" d="M2.5 7.5C8.5 7 12 10.5 12 16.5C6 17 2.5 13.5 2.5 7.5Z"/><path class="leaf" d="M21.5 7.5C15.5 7 12 10.5 12 16.5C18 17 21.5 13.5 21.5 7.5Z"/><path class="bud" d="M12 1.5C16.2 5.5 16.2 11.5 12 16.5C7.8 11.5 7.8 5.5 12 1.5Z"/><rect class="stem" x="10.4" y="14.5" width="3.2" height="8" rx="1.2"/></svg>'
-def cmark(c,s,size=""): return CM.format(c=c).replace('class="cm"',f'class="cm {size} {s}"'.replace("  "," "))
 def ic(p): return f'<button class="ib"><svg viewBox="0 0 16 16">{p}</svg></button>'
 PLUS='<path d="M8 3v10M3 8h10"/>'; SRCH='<circle cx="7" cy="7" r="4"/><path d="M10 10l3.5 3.5"/>'
 NAV=[("Home","M3 8l5-5 5 5v5H3z"),("Inbox","M3 9h3l1 2h2l1-2h3M3 9V4h10v5M3 9v3h10V9"),("Cloud agents","M5 12a3 3 0 0 1 0-6 4 4 0 0 1 7.5 1A2.5 2.5 0 0 1 12 12z"),("Seasons","M8 3v10M3 8h10M4.5 4.5l7 7M11.5 4.5l-7 7"),("Systems","M3 4h10v3H3zM3 9h10v3H3z"),("Forest","M8 2l3 5H5zM8 6l3 5H5zM8 11v3")]
@@ -51,55 +49,49 @@ def side():
     s+='<div class="lbl">Projects</div>'+''.join(f'<div class="row"><svg class="fi" viewBox="0 0 16 16"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg><span class="n">{p}</span></div>' for p in ("canopy","work-vault","agent-rules"))
     return s+'</nav>'
 def head(t): return f'<!doctype html><html lang="en" data-theme="dark"><head><meta charset="utf-8"><title>{t}</title><link rel="stylesheet" href="../../web/node_modules/@fontsource-variable/ibm-plex-sans/index.css"><link rel="stylesheet" href="../../web/src/ui/tokens.css"><link rel="stylesheet" href="../../web/src/tokens.css"><link rel="stylesheet" href="../../web/src/ui/shimmer.css"><link rel="stylesheet" href="../../web/src/ui/panel.css"><link rel="stylesheet" href="study.css"><link rel="stylesheet" href="page.css"></head><body><div class="field"></div><div class="app">'
-HEALTH={"wait":"Needs you","busy":"Running","ok":"Fine","soon":"Starts Mon"}
-STATUS={"wait":"Needs you","busy":"Running","ok":"Reported","soon":"Scheduled"}
+HEALTH={"wait":"Needs you","busy":"Running","ok":"Healthy","soon":"Starts Mon"}
 def crew_state(ag):
     for s in ("wait","busy"):
         if any(a[1]==s for a in ag): return s
     return "ok" if any(a[1]=="ok" for a in ag) else "soon"
 RUNS={"Morning agenda":7,"One-on-one owed":7,"Work memory sweep":7,"Board hygiene audit":7,"Board hygiene":7,"CED reconcile":7,"Inbound asks":50,"EOW release notes":1,"Product release digest":1,"Cloud health check":1,"Env check":1}
+QUEUE=[("Solutions board",k,v,"High" if k in("Batch 1","Batch 2") else "Med") for k,v in AUDIT_ASK[1]]+[("Releases","Drive","Send the Dec 18 notes to the Doc as drafted, or rerun once Drive is connected","High"),("Releases","Voice","Accept the hand humanizer pass on the Dec 18 notes, or wait for the voice profile in the cloud","Med"),("Your day","Connector","Drive is not connected in the cloud, so the huddle notes doc was skipped","Low")]
 COLOR={cr:c for cr,c,_ in CREWS}
-QUEUE=[("Solutions board",k,v) for k,v in AUDIT_ASK[1]]+[("Releases","Drive","Send the Dec 18 notes to the Doc as drafted, or rerun once Drive is connected"),("Releases","Voice","Accept the hand humanizer pass on the Dec 18 notes, or wait for the voice profile in the cloud"),("Your day","Connector","Drive is not connected in the cloud, so the huddle notes doc was skipped")]
-DEST={"Your day":[("Work vault",""),("Google Doc","gap")],"Solutions board":[("Work vault",""),("ClickUp and Linear","")],"Support and asks":[("Slack DM","")],"Releases":[("Google Doc","gap")],"Harness":[("Work vault",""),("Slack DM","busy")]}
+CREWLINE={"Your day":"Agenda built, 25 open rows","Solutions board":"62% evidenced, 4 batches wait","Support and asks":"Quiet since 1:40 pm","Releases":"Dec 18 draft, 2 gaps","Harness":"Health check running"}
+STEPS=[("Read reports","done","0.8s"),("Check channel","busy","3 min"),("Compare plan","next",""),("Write report","next",""),("Push branch","next","")]
+EXPECT={"hourly, work hours":50,"once":1}
+LOG=[("7:20 pm","Cloud health check","running · reading the digest channel"),("1:57 pm","Board hygiene audit","62% evidenced · 4 batches wait on you"),("1:55 pm","Board hygiene","5 gaps · nudges drafted, nothing written"),("1:49 pm","EOW release notes","draft ready · 2 gaps need your call"),("1:41 pm","Inbound asks","no new asks since 1:40 pm")]
+def pct(t):
+    h,m=t.split(":"); m,ap=m.split(" "); h=int(h)%12+(12 if ap=="pm" else 0)
+    return (h+int(m)/60-6)/15*100
 def spark(vals,c):
-    mx=max(vals); pts=" ".join(f"{i*64/(len(vals)-1):.0f},{20-v/mx*18:.1f}" for i,v in enumerate(vals))
-    return f'<svg class="spark" viewBox="0 0 64 22" style="--c:{c}"><polyline points="{pts}"/><circle cx="64" cy="{20-vals[-1]/mx*18:.1f}" r="1.6"/></svg>'
-def kpi(l,n,sub,vals,c): return f'<div class="cg-glass kpi"><div class="t-quiet kpi-l">{l}</div><div class="kpi-r"><span class="kpi-n">{n}</span>{spark(vals,c)}</div><div class="t-meta">{sub}</div></div>'
-# graph geometry, in percent of the graph box: hubs 0-23, agent columns at 27 and 51 (21 wide), destinations at 84
-def yc(i): return (i+.5)*20
-def pos(i,k,n):
-    row=0 if n<=2 else k//2; rows=1 if n<=2 else 2
-    return yc(i)+(row-(rows-1)/2)*18, (k if n<=2 else k%2)
-def edge(x1,y1,x2,y2,c,cls=""):
-    mx=(x1+x2)/2
-    return f'<path class="e {cls}" style="--c:{c}" d="M{x1},{y1} C{mx},{y1} {mx},{y2} {x2},{y2}"/>'
-def graph():
-    nodes=paths=""
-    for i,(cr,c,ag) in enumerate(CREWS):
-        s=crew_state(ag); needs=sum(a[6] for a in ag)
-        nodes+=f'<div class="cg-glass hub" style="top:{yc(i)}%;--c:{c}"><span class="t-title">{cr}</span><div class="gn-h"><span class="marks grow">{"".join(cmark(c,a[1],"sm") for a in ag)}</span><span class="pill {s}">{dot(s)}{HEALTH[s]}{f" {needs}" if s=="wait" else ""}</span></div></div>'
-        for k,a in enumerate(ag):
-            y,col=pos(i,k,len(ag)); x=26+23*col
-            nodes+=f'<div class="cg-glass node{" soon" if a[1]=="soon" else ""}" style="top:{y}%;left:{x}%;--c:{c}">{cmark(c,a[1],"sm")}<span class="grow">{a[0]}</span>{dot(a[1])}</div>'
-            paths+=edge(23,yc(i),x,y,c)
-        ds=DEST[cr]
-        for j,(d,kind) in enumerate(ds):
-            y=yc(i)+(j-(len(ds)-1)/2)*18
-            nodes+=f'<div class="cg-glass dest {kind}" style="top:{y}%">{d}{" <span class=t-quiet>no Drive</span>" if kind=="gap" else ""}</div>'
-            paths+=edge(71,yc(i),84,y,c,kind)
-    return f'<div class="cg-glass panel"><div class="p-h"><span class="t-title">Crew activity</span><span class="t-quiet grow">crews, their agents, and where the writes land · today</span><span class="chip">{dot("busy")} 1 running</span><span class="chip">{dot("wait")} Drive gap</span></div><div class="graph"><svg class="edges" viewBox="0 0 100 100" preserveAspectRatio="none">{paths}</svg>{nodes}</div><div class="t-quiet p-f">Cloud health check running · FDE Assignment missed Dec 11, 14 and 15 in the digest channel</div></div>'
+    mx=max(vals); pts=" ".join(f"{i*96/(len(vals)-1):.0f},{30-v/mx*26:.1f}" for i,v in enumerate(vals))
+    return f'<svg class="spark" viewBox="0 0 96 32" style="--c:{c}"><polyline points="{pts}"/><circle cx="96" cy="{30-vals[-1]/mx*26:.1f}" r="2"/></svg>'
+def kpi(l,n,sub,vals,c,tone=""): return f'<div class="card kpi"><div class="k-l">{l}</div><div class="k-r"><span class="k-n {tone}">{n}</span>{spark(vals,c)}</div><div class="k-s">{sub}</div></div>'
+def liverun():
+    nodes="".join(f'<div class="step {s}"><div class="s-h"><span class="s-n">{i+1}</span><span class="s-t">{t}</span></div><div class="s-m">{"done · "+d if s=="done" else ("running · "+d if s=="busy" else "next")}</div></div>' for i,(t,s,d) in enumerate(STEPS))
+    ticks="".join(f'<i class="tk{" busy" if a[1]=="busy" else ""}" style="left:{pct(a[3]):.1f}%;--crew:{c}"></i>' for cr,c,ag in CREWS for a in ag if ":" in a[3])
+    log="".join(f'<div class="lg"><span class="lg-t">{t}</span><span class="lg-n">{n}</span><span class="lg-r">{r}</span></div>' for t,n,r in LOG)
+    return f'<div class="card run"><div class="c-h"><div><div class="c-t">Live run</div><div class="c-s">Cloud health check · Harness · started 7:20 pm · step 2 of 5 · done by 8:14 pm</div></div><span class="pill busy">{dot("busy")}Live</span></div><div class="canvas">{nodes}</div><div class="c-h tl-h"><div><div class="c-t">Runs today</div><div class="c-s">11 agents ran · one mark per last run · colored by crew</div></div></div><div class="tl">{ticks}</div><div class="tl-l"><span>6 am</span><span>9 am</span><span>noon</span><span>3 pm</span><span>6 pm</span><span>9 pm</span></div><div class="log">{log}</div></div>'
 def queue():
-    rows="".join(f'<div class="q-row"><span class="dot wait"></span><span class="grow"><span class="q-k"><i class="sw" style="--crew:{COLOR[cr]}"></i>{cr} · {k}</span>{v}</span><button class="chip go">Review</button></div>' for cr,k,v in QUEUE)
-    return f'<div class="cg-glass panel"><div class="p-h"><span class="t-title grow">Needs you</span><span class="pill wait">{NEEDS} pending</span></div>{rows}</div>'
+    rows="".join(f'<div class="q"><div class="q-b"><div class="q-t">{v}</div><div class="q-m"><i class="sw" style="--crew:{COLOR[cr]}"></i>{cr} · {k}</div></div><span class="sev {p.lower()}">{p}</span><button class="btn">Review</button></div>' for cr,k,v,p in QUEUE)
+    return f'<div class="card"><div class="c-h"><div><div class="c-t">Approval queue</div><div class="c-s">Writes paused for your call</div></div><span class="pill wait">{NEEDS} pending</span></div>{rows}</div>'
+def crews():
+    cards=""
+    for cr,c,ag in CREWS:
+        s=crew_state(ag); ran=[a for a in ag if ":" in a[3]]; nxt=min((a[4] for a in ag if a[4]),key=len)
+        cards+=f'<div class="card crew" style="--crew:{c}"><div class="cw-h"><span class="cw-n">{cr}</span><span class="pill {s}">{dot(s)}{HEALTH[s]}</span></div><div class="cw-l">{CREWLINE[cr]}</div><div class="cw-m">{len(ag)} agents · {len(ran)} ran today</div><div class="cw-m">next {nxt}</div></div>'
+    return f'<div class="crews">{cards}</div>'
 def frow(a,cr,c):
-    n,s,_,last,nxt,_,_=a; r=RUNS.get(n,0)
-    ok="100%" if r>1 else ("First run" if r==1 else "Pending")
-    return f'<tr class="{s}"><td>{cmark(c,s,"sm")}{n}</td><td><i class="sw" style="--crew:{c}"></i>{cr}</td><td><span class="pill {s}">{dot(s)}{STATUS[s]}</span></td><td>{r}</td><td>{ok}</td><td>{last or "Not run"}</td><td>{nxt or "Complete"}</td><td><button class="chip">{"Report" if last else "Preview"}</button></td></tr>'
+    n,s,cad,last,nxt,_,_=a; r=RUNS.get(n,0); ex=EXPECT.get(cad,1 if cad.startswith(("Fri","Tue")) else 7)
+    return f'<tr class="{s}"><td><i class="sw" style="--crew:{c}"></i>{n}</td><td>{cr}</td><td><span class="pill {s}">{dot(s)}{HEALTH[s] if s!="ok" else "Reported"}</span></td><td class="num">{r}</td><td><span class="bar"><i style="width:{min(100,r/ex*100):.0f}%"></i></span></td><td class="num">{"100%" if r>1 else ("first run" if r else "")}</td><td>{last or "not run"}</td><td>{nxt or "complete"}</td><td class="act">{"<button class=btn>Report</button>" if last else ""}</td></tr>'
 def fleet():
-    return f'<div class="cg-glass panel fleet"><div class="p-h"><span class="t-title grow">Agent fleet</span><span class="t-quiet">runs in 7 days are illustrative · success means the run wrote its report</span></div><table><thead><tr><th>Agent</th><th>Crew</th><th>Status</th><th>Runs 7d</th><th>Success</th><th>Last</th><th>Next</th><th></th></tr></thead><tbody>'+"".join(frow(a,cr,c) for cr,c,ag in CREWS for a in ag)+'</tbody></table></div>'
-BANNER="linear-gradient(90deg,"+",".join(f"color-mix(in srgb,{c} 55%,transparent)" for _,c,_ in CREWS)+")"
-B=head("Variant B")+side()+f"""<div class="main"><div class="scroll pad"><header class="nk-page-header"><div class="nk-banner" style="background-image:{BANNER}"></div><div class="nk-page-header-row"><div><h1 class="nk-page-title">Cloud agents</h1><p class="nk-page-sub">Sun Dec 20 · fleet healthy · {NEEDS} things need you · read from the work vault 2 min ago</p></div><div class="nk-page-actions"><div class="seg"><span class="on">Today</span><span>This week</span></div>{ic(SRCH)}</div></div></header>
-<div class="kpis">{kpi("Agents live",16,"11 ran today · 5 start Monday",[9,10,11,11,11,11,16],"var(--accent-text)")}{kpi("Runs today",14,"all 14 wrote a report",[9,11,12,11,13,6,14],"var(--done)")}{kpi("Needs you",NEEDS,"4 batches · 2 release gaps · 1 connector",[2,3,5,4,6,7,7],"var(--waiting)")}{kpi("Harness lines",5,"one cause: Drive is not in the cloud",[0,1,1,2,3,5,5],"var(--idle)")}</div>
-<div class="mainrow">{graph()}{queue()}</div>
+    rows=[(a,cr,c) for cr,c,ag in CREWS for a in ag]
+    rows.sort(key=lambda t:{"wait":0,"busy":1,"ok":2,"soon":3}[t[0][1]])
+    return f'<div class="card"><div class="c-h"><div><div class="c-t">Agent fleet</div><div class="c-s">16 agents · needs you and running first</div></div><button class="btn">Show all 16</button></div><table><thead><tr><th>Agent</th><th>Crew</th><th>Status</th><th class="num">Runs 7d</th><th>Of expected</th><th class="num">Success</th><th>Last</th><th>Next</th><th></th></tr></thead><tbody>'+"".join(frow(*t) for t in rows[:5])+'</tbody></table></div>'
+B=head("Variant B")+side()+f"""<div class="main"><div class="scroll pad"><div class="top"><div><h1 class="h1">Cloud agents</h1><p class="sub">Sun Dec 20 · fleet healthy · {NEEDS} actions need you · work vault read 2 min ago</p></div><div class="actions"><div class="seg"><span class="on">Today</span><span>This week</span></div>{ic(SRCH)}</div></div>
+<div class="kpis">{kpi("Active agents",16,"11 ran today · 5 start Monday",[9,10,11,11,11,11,16],"var(--accent-text)")}{kpi("Runs today",14,"14 of 14 wrote a report",[9,11,12,11,13,6,14],"var(--done)")}{kpi("Needs you",NEEDS,"4 batches · 2 gaps · 1 connector",[2,3,5,4,6,7,7],"var(--waiting)","wait")}{kpi("Harness lines",5,"one cause · Drive is not in the cloud",[0,1,1,2,3,5,5],"var(--text-3)")}</div>
+<div class="mid">{liverun()}{queue()}</div>
+{crews()}
 {fleet()}</div></div></div></body></html>"""
 open('variant-b.html','w',encoding='utf-8').write(B)
