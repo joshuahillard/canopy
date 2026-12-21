@@ -344,7 +344,12 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     return res.write(body.frame ??= Buffer.from(`event: state\ndata: ${body.text}\n\n`));
   };
   const shownTitles = () => Object.fromEntries(Object.entries(titler?.titles() ?? {}).filter(([k]) => history.visibleKey(k)));
-  const shownSessions = () => { const hide = new Set(automations.hiddenSessions().ids); return sessions.list().filter((x) => history.visibleCreated(x.created) && !hide.has(x.id)); };
+  // A chat moved to a project keeps that place even when its hook row has aged out of the state.
+  const placed = (x, ov) => {
+    const o = ov[`live:${x.id}`] ?? (x.claudeSessionId ? ov[`${x.host}:${x.claudeSessionId}`] : undefined);
+    return o?.name ? { ...x, project: o.name, root: o.root ?? x.root ?? null } : x;
+  };
+  const shownSessions = () => { const hide = new Set(automations.hiddenSessions().ids); const ov = overrides(); return sessions.list().filter((x) => history.visibleCreated(x.created) && !hide.has(x.id)).map((x) => placed(x, ov)); };
   const shownEvents = async () => (history.filters() ? (await allEvents()).filter(history.visibleEvent) : allEvents());
   // A deleted chat is kept as a tombstone in deleted.json: it leaves the state now, and replays and searches skip it.
   const forgetChat = (key) => {
