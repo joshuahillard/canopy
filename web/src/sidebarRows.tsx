@@ -79,7 +79,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
       key,
       title: plainChatTitle((live.renamed && live.title) || titles[key] || live.title || hook?.title || 'New session'),
       host: live.host,
-      project: hook?.project ?? baseName(live.cwd),
+      project: hook?.project ?? live.project ?? baseName(live.cwd),
       cwd: live.cwd,
       model: live.model ?? hook?.model ?? null,
       branch: hook?.branch ?? null,

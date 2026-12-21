@@ -29,6 +29,7 @@ export interface LiveSessionInfo {
   account?: string | null; // connector account id; null is the default account
   canopy?: boolean;        // a habit run of a Canopy: shown under that Canopy, never in the chat list
   root?: string | null;    // project folder an imported chat files under when its cwd is outside it
+  project?: string | null; // the project a moved chat files under when its hook row is gone from the state
 }
 
 /** Normalized stream events from WebSocket /ws/sessions/:id (snake or camel fields from the server are normalized by normalizeEvent). */
@@ -288,6 +289,7 @@ function toInfo(j: Rec): LiveSessionInfo {
     claudeSessionId: str(j.claude_session_id) ?? str(j.claudeSessionId) ?? str(j.sessionId) ?? null,
     account: str(j.account) ?? null,
     root: str(j.root) ?? null,
+    project: str(j.project) ?? null,
     canopy: !!j.canopy,
   };
 }
