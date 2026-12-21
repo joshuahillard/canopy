@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 const { chromium } = createRequire(new URL("../../web/package.json", import.meta.url))("playwright");
 const out = process.argv[2];
 const b = await chromium.launch();
-for (const v of ["a"]) for (const [w, h] of [[1712, 1000], [2560, 1440]]) {
+for (const v of ["a", "b"]) for (const [w, h] of [[1712, 1000], [2560, 1440]]) {
   const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1, colorScheme: "dark" });
   await p.goto(`http://localhost:8947/docs/cloud-study/variant-${v}.html`, { waitUntil: "networkidle" });
   await p.evaluate(() => document.fonts.ready);

@@ -1,8 +1,8 @@
 # Cloud agents study: one page for every cloud agent
 
-Josh asked on 2026-12-20 for a place in Canopy that shows every cloud agent, what each is doing and what the agentic teams are working on, at a glance. One static page after seven passes. `gen.py` writes `variant-a.html`, `study.css` and `page.css` hold study-only layout, `shoot.mjs` takes the screenshots headless (serve the repo root on localhost:8947 first). Colors, type, glass and radii come from `web/src/tokens.css` and `web/src/ui/tokens.css`.
+Josh asked on 2026-12-20 for a place in Canopy that shows every cloud agent, what each is doing and what the agentic teams are working on, at a glance. Two variants again in the eighth pass. `gen.py` writes `variant-a.html` (Claude); `variant-b.html` with `page-b.css` is Codex's take on the same brief; `study.css` and `page.css` hold study-only layout, `shoot.mjs` takes the screenshots headless (serve the repo root on localhost:8947 first). Colors, type, glass and radii come from `web/src/tokens.css` and `web/src/ui/tokens.css`.
 
-Shots in `shots/`: variant-a at 1712x1000 and 2560x1440, dark, scale 1. The shoot script checks for text under 11.5 px and found none. Primary text is `--text` (#eaefeb), secondary lines `--text-2` (#b7c2bb).
+Shots in `shots/`: variant-a and variant-b at 1712x1000 and 2560x1440, dark, scale 1. The shoot script checks for text under 11.5 px and found none. Primary text is `--text` (#eaefeb), secondary lines `--text-2` (#b7c2bb).
 
 ## The data behind the mock
 
@@ -50,6 +50,29 @@ Josh's reaction to the sixth pass: the tiles need more, the stories need a chang
 
 The day strip reads from each agent's last_completed_at; This week turns it into seven thin strips or a single week strip, which the branch history provides. Gotcha: three Solutions board runs at 1:37, 1:55 and 1:57 pm land almost on one tick, so the build should stack ticks that fall within 15 minutes and show the count on hover.
 
+## The eighth pass: command center, from Josh's references
+
+Josh rejected the crew-story page outright and sent four references: Nexux Lab's AI agent dashboard case study (light, KPI cards with ring gauges, ranked agents, activity feed, system health), two Dribbble shots (MESH agent OS: KPI strip with sparklines, a live mission graph, an approval queue with Review buttons, a fleet table; AgentOS dark: a node graph of agent cards joined by glowing edges, a right rail with a chart and a task list), and a uxdesign.cc article on dark UI that is behind Cloudflare and could not be read. The common structure across the three screens is what this pass builds: numbers on top, a graph in the middle, approvals at the right, the fleet as a table underneath.
+
+This is the "dashboard" shape DESIGN.md told us to avoid. Josh's references override that line; if he picks one of these, DESIGN.md gets a Cloud agents section that says what a dashboard page looks like in Canopy's skin (glass panels, the page header, Canopy marks, one hairline, no stock imagery).
+
+Both variants share the Canopy skin, the real data, and four parts:
+
+1. KPI strip: Agents live, Runs today, Needs you, Harness lines, each with a seven-day sparkline and one line of context.
+2. Crew graph: what each crew reads (Slack, Granola, Linear, ClickUp, GitHub), the five crews with their agents as marks and a health pill, and where their writes land (Work vault, Slack DM, Google Doc, ClickUp, Linear). Edges carry the crew color. The running agent's edge is animated; the Google Doc edge is dashed in the waiting color because Drive is not connected in the cloud, so the gap is visible on the graph itself.
+3. Needs you: the seven open items (four board batches, two release-note gaps, one connector), each with its crew and a Review button that opens the item in its crew's thread.
+4. Agent fleet: one row per agent with crew, status pill, runs in seven days as a number and bar, success, last, next and Report.
+
+Variant A (Claude, `gen.py`): roomy. The graph and queue fill the first screen at 1712x1000 and the fleet table sits below the fold; everything fits at 2560x1440. Three-column graph with bezier edges in SVG, crews as glass cards.
+
+Variant B (Codex, hand-written HTML): dense. Header collapsed to a strip so KPIs, graph, queue and the whole fleet fit one screen at 1712x1000. The graph lists every agent as its own node between its crew and its destination, which shows all sixteen names at once at the cost of the page header and breathing room.
+
+- Reuses: `PageHeader` with `nk-banner`, `cg-glass`, the Canopy mark, `Segmented`, `Button` and `IconButton`, the Settings row height for fleet rows, `Shimmer` for the running state.
+- Cost: medium. The same server reader as before (vault folder plus `claude/*` branch commits) now also yields run counts per agent for the sparklines and the fleet table; a crews file with color, members, sources and destinations; the graph as one React component over SVG; Review opening the crew thread; the Obsidian routing below. Roughly 12 files plus tests and an e2e spec.
+- Pros: answers "is anything wrong, where, and what do I do" in the first screen; the graph makes the connector gap visible without a sentence; the fleet table is the parity list Josh asked for in pass one; both variants pass the 11.5 px check.
+- Cons: the KPI sparklines need seven days of history, which the branch commits give but the vault folder alone does not; runs per week in the mock are illustrative; a dashboard goes stale-looking fast if the numbers do not move, so the Today and This week toggle matters.
+- Gotchas: the graph's sources and destinations must come from the crews file, not be inferred from report text; crews with one agent read thin as hubs; the Review button must open the thread, never approve in place, so the write gate stays in one spot.
+
 ## The Obsidian connection
 
 What exists: the Work vault connector (`server/connectors/vault/index.mjs`) reads `20 Outputs/Cloud/needs-josh.json` into Inbox items. It does not know where an agent's markdown should live. Today every cloud task writes its dated report to `20 Outputs/Cloud/<task>/YYYY-MM-DD.md` on a `claude/<task>` branch, and the vault's autocommit job merges only files under `20 Outputs/Daily Agenda/` and `20 Outputs/Cloud/` (`_System/scripts/cloud_merge.py`).
@@ -65,4 +88,4 @@ Gotchas: the autocommit job owns the Cloud folder, so the route step must never 
 
 ## Difference in one line
 
-One variant, by Josh's choice: five tiles carry the day, two-sentence crew stories, asks as cards, agents folded until asked.
+A is the roomy command center with the fleet below the fold; B is the dense one that fits every agent on the first screen by giving up the page header.
