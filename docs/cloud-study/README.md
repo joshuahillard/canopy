@@ -73,6 +73,15 @@ Variant B (Codex, hand-written HTML): dense. Header collapsed to a strip so KPIs
 - Cons: the KPI sparklines need seven days of history, which the branch commits give but the vault folder alone does not; runs per week in the mock are illustrative; a dashboard goes stale-looking fast if the numbers do not move, so the Today and This week toggle matters.
 - Gotchas: the graph's sources and destinations must come from the crews file, not be inferred from report text; crews with one agent read thin as hubs; the Review button must open the thread, never approve in place, so the write gate stays in one spot.
 
+## The ninth pass: B with Josh's three changes
+
+Josh picked B, Codex's dense page, with adjustments. He ticked three: bring the Canopy page header back at a reduced height, give the queue air, and give the graph variant A's treatment. The fleet table keeps Codex's wording (Reported, Scheduled, Preview). `gen.py` now writes B; A and Codex's hand-written file are in the lane history (8335482).
+
+- Header: the real `nk-page-header` with its banner at 4.5rem instead of 140px, title, subtitle, the Today and This week control and search. The build adds a compact prop to `PageHeader` for this.
+- Graph: hubs are glass cards with the crew name, its agents as marks and a health pill; one node per agent with its mark and state dot; destinations at the right per crew (Work vault, ClickUp and Linear, Slack DM, Google Doc). Edges in the crew color, the running edge animated, the Google Doc edge dashed in the waiting color with "no Drive" on the node.
+- Queue: two lines per item (crew and kind above, the ask below), no truncation, one Review button.
+- Fit: at 1712x1000 the header, KPIs, graph and queue fill the first screen and the fleet table starts on it with about ten rows visible; the rest scrolls. At 2560x1440 everything fits with room.
+
 ## The Obsidian connection
 
 What exists: the Work vault connector (`server/connectors/vault/index.mjs`) reads `20 Outputs/Cloud/needs-josh.json` into Inbox items. It does not know where an agent's markdown should live. Today every cloud task writes its dated report to `20 Outputs/Cloud/<task>/YYYY-MM-DD.md` on a `claude/<task>` branch, and the vault's autocommit job merges only files under `20 Outputs/Daily Agenda/` and `20 Outputs/Cloud/` (`_System/scripts/cloud_merge.py`).
@@ -88,4 +97,4 @@ Gotchas: the autocommit job owns the Cloud folder, so the route step must never 
 
 ## Difference in one line
 
-A is the roomy command center with the fleet below the fold; B is the dense one that fits every agent on the first screen by giving up the page header.
+One variant again: B, the dense command center, now with Canopy's header, a readable queue and the crew-colored graph.
