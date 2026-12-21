@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { decodeCloudThreads, listCodexCloud, protobufFields } from "./codexCloud.mjs";
 const integer = (n) => { const bytes = []; do { bytes.push((n & 127) | (n > 127 ? 128 : 0)); n = Math.floor(n / 128); } while (n); return Buffer.from(bytes); };
 const field = (tag, value) => typeof value === "number" ? Buffer.concat([integer(tag * 8), integer(value)]) : Buffer.concat([integer(tag * 8 + 2), integer(value.length), value]);
@@ -13,7 +15,7 @@ test("native cloud metadata decodes with numeric seconds and active state", () =
   assert.throws(() => decodeCloudThreads(Buffer.alloc(0)), /Invalid/);
 });
 test("native transport enforces gRPC outcome and keeps credentials out of errors", async () => {
-  const home = fs.mkdtempSync("/tmp/agent-scratch/cloud-native-test-");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "cloud-native-test-"));
   fs.writeFileSync(`${home}/auth.json`, JSON.stringify({ tokens: { access_token: "test-token", account_id: "fixture-account" } }));
   try {
     let refreshes = 0;
