@@ -18,23 +18,37 @@ Read paths a real build can use, in order of effort:
 
 Crews need a source. The cheapest is a `crew` field in each task's `state.json` or a small `crews.json` beside `needs-josh.json`, written once by hand.
 
-## Variant A: crews of cards (second pass)
+## Variant A: crews of cards (third pass)
 
-Josh picked A on the first pass and said it was too basic. The second pass keeps the shape and gives each card and crew more to say:
+Josh picked A on the first pass and said it was too basic. The second pass gave each card and crew more to say. He then said it felt cramped and asked for an Obsidian connection that routes each agent's markdown to the right place. The third pass opens the layout up (3 columns at 1712, 5 at 2560, 1 rem card padding, the cadence moved out of the title row into the footer) and adds a vault route row to every card.
 
 - Each crew header carries its agents as small Canopy marks in the crew's color (lit, dimmed when they have not started, glowing when running), the crew's purpose in one line, a "for you" count and a strip of today's runs on a 6 am to 10 pm axis with a now line. The axis labels sit once above the first crew.
-- Each card opens with the Canopy mark in the crew color, the name, its cadence and a state chip. Then one line: what it did, or for a running agent the live step with the shimmer the chat uses ("Reading #fde-asks-digest-test for today's post · step 14 · 3 min in").
+- Each card opens with the Canopy mark in the crew color, the name and a state chip. Then one line: what it did, or for a running agent the live step with the shimmer the chat uses ("Reading #fde-asks-digest-test for today's post · step 14 · 3 min in").
 - A row of where the work landed, with the official brand marks from `web/src/logos.tsx` (GitHub, Linear, Google, Zendesk) and text chips for Slack, ClickUp and Inbox, which have no mark in the repo yet.
+- Vault route: an Obsidian chip with the vault folder this agent's markdown is filed into, tinted in the crew color, and an Open button (`obsidian://open`). An agent with no route yet shows its default `20 Outputs/Cloud/<task>` folder dashed with a Set route button. The summary strip counts routed agents.
 - For you: the agent's findings inline, two rows with a Send to agent button each and a "+N more in Inbox" line. Harness notes on an ok agent show the same way under "Noted".
-- Footer: the 14-cell run strip, last and next run.
+- Footer: the 14-cell run strip, then cadence, last and next run on one line.
 
 A summary strip on top counts running, needs you, ok and starting this week. Crews and Timeline sit in a segmented control, so B's timeline can be the second mode later.
 
 - Reuses: `Panel` and `cg-glass`, the Canopy mark (`CanopyLogo.tsx`), `BrandLogo` (`logos.tsx`), `Shimmer`, the Systems page's `Dot`, `Strip` and `Chips` (`web/src/infra/parts.tsx`), `Segmented`, the Inbox item rows and Send to agent action (`inboxAsk.ts`).
-- Cost: medium. A new page and route (`?view=cloud`), one server reader over the vault folder plus the branch commits (extend `cloudAgents.mjs` or add `cloudTasks.mjs`), a crews file with color and purpose, Slack and ClickUp marks added to `docs/LOGOS.md` and `logos.tsx`, CSS for the card grid. Roughly 10 to 12 files plus tests and an e2e spec.
+- Cost: medium. A new page and route (`?view=cloud`), one server reader over the vault folder plus the branch commits (extend `cloudAgents.mjs` or add `cloudTasks.mjs`), a crews file with color and purpose, the Obsidian routing below, Slack, ClickUp and Obsidian marks added to `docs/LOGOS.md` and `logos.tsx`, CSS for the card grid. Roughly 12 to 14 files plus tests and an e2e spec.
 - Pros: every agent, its state, what it did, where it landed and what it needs from Josh are on one screen with no clicks; the two agents that need him stand out by chip, badge and crew count; the crew strips give the day's shape without a separate timeline.
 - Cons: taller cards, so at 1712x1000 the page scrolls to reach Releases and Harness (2560x1440 shows all five crews); the one-line summary and the outputs row have to be written by each cloud task (a `summary` and `outputs` field in state.json) or derived from the report, which is fragile; the live step line needs the run log from the trigger API, which Canopy cannot read today, so a running card would show only "Running now" until that exists.
-- Gotchas: the fixed four-column grid is right at 1712 and roomy at 2560; a phone layout needs one column. Cards in one crew row share a height, so a short card (One-on-one owed) carries empty space under its line. The run strip has no history for the five tasks that start Monday. Codex cloud tasks have no rows yet, so the page carries an honest "none yet" line rather than an empty crew.
+- Gotchas: the grid is three columns at 1712 and five at 2560, so a crew of four leaves one empty slot on the big screen; a phone layout needs one column. Cards in one crew row share a height, so a short card (One-on-one owed) carries empty space under its line. The run strip has no history for the five tasks that start Monday. Codex cloud tasks have no rows yet, so the page carries an honest "none yet" line rather than an empty crew.
+
+## The Obsidian connection
+
+What exists: the Work vault connector (`server/connectors/vault/index.mjs`) reads `20 Outputs/Cloud/needs-josh.json` into Inbox items. It does not know where an agent's markdown should live. Today every cloud task writes its dated report to `20 Outputs/Cloud/<task>/YYYY-MM-DD.md` on a `claude/<task>` branch, and the vault's autocommit job merges only files under `20 Outputs/Daily Agenda/` and `20 Outputs/Cloud/` (`_System/scripts/cloud_merge.py`).
+
+What the build adds:
+
+- A routes file beside the crews file, `20 Outputs/Cloud/routes.json`: task to vault folder. The mock's routes follow the vault's project-first rule (`20 Outputs/Projects/<project>/<document type>/`), with the Morning agenda already landing in `20 Outputs/Daily Agenda/`.
+- A route step in the vault connector: after a merge lands a new report in `20 Outputs/Cloud/<task>/`, copy it to the route folder with the `title:` and `aliases:` frontmatter the metadata standard requires, and leave the Cloud copy in place so `needs-josh.json` report links keep working. Canopy runs it on its poll; a vault `obsidian://open?vault=Vault&file=<path>` link opens the filed note.
+- Set route from the card writes one line to `routes.json`. That is a write to the vault, so it goes through the connected write gate like every other vault write.
+- The connector's status shows "Obsidian connected" when the vault folder resolves and the `obsidian://` handler is registered on this Mac.
+
+Gotchas: the autocommit job owns the Cloud folder, so the route step must never move or delete there, only copy. A route into a project folder that does not exist yet creates it, which the vault rules allow only for the listed document types. The Obsidian mark is a text chip in the mock because the repo carries no official mark for it yet.
 
 ## Variant B: timeline rows and a detail aside
 

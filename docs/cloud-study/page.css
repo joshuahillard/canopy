@@ -10,7 +10,7 @@
 .seg{display:flex;gap:.25rem;border:1px solid var(--glass-edge);border-radius:var(--r-control);padding:.125rem}
 .seg span{padding:.25rem .75rem;border-radius:var(--r-control);color:var(--text-2);font-size:var(--fs-meta)}
 .seg .on{background:var(--glass-fill-hover);color:var(--text-primary)}
-.pad{padding:1rem;overflow:auto}
+.pad{padding:1rem 1.25rem;overflow:auto}
 .sum{display:flex;align-items:center;gap:.5rem;padding:0 0 1rem;flex-wrap:wrap}
 .strip{display:inline-flex;gap:2px;flex:none}
 .strip i{width:.5rem;height:.875rem;border-radius:2px;background:var(--glass-fill-hover)}
@@ -18,9 +18,9 @@
 .strip i.wait{background:var(--waiting)}
 .strip i.busy{background:var(--working);box-shadow:0 0 0 2px var(--working-glow)}
 /* A: crews of cards */
-.crew{margin-bottom:1rem}
-.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem}
-.card{padding:.75rem;border-radius:var(--r-card);display:flex;flex-direction:row;gap:.75rem;min-height:9rem}
+.crew{margin-bottom:1.5rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(26.5rem,1fr));gap:1rem}
+.card{padding:1rem;border-radius:var(--r-card);display:flex;flex-direction:row;gap:.875rem;min-height:11rem}
 .card.busy{border-color:color-mix(in srgb,var(--working) 45%,var(--glass-edge))}
 .card.wait{border-color:color-mix(in srgb,var(--waiting) 45%,var(--glass-edge))}
 .card.soon{opacity:.82}
@@ -80,8 +80,8 @@
 .spark i.wait{background:var(--waiting)}
 .spark i.busy{background:var(--working);box-shadow:0 0 0 2px var(--working-glow)}
 .spark b{position:absolute;top:-.125rem;bottom:-.125rem;width:1px;background:var(--working)}
-.crew-h{display:flex;align-items:center;gap:.75rem;padding:.625rem .25rem .5rem;border-top:1px solid color-mix(in srgb,var(--crew) 35%,transparent)}
-.card-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:.5rem}
+.crew-h{display:flex;align-items:center;gap:.75rem;padding:.875rem .25rem .75rem;border-top:1px solid color-mix(in srgb,var(--crew) 35%,transparent)}
+.card-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:.625rem}
 .chip.st{height:1.375rem;padding:0 .375rem 0 .25rem;color:var(--text-primary)}
 .chip.st.busy{border-color:color-mix(in srgb,var(--working) 50%,transparent)}
 .chip.st.wait{border-color:color-mix(in srgb,var(--waiting) 50%,transparent)}
@@ -97,5 +97,8 @@
 .fy-more{padding-left:.5rem}
 .card .strip i{width:.375rem;height:.75rem}
 .card .when span{white-space:normal}
-.card-h .t-quiet{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card-h .chip{flex:none}
+.vault{display:flex;align-items:center;gap:.5rem}
+.vault .out{min-width:0;color:var(--text-primary);border-color:color-mix(in srgb,var(--crew) 40%,var(--glass-edge))}
+.vault.off .out{color:var(--text-2);border-style:dashed}
+.vault .chip{flex:none;height:1.5rem;cursor:pointer}

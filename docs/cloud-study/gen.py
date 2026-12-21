@@ -33,6 +33,8 @@ CREWS = [
  ]),
 ]
 NOW=19.88
+# Obsidian routes: the vault folder each agent's markdown is filed into. Unrouted agents stay in 20 Outputs/Cloud/<task>.
+ROUTES={"Morning agenda":"20 Outputs/Daily Agenda","Board hygiene audit":"20 Outputs/Projects/Solutions Board/Reports","Board hygiene":"20 Outputs/Projects/Solutions Board/Reports","CED reconcile":"20 Outputs/Projects/Solutions Board/Reports","Dell alignment":"20 Outputs/Projects/Dell/Reports","EOW release notes":"20 Outputs/Projects/Releases/Drafts","Product release digest":"20 Outputs/Projects/Releases/Drafts","FORGE Pod agenda":"20 Outputs/Projects/FORGE Pod/Meetings","FDE assignment digest":"20 Outputs/Projects/Support/Reports","Inbound asks":"20 Outputs/Projects/Support/Reports"}
 AGENTS=[a for _,_,_,ag in CREWS for a in ag]
 COUNT={s:sum(1 for a in AGENTS if a[1]==s) for s in ("busy","wait","ok","soon")}
 NEEDS=sum(a[6] for a in AGENTS)
@@ -41,7 +43,7 @@ LABEL={"busy":"Running now","wait":"Needs you","ok":"Ok","soon":"Starts this wee
 LOGOS={m.group(1):m.group(2) for m in re.finditer(r"^\s*(\w+): '(<path.*?)',\s*$", open('../../web/src/logos.tsx',encoding='utf-8').read(), re.M)}
 def mark(k):
     if k in LOGOS: return f'<svg class="mark" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd">{LOGOS[k]}</svg>'
-    return f'<span class="mark-t">{ {"clickup":"ClickUp","slack":"Slack","inbox":"Inbox"}[k] }</span>'
+    return f'<span class="mark-t">{ {"clickup":"ClickUp","slack":"Slack","inbox":"Inbox","obsidian":"Obsidian"}[k] }</span>'
 CM='<svg class="cm" viewBox="0 0 24 24" style="--c:{c}"><path class="leaf" d="M2.5 7.5C8.5 7 12 10.5 12 16.5C6 17 2.5 13.5 2.5 7.5Z"/><path class="leaf" d="M21.5 7.5C15.5 7 12 10.5 12 16.5C18 17 21.5 13.5 21.5 7.5Z"/><path class="bud" d="M12 1.5C16.2 5.5 16.2 11.5 12 16.5C7.8 11.5 7.8 5.5 12 1.5Z"/><rect class="stem" x="10.4" y="14.5" width="3.2" height="8" rx="1.2"/></svg>'
 def cmark(c,s,size=""): return CM.format(c=c).replace('class="cm"',f'class="cm {size} {s}"'.replace("  "," "))
 def ic(p): return f'<button class="ib"><svg viewBox="0 0 16 16">{p}</svg></button>'
@@ -54,7 +56,7 @@ def side():
     s+='<div class="lbl">Projects</div>'+''.join(f'<div class="row"><svg class="fi" viewBox="0 0 16 16"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg><span class="n">{p}</span></div>' for p in ("canopy","work-vault","agent-rules"))
     return s+'</nav>'
 def head(t): return f'<!doctype html><html lang="en" data-theme="dark"><head><meta charset="utf-8"><title>{t}</title><link rel="stylesheet" href="../../web/node_modules/@fontsource-variable/ibm-plex-sans/index.css"><link rel="stylesheet" href="../../web/src/ui/tokens.css"><link rel="stylesheet" href="../../web/src/tokens.css"><link rel="stylesheet" href="../../web/src/ui/shimmer.css"><link rel="stylesheet" href="study.css"><link rel="stylesheet" href="page.css"></head><body><div class="field"></div><div class="app">'
-def summary(): return f'<div class="sum"><span class="chip">{dot("busy")}Running now <b>{COUNT["busy"]}</b></span><span class="chip">{dot("wait")}Needs you <b>{COUNT["wait"]}</b><span class="t-quiet">{NEEDS} items</span></span><span class="chip">{dot("ok")}Ok <b>{COUNT["ok"]}</b></span><span class="chip">{dot("soon")}Starts this week <b>{COUNT["soon"]}</b></span><span class="t-quiet">Codex cloud tasks: none yet</span></div>'
+def summary(): return f'<div class="sum"><span class="chip">{dot("busy")}Running now <b>{COUNT["busy"]}</b></span><span class="chip">{dot("wait")}Needs you <b>{COUNT["wait"]}</b><span class="t-quiet">{NEEDS} items</span></span><span class="chip">{dot("ok")}Ok <b>{COUNT["ok"]}</b></span><span class="chip">{dot("soon")}Starts this week <b>{COUNT["soon"]}</b></span><span class="chip">{mark("obsidian")}Work vault <b>{len(ROUTES)}</b><span class="t-quiet">routed · {len(AGENTS)-len(ROUTES)} in Cloud folder</span></span><span class="t-quiet">Codex cloud tasks: none yet</span></div>'
 def strip(a):
     n,s=a[0],a[1]
     if s=="wait": hist="ok ok ok wait ok ok ok ok wait ok ok ok ok wait".split()
@@ -64,7 +66,11 @@ def strip(a):
     else: hist=['e']*11+['ok']*3
     return '<span class="strip">'+''.join(f'<i class="{c}"></i>' for c in hist)+'</span>'
 def when(a): return (f'Last {a[3]}' if a[3] else 'Not yet run')+(f' · Next {a[4]}' if a[4] else '')
-def when2(a): return f'<span class="when"><span>{"Last "+a[3] if a[3] else "Not yet run"}</span>{f"<span>Next {a[4]}</span>" if a[4] else ""}</span>'
+def when2(a): return f'<span class="when"><span>{a[2]} · {"Last "+a[3] if a[3] else "not yet run"}{" · Next "+a[4] if a[4] else ""}</span></span>'
+def route(a):
+    p=ROUTES.get(a[0])
+    if p: return f'<div class="vault"><span class="out">{mark("obsidian")}<span class="n">{p}</span></span><button class="chip go">Open</button></div>'
+    return f'<div class="vault off"><span class="out">{mark("obsidian")}<span class="n">20 Outputs/Cloud/{a[0].lower().replace(" ","-")}</span></span><button class="chip">Set route</button></div>'
 H0,H1=6,22
 def pct(h): return f'{(h-H0)/(H1-H0)*100:.2f}%'
 # A: crews of cards. Each crew header carries its agents as Canopy marks, its purpose and today's runs on one line.
@@ -78,15 +84,15 @@ def foryou(a):
     more=f'<div class="t-quiet fy-more">+{len(items)-2} more in Inbox</div>' if len(items)>2 else ''
     return f'<div class="fy-h">{"For you" if a[1]=="wait" else "Noted"} · {len(items)}</div>{rows}{more}'
 def card(a,c):
-    n,s,cad,_,_,txt,_,_,outs,_=a
+    n,s,_,_,_,txt,_,_,outs,_=a
     line=f'<p class="card-txt"><span class="shimmer-text">{txt}</span><span class="t-meta"> · step 14 · 3 min in</span></p>' if s=="busy" else f'<p class="card-txt">{txt}</p>'
     outs_h=''.join(f'<span class="out">{mark(k)}<span class="n">{t}</span></span>' for k,t in outs)
-    return f'<article class="cg-glass card {s}">{cmark(c,s)}<div class="card-b"><div class="card-h"><span class="t-title n">{n}</span><span class="t-quiet grow n">{cad}</span><span class="chip st {s}">{dot(s)}{LABEL[s]}</span></div>{line}<div class="outs">{outs_h}</div>{foryou(a)}<div class="card-f">{strip(a)}{when2(a)}</div></div></article>'
+    return f'<article class="cg-glass card {s}">{cmark(c,s)}<div class="card-b"><div class="card-h"><span class="t-title grow n">{n}</span><span class="chip st {s}">{dot(s)}{LABEL[s]}</span></div>{line}<div class="outs">{outs_h}</div>{route(a)}{foryou(a)}<div class="card-f">{strip(a)}{when2(a)}</div></div></article>'
 def crew(name,c,purpose,ag):
     needs=sum(a[6] for a in ag)
     marks=''.join(cmark(c,a[1],"sm") for a in ag)
     return f'<section class="crew" style="--crew:{c}"><div class="crew-h"><span class="marks">{marks}</span><span class="t-title">{name}</span><span class="t-meta grow n">{purpose}</span>{f"<span class=need>{needs} for you</span>" if needs else ""}{spark(ag)}</div><div class="cards">{"".join(card(a,c) for a in ag)}</div></section>'
-A=head("Variant A")+side()+f'''<div class="main"><div class="head"><span class="t-title" style="font-size:var(--fs-page)">Cloud agents</span><span class="t-meta">{len(AGENTS)} agents in {len(CREWS)} crews · read from the work vault 2 min ago</span><span class="grow"></span><div class="seg"><span class="on">Crews</span><span>Timeline</span></div>{ic(REFRESH)}</div>
+A=head("Variant A")+side()+f'''<div class="main"><div class="head"><span class="t-title" style="font-size:var(--fs-page)">Cloud agents</span><span class="t-meta">{len(AGENTS)} agents in {len(CREWS)} crews · read from the work vault 2 min ago · Obsidian connected</span><span class="grow"></span><div class="seg"><span class="on">Crews</span><span>Timeline</span></div>{ic(REFRESH)}</div>
 <div class="scroll pad">{summary()}<div class="axis-a"><span class="t-quiet">today</span>'''+''.join(f'<span class="tick" style="left:{pct(h)}">{(h-12 if h>12 else h)} {"pm" if h>=12 else "am"}</span>' for h in range(H0,H1,4))+'</div>'+''.join(crew(*cr) for cr in CREWS)+'</div></div></div></body></html>'
 # B: timeline rows with a detail aside
 def lane(c,ag):
