@@ -18,24 +18,21 @@ Read paths a real build can use, in order of effort:
 
 Crews need a source. The cheapest is a `crew` field in each task's `state.json` or a small `crews.json` beside `needs-josh.json`, written once by hand.
 
-## Variant A: crews of cards (third pass)
+## Variant A: attention first (fourth pass)
 
-Josh picked A on the first pass and said it was too basic. The second pass gave each card and crew more to say. He then said it felt cramped and asked for an Obsidian connection that routes each agent's markdown to the right place. The third pass opens the layout up (3 columns at 1712, 5 at 2560, 1 rem card padding, the cadence moved out of the title row into the footer) and adds a vault route row to every card.
+Josh picked A on the first pass and said it was too basic. The second pass filled each card with outputs, findings and run strips. He said it felt cramped, then that it still was and gave no clear view of the issue and the actionable step, only noise. The fourth pass inverts the page: what needs him comes first with its action, the running agent next, and the crews become quiet lists.
 
-- Each crew header carries its agents as small Canopy marks in the crew's color (lit, dimmed when they have not started, glowing when running), the crew's purpose in one line, a "for you" count and a strip of today's runs on a 6 am to 10 pm axis with a now line. The axis labels sit once above the first crew.
-- Each card opens with the Canopy mark in the crew color, the name and a state chip. Then one line: what it did, or for a running agent the live step with the shimmer the chat uses ("Reading #fde-asks-digest-test for today's post · step 14 · 3 min in").
-- A row of where the work landed, with the official brand marks from `web/src/logos.tsx` (GitHub, Linear, Google, Zendesk) and text chips for Slack, ClickUp and Inbox, which have no mark in the repo yet.
-- Vault route: an Obsidian chip with the vault folder this agent's markdown is filed into, tinted in the crew color, and an Open button (`obsidian://open`). An agent with no route yet shows its default `20 Outputs/Cloud/<task>` folder dashed with a Set route button. The summary strip counts routed agents.
-- For you: the agent's findings inline, two rows with a Send to agent button each and a "+N more in Inbox" line. Harness notes on an ok agent show the same way under "Noted".
-- Footer: the 14-cell run strip, then cadence, last and next run on one line.
+- Needs you. One "fix once" banner when several findings share a cause (Drive is not connected in the cloud environment: Morning agenda and EOW release notes both lost Drive reads), with the one action that clears them. Then one card per agent that needs him: the issue in one sentence at title size, and each item as a row with its action (Approve for an approval batch, Send to agent for a gap), plus Open report or Open draft in the corner.
+- Running now. One row: the agent, the live step with the chat shimmer, when it will be done and Watch. The section line names the next fire time.
+- Crews. One panel per crew with its purpose and an ok count. One row per agent: Canopy mark in the crew color, name, the first sentence of its last result, last and next run, and the Obsidian route chip (the project folder it files into, or Set route). An agent that starts this week is dimmed with its start time. An agent that needs him says "N for you, above" instead of repeating the items. Outputs, run history and the full summary move to the agent's detail view on click.
 
-A summary strip on top counts running, needs you, ok and starting this week. Crews and Timeline sit in a segmented control, so B's timeline can be the second mode later.
+A summary strip on top counts running, needs you, ok, starting this week and routed agents. Crews and Timeline sit in a segmented control, so B's timeline can be the second mode later.
 
-- Reuses: `Panel` and `cg-glass`, the Canopy mark (`CanopyLogo.tsx`), `BrandLogo` (`logos.tsx`), `Shimmer`, the Systems page's `Dot`, `Strip` and `Chips` (`web/src/infra/parts.tsx`), `Segmented`, the Inbox item rows and Send to agent action (`inboxAsk.ts`).
-- Cost: medium. A new page and route (`?view=cloud`), one server reader over the vault folder plus the branch commits (extend `cloudAgents.mjs` or add `cloudTasks.mjs`), a crews file with color and purpose, the Obsidian routing below, Slack, ClickUp and Obsidian marks added to `docs/LOGOS.md` and `logos.tsx`, CSS for the card grid. Roughly 12 to 14 files plus tests and an e2e spec.
-- Pros: every agent, its state, what it did, where it landed and what it needs from Josh are on one screen with no clicks; the two agents that need him stand out by chip, badge and crew count; the crew strips give the day's shape without a separate timeline.
-- Cons: taller cards, so at 1712x1000 the page scrolls to reach Releases and Harness (2560x1440 shows all five crews); the one-line summary and the outputs row have to be written by each cloud task (a `summary` and `outputs` field in state.json) or derived from the report, which is fragile; the live step line needs the run log from the trigger API, which Canopy cannot read today, so a running card would show only "Running now" until that exists.
-- Gotchas: the grid is three columns at 1712 and five at 2560, so a crew of four leaves one empty slot on the big screen; a phone layout needs one column. Cards in one crew row share a height, so a short card (One-on-one owed) carries empty space under its line. The run strip has no history for the five tasks that start Monday. Codex cloud tasks have no rows yet, so the page carries an honest "none yet" line rather than an empty crew.
+- Reuses: `Panel` and `cg-glass`, the Canopy mark (`CanopyLogo.tsx`), `BrandLogo` (`logos.tsx`), `Shimmer`, the Systems page's `Dot` and `Chips` (`web/src/infra/parts.tsx`), `Segmented`, the Inbox item rows and Send to agent action (`inboxAsk.ts`).
+- Cost: medium. A new page and route (`?view=cloud`), one server reader over the vault folder plus the branch commits (extend `cloudAgents.mjs` or add `cloudTasks.mjs`), a crews file with color and purpose, the Obsidian routing below, a grouping rule for shared causes (findings whose `cause` field matches), Approve wired to the agent through the connected write gate, an Obsidian mark added to `docs/LOGOS.md` and `logos.tsx`. Roughly 12 to 14 files plus tests and an e2e spec.
+- Pros: the first screen answers "what do I do" in order: the one fix, then four approvals, then two gaps; every ok agent costs one line; the crew panels still give the whole fleet and where each one files its markdown; nothing needs the trigger API except the live step line.
+- Cons: the issue sentence and the shared cause need the cloud tasks to write them (`summary` and `cause` in needs-josh items) or a rule that infers them from report text, which is fragile; Approve means the agent does the write, so the button must say what it will do before it runs; the crew rows truncate long results at 1712 and the full text is a click away.
+- Gotchas: crews flow two per row at 1712 and three at 2560, so the page scrolls at 1712 once the Harness crew exists; a day with nothing for Josh collapses the top section to "Nothing needs you", which must still show the running row and the next fire time; the five agents that start Monday have no result line until they run.
 
 ## The Obsidian connection
 
@@ -62,4 +59,4 @@ One row per agent, grouped by crew, on a 6 am to 10 pm timeline of today with a 
 
 ## Difference in one line
 
-A is a crew board that answers "what is each agent doing" at a glance with no clicks; B is a day timeline that answers "when do they work and what do I act on" with an aside per agent, and costs more because it needs run times and the trigger API.
+A is an attention board that answers "what do I do, and is the fleet fine" with no clicks; B is a day timeline that answers "when do they work and what do I act on" with an aside per agent, and costs more because it needs run times and the trigger API.

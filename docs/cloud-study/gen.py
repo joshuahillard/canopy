@@ -56,7 +56,7 @@ def side():
     s+='<div class="lbl">Projects</div>'+''.join(f'<div class="row"><svg class="fi" viewBox="0 0 16 16"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg><span class="n">{p}</span></div>' for p in ("canopy","work-vault","agent-rules"))
     return s+'</nav>'
 def head(t): return f'<!doctype html><html lang="en" data-theme="dark"><head><meta charset="utf-8"><title>{t}</title><link rel="stylesheet" href="../../web/node_modules/@fontsource-variable/ibm-plex-sans/index.css"><link rel="stylesheet" href="../../web/src/ui/tokens.css"><link rel="stylesheet" href="../../web/src/tokens.css"><link rel="stylesheet" href="../../web/src/ui/shimmer.css"><link rel="stylesheet" href="study.css"><link rel="stylesheet" href="page.css"></head><body><div class="field"></div><div class="app">'
-def summary(): return f'<div class="sum"><span class="chip">{dot("busy")}Running now <b>{COUNT["busy"]}</b></span><span class="chip">{dot("wait")}Needs you <b>{COUNT["wait"]}</b><span class="t-quiet">{NEEDS} items</span></span><span class="chip">{dot("ok")}Ok <b>{COUNT["ok"]}</b></span><span class="chip">{dot("soon")}Starts this week <b>{COUNT["soon"]}</b></span><span class="chip">{mark("obsidian")}Work vault <b>{len(ROUTES)}</b><span class="t-quiet">routed · {len(AGENTS)-len(ROUTES)} in Cloud folder</span></span><span class="t-quiet">Codex cloud tasks: none yet</span></div>'
+def summary(): return f'<div class="sum"><span class="chip">{dot("busy")}Running now <b>{COUNT["busy"]}</b></span><span class="chip">{dot("wait")}Needs you <b>{COUNT["wait"]}</b><span class="t-quiet">{NEEDS} items</span></span><span class="chip">{dot("ok")}Ok <b>{COUNT["ok"]}</b></span><span class="chip">{dot("soon")}Starts this week <b>{COUNT["soon"]}</b></span><span class="chip">{mark("obsidian")}Work vault <b>{len(ROUTES)}</b><span class="t-quiet">routed · {len(AGENTS)-len(ROUTES)} in Cloud folder</span></span></div>'
 def strip(a):
     n,s=a[0],a[1]
     if s=="wait": hist="ok ok ok wait ok ok ok ok wait ok ok ok ok wait".split()
@@ -66,34 +66,42 @@ def strip(a):
     else: hist=['e']*11+['ok']*3
     return '<span class="strip">'+''.join(f'<i class="{c}"></i>' for c in hist)+'</span>'
 def when(a): return (f'Last {a[3]}' if a[3] else 'Not yet run')+(f' · Next {a[4]}' if a[4] else '')
-def when2(a): return f'<span class="when"><span>{a[2]} · {"Last "+a[3] if a[3] else "not yet run"}{" · Next "+a[4] if a[4] else ""}</span></span>'
-def route(a):
-    p=ROUTES.get(a[0])
-    if p: return f'<div class="vault"><span class="out">{mark("obsidian")}<span class="n">{p}</span></span><button class="chip go">Open</button></div>'
-    return f'<div class="vault off"><span class="out">{mark("obsidian")}<span class="n">20 Outputs/Cloud/{a[0].lower().replace(" ","-")}</span></span><button class="chip">Set route</button></div>'
 H0,H1=6,22
 def pct(h): return f'{(h-H0)/(H1-H0)*100:.2f}%'
-# A: crews of cards. Each crew header carries its agents as Canopy marks, its purpose and today's runs on one line.
-def spark(ag):
-    dots=''.join(f'<i class="{st.split()[0]}" style="left:{pct(s)}"></i>' for a in ag for s,e,st in a[7])
-    return f'<span class="spark" aria-label="Runs today">{dots}<b style="left:{pct(NOW)}"></b></span>'
-def foryou(a):
-    items=a[9]
-    if not items: return ''
-    rows=''.join(f'<div class="fy"><span class="grow n">{t}</span><button class="chip go">Send to agent</button></div>' for t in items[:2])
-    more=f'<div class="t-quiet fy-more">+{len(items)-2} more in Inbox</div>' if len(items)>2 else ''
-    return f'<div class="fy-h">{"For you" if a[1]=="wait" else "Noted"} · {len(items)}</div>{rows}{more}'
-def card(a,c):
-    n,s,_,_,_,txt,_,_,outs,_=a
-    line=f'<p class="card-txt"><span class="shimmer-text">{txt}</span><span class="t-meta"> · step 14 · 3 min in</span></p>' if s=="busy" else f'<p class="card-txt">{txt}</p>'
-    outs_h=''.join(f'<span class="out">{mark(k)}<span class="n">{t}</span></span>' for k,t in outs)
-    return f'<article class="cg-glass card {s}">{cmark(c,s)}<div class="card-b"><div class="card-h"><span class="t-title grow n">{n}</span><span class="chip st {s}">{dot(s)}{LABEL[s]}</span></div>{line}<div class="outs">{outs_h}</div>{route(a)}{foryou(a)}<div class="card-f">{strip(a)}{when2(a)}</div></div></article>'
-def crew(name,c,purpose,ag):
-    needs=sum(a[6] for a in ag)
-    marks=''.join(cmark(c,a[1],"sm") for a in ag)
-    return f'<section class="crew" style="--crew:{c}"><div class="crew-h"><span class="marks">{marks}</span><span class="t-title">{name}</span><span class="t-meta grow n">{purpose}</span>{f"<span class=need>{needs} for you</span>" if needs else ""}{spark(ag)}</div><div class="cards">{"".join(card(a,c) for a in ag)}</div></section>'
+# A, fourth pass: attention first. Issues with their action on top, the running agent next, crews as quiet lists.
+FIX=("Drive is not connected in the cloud environment","Morning agenda skipped the huddle notes doc and EOW release notes lost its Drive reads. One fix clears both.","Open cloud connectors")
+ACTS={"Board hygiene audit":("Approve","Open report"),"EOW release notes":("Send to agent","Open draft")}
+def byname(n): return next(a for a in AGENTS if a[0]==n)
+def crewof(n): return next(cr[0] for cr in CREWS if any(a[0]==n for a in cr[3]))
+def colorof(n): return next(cr[1] for cr in CREWS if any(a[0]==n for a in cr[3]))
+def attn(n):
+    a=byname(n); act,alt=ACTS[n]
+    rows=''.join(f'<div class="act"><span class="grow n">{t}</span><button class="chip go">{act}</button></div>' for t in a[9])
+    return f'<article class="cg-glass attn">{cmark(colorof(n),a[1])}<div class="card-b"><div class="card-h"><span class="t-title grow n">{n}</span><span class="t-quiet">{crewof(n)} · ran {a[3]}</span><button class="chip">{alt}</button></div><p class="issue">{a[5].split(". ")[0].rstrip(".")}.</p>{rows}</div></article>'
+def running():
+    a=next(x for x in AGENTS if x[1]=="busy")
+    return f'<article class="cg-glass run-row">{cmark(colorof(a[0]),"busy")}<span class="t-title n">{a[0]}</span><span class="t-meta grow n"><span class="shimmer-text">{a[5]}</span> · step 14 · 3 min in</span><span class="t-quiet">done by {a[4]}</span><button class="chip">Watch</button></article>'
+def vchip(a):
+    p=ROUTES.get(a[0])
+    return f'<span class="out v" title="{p}">{mark("obsidian")}<span class="n">{p.split("/")[-2] if p.endswith("Reports") or p.endswith("Drafts") or p.endswith("Meetings") else p.split("/")[-1]}</span></span>' if p else f'<span class="out v off">{mark("obsidian")}<span class="n">Set route</span></span>'
+def arow(a,c):
+    n,s=a[0],a[1]
+    if s=="soon": tail=f'<span class="t-quiet">starts {a[4]}</span>'
+    elif s=="busy": tail=f'<span class="t-quiet">running</span>'
+    else: tail=f'<span class="t-quiet">{a[3]}{" · next "+a[4] if a[4] else ""}</span>'
+    line=a[5].split(". ")[0] if s!="wait" else f'{a[6]} for you, above'
+    return f'<div class="arow {s}">{cmark(c,s,"sm")}<span class="n an">{n}</span><span class="t-meta grow n">{line}</span>{tail}{vchip(a)}</div>'
+def crewp(name,c,purpose,ag):
+    return f'<section class="cg-glass crewp" style="--crew:{c}"><div class="crew-h"><span class="t-title">{name}</span><span class="t-meta grow n">{purpose}</span><span class="t-quiet">{sum(1 for a in ag if a[1]=="ok")} ok</span></div>{"".join(arow(a,c) for a in ag)}</section>'
+WAIT=[a[0] for a in AGENTS if a[1]=="wait"]
 A=head("Variant A")+side()+f'''<div class="main"><div class="head"><span class="t-title" style="font-size:var(--fs-page)">Cloud agents</span><span class="t-meta">{len(AGENTS)} agents in {len(CREWS)} crews · read from the work vault 2 min ago · Obsidian connected</span><span class="grow"></span><div class="seg"><span class="on">Crews</span><span>Timeline</span></div>{ic(REFRESH)}</div>
-<div class="scroll pad">{summary()}<div class="axis-a"><span class="t-quiet">today</span>'''+''.join(f'<span class="tick" style="left:{pct(h)}">{(h-12 if h>12 else h)} {"pm" if h>=12 else "am"}</span>' for h in range(H0,H1,4))+'</div>'+''.join(crew(*cr) for cr in CREWS)+'</div></div></div></body></html>'
+<div class="scroll pad">{summary()}
+<div class="sec-h"><span class="t-title">Needs you</span><span class="t-meta grow">{NEEDS} items from {len(WAIT)} agents, and one fix that clears two of them</span></div>
+<article class="cg-glass fix"><span class="marks">{cmark(colorof("Morning agenda"),"ok","sm")}{cmark(colorof("EOW release notes"),"wait","sm")}</span><div class="card-b"><span class="t-title">{FIX[0]}</span><span class="t-meta">{FIX[1]}</span></div><button class="chip go">{FIX[2]}</button></article>
+<div class="attns">{"".join(attn(n) for n in WAIT)}</div>
+<div class="sec-h"><span class="t-title">Running now</span><span class="t-meta grow">next fire Mon 6:00 am, Vault tests</span></div>{running()}
+<div class="sec-h"><span class="t-title">Crews</span><span class="t-meta grow">{COUNT["ok"]} ok · {COUNT["soon"]} start this week · Codex cloud tasks: none yet</span></div>
+<div class="crews">{"".join(crewp(*cr) for cr in CREWS)}</div></div></div></div></body></html>'''
 # B: timeline rows with a detail aside
 def lane(c,ag):
     rows=''

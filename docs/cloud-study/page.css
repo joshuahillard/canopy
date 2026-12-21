@@ -17,17 +17,29 @@
 .strip i.ok{background:var(--done)}
 .strip i.wait{background:var(--waiting)}
 .strip i.busy{background:var(--working);box-shadow:0 0 0 2px var(--working-glow)}
-/* A: crews of cards */
-.crew{margin-bottom:1.5rem}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(26.5rem,1fr));gap:1rem}
-.card{padding:1rem;border-radius:var(--r-card);display:flex;flex-direction:row;gap:.875rem;min-height:11rem}
-.card.busy{border-color:color-mix(in srgb,var(--working) 45%,var(--glass-edge))}
-.card.wait{border-color:color-mix(in srgb,var(--waiting) 45%,var(--glass-edge))}
-.card.soon{opacity:.82}
-.card-h{display:flex;align-items:center;gap:.5rem}
-.card-txt{margin:0;font-size:var(--fs-body);line-height:1.45;color:var(--text-primary)}
-.card.soon .card-txt{color:var(--text-2)}
-.card-f{display:flex;align-items:center;gap:.75rem;margin-top:auto}
+/* A: attention first */
+.sec-h{display:flex;align-items:center;gap:.5rem;padding:1.25rem 0 .625rem}
+.sum+.sec-h{padding-top:.25rem}
+.fix{display:flex;align-items:center;gap:.875rem;padding:.875rem 1rem;border-radius:var(--r-card);margin-bottom:1rem;border-color:color-mix(in srgb,var(--waiting) 45%,var(--glass-edge))}
+.attns{display:grid;grid-template-columns:repeat(auto-fit,minmax(36rem,1fr));gap:1rem}
+.attn{padding:1rem;border-radius:var(--r-card);display:flex;gap:.875rem;border-color:color-mix(in srgb,var(--waiting) 45%,var(--glass-edge))}
+.card-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:.625rem}
+.card-h{display:flex;align-items:center;gap:.75rem}
+.card-h .chip{flex:none;margin-left:auto}
+.issue{margin:0;font-size:var(--fs-title);line-height:1.4;color:var(--text-primary)}
+.act{display:flex;align-items:center;gap:.75rem;padding:.5rem .75rem;border-radius:var(--r-control);border:1px solid var(--glass-edge);background:var(--glass-fill);font-size:var(--fs-body)}
+.act .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.act .chip{flex:none;cursor:pointer}
+.run-row{display:flex;align-items:center;gap:.875rem;padding:.75rem 1rem;border-radius:var(--r-card);border-color:color-mix(in srgb,var(--working) 45%,var(--glass-edge))}
+.crews{display:grid;grid-template-columns:repeat(auto-fill,minmax(40rem,1fr));gap:1rem;align-items:start}
+.crewp{padding:.5rem 1rem .75rem;border-radius:var(--r-card)}
+.crew-h{display:flex;align-items:center;gap:.75rem;padding:.5rem 0 .625rem;border-bottom:1px solid color-mix(in srgb,var(--crew) 35%,transparent);margin-bottom:.25rem}
+.arow{display:flex;align-items:center;gap:.75rem;min-height:2.5rem;font-size:var(--fs-body);color:var(--text-primary)}
+.arow .an{width:11rem;flex:none}
+.arow .n,.crew-h .n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.marks{display:inline-flex;gap:.125rem;flex:none}
+.arow.soon{color:var(--text-2)}
+.arow .t-quiet{flex:none;white-space:nowrap}
 /* B: timeline */
 .split{flex:1;display:flex;gap:1rem;padding:1rem;min-height:0}
 .center{flex:1;min-width:0;display:flex;flex-direction:column;gap:1rem;min-height:0}
@@ -63,7 +75,7 @@
 .when{flex:1;min-width:0;display:flex;flex-direction:column;font-size:var(--fs-meta);color:var(--text-2);line-height:1.3}
 .when span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .blk.sm{min-width:.75rem;width:.75rem!important;padding:0}
-/* A, second pass: Canopy marks in the crew color, outputs with brand marks, for-you rows, a today axis per crew */
+/* Canopy marks in the crew color, brand marks, vault chips */
 .cm{width:1.75rem;height:1.75rem;flex:none}
 .cm.sm{width:1rem;height:1rem}
 .cm .leaf{fill:color-mix(in srgb,var(--c) 70%,#000)}
@@ -71,34 +83,10 @@
 .cm .stem{fill:color-mix(in srgb,var(--c) 45%,#fff)}
 .cm.soon{opacity:.45}
 .cm.busy{filter:drop-shadow(0 0 4px var(--working))}
-.marks{display:inline-flex;gap:.125rem;align-items:flex-end}
-.axis-a{position:relative;height:1.25rem;width:21rem;margin:0 .25rem .25rem auto}
-.axis-a .tick{top:0}
-.axis-a .t-quiet{position:absolute;left:-4rem}
-.spark{position:relative;width:21rem;height:.875rem;flex:none;border-bottom:1px solid var(--glass-edge);background:repeating-linear-gradient(90deg,var(--glass-edge) 0 1px,transparent 1px 25%)}
-.spark i{position:absolute;bottom:0;width:.375rem;height:.5rem;border-radius:2px 2px 0 0;transform:translateX(-50%);background:var(--done)}
-.spark i.wait{background:var(--waiting)}
-.spark i.busy{background:var(--working);box-shadow:0 0 0 2px var(--working-glow)}
-.spark b{position:absolute;top:-.125rem;bottom:-.125rem;width:1px;background:var(--working)}
-.crew-h{display:flex;align-items:center;gap:.75rem;padding:.875rem .25rem .75rem;border-top:1px solid color-mix(in srgb,var(--crew) 35%,transparent)}
-.card-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:.625rem}
-.chip.st{height:1.375rem;padding:0 .375rem 0 .25rem;color:var(--text-primary)}
-.chip.st.busy{border-color:color-mix(in srgb,var(--working) 50%,transparent)}
-.chip.st.wait{border-color:color-mix(in srgb,var(--waiting) 50%,transparent)}
-.outs{display:flex;flex-wrap:wrap;gap:.375rem}
 .out{display:inline-flex;align-items:center;gap:.375rem;height:1.5rem;padding:0 .5rem 0 .375rem;border-radius:var(--r-chip);border:1px solid var(--glass-edge);font-size:var(--fs-meta);color:var(--text-2);max-width:100%}
 .out .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mark{width:.875rem;height:.875rem;flex:none;color:var(--text-primary)}
 .mark-t{font-size:var(--fs-floor);color:var(--text-primary);font-weight:var(--fw-semibold)}
-.fy-h{font-size:var(--fs-floor);letter-spacing:.06em;text-transform:uppercase;color:var(--text-2);padding-top:.125rem}
-.fy{display:flex;align-items:center;gap:.5rem;padding:.25rem .5rem;border-radius:var(--r-control);border:1px solid var(--glass-edge);background:var(--glass-fill);font-size:var(--fs-body)}
-.fy .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fy .chip{flex:none;cursor:pointer}
-.fy-more{padding-left:.5rem}
-.card .strip i{width:.375rem;height:.75rem}
-.card .when span{white-space:normal}
-.card-h .chip{flex:none}
-.vault{display:flex;align-items:center;gap:.5rem}
-.vault .out{min-width:0;color:var(--text-primary);border-color:color-mix(in srgb,var(--crew) 40%,var(--glass-edge))}
-.vault.off .out{color:var(--text-2);border-style:dashed}
-.vault .chip{flex:none;height:1.5rem;cursor:pointer}
+.out.v{height:1.375rem;max-width:11rem;flex:none}
+.out.v.off{border-style:dashed}
+.out.v .mark-t{color:var(--text-2)}
