@@ -64,6 +64,16 @@ export function nextFire(spec, now) {
   return null;
 }
 
+/** The last fire at or before `now` within eight days, or null. */
+export function prevFire(spec, now) {
+  if (spec.once) return null;
+  for (let i = 0; i < 8; i++) {
+    const hit = fireTimes(spec, new Date(now - i * DAY)).filter((t) => t <= now).at(-1);
+    if (hit) return hit;
+  }
+  return null;
+}
+
 /** How many fires the cadence calls for in the seven days ending now. */
 export function expectedRuns(spec, now) {
   if (spec.once) return 1;
@@ -136,7 +146,7 @@ export function createCloudFleet({ vaultPath, crewsFile = null, run = defaultRun
     const folders = fs.readdirSync(cloudDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
     const ids = [...new Set([...folders, ...Object.keys(crewOf)])];
     const today = localDay(t);
-    const problems = [], agents = [];
+    const problems = [], agents = [], localNeeds = [];
     const rootNeeds = (readJson(path.join(cloudDir, "needs-josh.json"), {}).items ?? []).filter((i) => i.id && i.title);
 
     for (const id of ids) {
@@ -155,10 +165,13 @@ export function createCloudFleet({ vaultPath, crewsFile = null, run = defaultRun
       }
       for (const r of state.reported ?? []) if (r.task && r.kind) problems.push({ agent: r.task, at: Date.parse(r.date) || t, kind: r.kind, line: `${r.kind} on ${r.date}, found by ${id}` });
       const lastAt = Date.parse(state.last_completed_at) || mine[0]?.at || null;
-      const needs = rootNeeds.filter((i) => i.task === id).length || (readJson(path.join(dir, "needs-josh.json"), {}).items ?? []).length;
-      const perDay = spec.perDay || 1;
+      const own = (readJson(path.join(dir, "needs-josh.json"), {}).items ?? []).filter((i) => i.id && i.title && !rootNeeds.some((r) => r.id === i.id));
+      localNeeds.push(...own.map((i) => ({ ...i, task: id })));
+      const needs = rootNeeds.filter((i) => i.task === id).length + own.length;
+      const missed = prevFire(spec, t - DAY);
+      const stale = !spec.once && lastAt != null && (spec.at || spec.hours ? missed != null && missed - 30 * 60_000 > lastAt : t - lastAt > 2 * DAY);
       const busy = tips[id] != null && lastAt != null && tips[id] > lastAt + 60_000;
-      const status = needs ? "wait" : busy ? "busy" : !lastAt ? "soon" : t - lastAt > Math.max(DAY, 2 * DAY / perDay) && !spec.once ? "stale" : "ok";
+      const status = needs ? "wait" : busy ? "busy" : !lastAt ? "soon" : stale ? "stale" : "ok";
       const days = Array.from({ length: 7 }, (_, i) => mine.filter((r) => localDay(r.at) === localDay(t - (6 - i) * DAY)).length);
       const name = id.split("-").map((w, i) => (i ? w : w[0].toUpperCase() + w.slice(1))).join(" ").replace(/\bfde\b/i, "FDE").replace(/\bced\b/i, "CED").replace(/\beow\b/i, "EOW").replace(/\bforge\b/i, "FORGE");
       agents.push({ id, name, crew: crew.id, cadence: crew.agents?.[id] ?? "", status, lastAt, nextAt: nextFire(spec, t), needs, summary, report, runs7: days.reduce((a, b) => a + b, 0), expected7: expectedRuns(spec, t), days, retries: mine.filter((r) => r.retry && t - r.at < 7 * DAY).length, failures: 0 });
@@ -167,7 +180,7 @@ export function createCloudFleet({ vaultPath, crewsFile = null, run = defaultRun
     for (const a of agents) a.failures = problems.filter((p) => p.agent === a.id).length;
 
     const nameOf = Object.fromEntries(agents.map((a) => [a.id, a.name]));
-    const needs = rootNeeds.map((i) => ({
+    const needs = [...rootNeeds, ...localNeeds].map((i) => ({
       id: i.id, title: i.title, kind: i.kind ?? "", crew: (crewOf[i.task] ?? OTHER).id, agent: nameOf[i.task] ?? i.task ?? "", context: i.context ?? "", due: i.due ?? null, report: i.report ?? null, severity: SEVERITY[i.kind] ?? "low",
     }));
     const outputs = [];

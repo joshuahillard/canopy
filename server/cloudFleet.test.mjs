@@ -116,3 +116,20 @@ test("git failing still lists the agents with a note", async () => {
   assert.ok(f.agents.length >= 3);
   assert.equal(f.runs.length, 0);
 });
+
+test("stale means a scheduled fire was missed, so a Friday task stays ok all weekend", async () => {
+  const fri = new Date(2026, 11, 18, 13, 45).toISOString();
+  write("eow-release-notes/state.json", { last_completed_at: fri });
+  write("dell-alignment/state.json", { last_completed_at: new Date(2026, 11, 17, 8, 5).toISOString() });
+  write("only-local/needs-josh.json", { items: [{ id: "L1", title: "Local approval", kind: "approval" }, { id: "n1", title: "dup of root" }] });
+  const crewsFile = path.join(tmp, "crews.json");
+  fs.writeFileSync(crewsFile, JSON.stringify({ crews: [{ id: "c", name: "C", color: "x", agents: { "eow-release-notes": "fri 13:30", "dell-alignment": "weekdays 8:00", "only-local": "daily 9:00" } }] }));
+  const out = await make({ crewsFile }).list();
+  const by = Object.fromEntries(out.agents.map((a) => [a.id, a]));
+  assert.equal(by["eow-release-notes"].status, "ok");
+  assert.equal(by["dell-alignment"].status, "stale");
+  assert.equal(by["only-local"].status, "wait");
+  assert.equal(by["only-local"].needs, 1);
+  assert.deepEqual(out.needs.filter((n) => n.id === "L1").map((n) => n.agent), ["Only local"]);
+  assert.equal(out.needs.filter((n) => n.id === "n1").length, 1);
+});

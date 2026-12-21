@@ -5,6 +5,7 @@ import { closeAutomations } from '../automationsRoute';
 import { closeBreeze } from '../breeze/route';
 import { closeCanopy } from '../canopies/route';
 import { closeForest } from '../forest/route';
+import { closeCustomers } from '../customers/route';
 
 /** Cloud agents page URL state. The URL is ?view=cloud, no other params. Settings opens over the page. */
 const read = (prev: boolean) => {
@@ -20,7 +21,7 @@ if (typeof window !== 'undefined') {
 }
 
 export function openCloud() {
-  closeBoard(); closeInbox(); closeAutomations(); closeBreeze(); closeCanopy(); closeForest();
+  closeBoard(); closeInbox(); closeAutomations(); closeBreeze(); closeCanopy(); closeForest(); closeCustomers();
   if (new URLSearchParams(location.search).get('view') !== 'cloud') history.pushState(null, '', '?view=cloud');
   set(true);
 }
