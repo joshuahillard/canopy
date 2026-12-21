@@ -1,3 +1,4 @@
+import { listCodexCloud } from "./codexCloud.mjs";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -83,19 +84,18 @@ function parseRoutineCommits(out, repo) {
   }));
 }
 
-function parseCodex(out) {
-  const j = JSON.parse(out);
+function parseCodex(j) {
   const tasks = Array.isArray(j) ? j : j.tasks || [];
   return tasks.map((t) => ({ ...blank, id: `codex:${t.id}`, name: t.title || t.name || String(t.id), source: "codex", status: mapStatus(t.status), startedAt: ms(t.created_at ?? t.createdAt ?? t.updated_at), repo: t.environment_label || t.repo || null, url: t.url || null }));
 }
 
-export function createCloudAgents({ run = defaultRun, cursorKey = defaultCursorKey, fetch: fetchFn = globalThis.fetch, now = Date.now, ttlMs = 60_000, repos = ["joshuahillard/agent-ops"] } = {}) {
+export function createCloudAgents({ run = defaultRun, codexList = listCodexCloud, cursorKey = defaultCursorKey, fetch: fetchFn = globalThis.fetch, now = Date.now, ttlMs = 60_000, repos = ["joshuahillard/agent-ops"] } = {}) {
   let cached = null;
   let cachedAt = 0;
 
   const probes = () => [
     { source: "github", label: "GitHub Actions", go: async () => (await Promise.all(repos.map(async (r) => parseGithub(await run("gh", ["run", "list", "--repo", r, "--limit", "20", "--json", "databaseId,name,displayTitle,status,conclusion,createdAt,updatedAt,url"]), r)))).flat() },
-    { source: "codex", label: "Codex cloud tasks", go: async () => parseCodex(await run("codex", ["cloud", "list", "--json", "--limit", "20"])) },
+    { source: "codex", label: "Codex cloud tasks", go: async () => parseCodex(await codexList()) },
     { source: "claude", label: "Claude routines (from pushed commits)", go: async () => (await Promise.all(repos.map(async (r) => parseRoutineCommits(await run("gh", ["api", `repos/${r}/commits?per_page=30`]), r)))).flat() },
     { source: "cursor", label: "Cursor cloud agents", go: async () => {
       const key = await cursorKey();
@@ -108,11 +108,15 @@ export function createCloudAgents({ run = defaultRun, cursorKey = defaultCursorK
   async function build() {
     const settled = await Promise.all(probes().map(async (p) => {
       try { return { p, runs: await p.go(), note: null }; }
-      catch (e) { return { p, runs: [], note: String(e.message || e).slice(0, 200), failed: true }; }
+      catch (e) {
+        const note = String(e.message || e).slice(0, 200);
+        const unsupported = p.source === "codex" && /unrecognized subcommand ['"]cloud['"]/.test(note);
+        return { p, runs: [], note, failed: true, unsupported };
+      }
     }));
     return {
       generatedAt: now(),
-      sources: settled.map(({ p, runs, note, failed }) => ({ source: p.source, label: p.label, reachable: !failed, note: failed ? note : `${runs.length} run${runs.length === 1 ? "" : "s"}` })),
+      sources: settled.map(({ p, runs, note, failed, unsupported }) => ({ ...(unsupported ? { unsupported: true } : {}), source: p.source, label: p.label, reachable: !failed, note: failed ? note : `${runs.length} run${runs.length === 1 ? "" : "s"}` })),
       runs: settled.flatMap((s) => s.runs).sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0)),
     };
   }

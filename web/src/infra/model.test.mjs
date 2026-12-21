@@ -145,3 +145,11 @@ test('srcLabel names the job group Task Scheduler when the jobs come from Window
   assert.equal(groupBySource(win)[0].title, 'Task Scheduler');
   assert.equal(srcLabel('vercel', win), SRC_LABEL.vercel);
 });
+
+test('cloud fix prompt keeps reader diagnostics separate from run evidence', () => {
+  const prompt = M.fixPrompt({ ...cards[0], kind: 'cloud', status: 'unknown', red: false, lastRunAt: null, detail: "Cloud task status unavailable: error: unrecognized subcommand 'cloud'" }, null);
+  assert.match(prompt, /^Last exit: unknown$/m);
+  assert.match(prompt, /^Last run: unknown$/m);
+  assert.match(prompt, /^Diagnostic: Cloud task status unavailable:/m);
+  assert.doesNotMatch(prompt, /last run failed|Last run: never/);
+});
