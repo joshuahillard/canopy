@@ -6,7 +6,7 @@ import { FILTER_KEY, mergeLive } from './sidebarRows';
 export const NAV_KEY = 'canopy.nav';
 export const PANEL_KEY = 'canopy.panel';
 
-export type PageId = 'home' | 'dashboard' | 'chat' | 'board' | 'inbox' | 'automations' | 'customers' | 'breeze' | 'forest' | 'infra' | 'canopy' | 'project' | 'audit' | 'notfound';
+export type PageId = 'home' | 'dashboard' | 'chat' | 'board' | 'inbox' | 'automations' | 'customers' | 'breeze' | 'forest' | 'infra' | 'cloud' | 'canopy' | 'project' | 'audit' | 'notfound';
 
 export type Route = {
   active: string;
@@ -63,7 +63,7 @@ export const buildSearch = (route: Route): string => {
 };
 
 // Every ?view= value a route module reads. Anything else is a bad link.
-export const KNOWN_VIEWS = ['home', 'dashboard', 'chats', 'archived', 'settings', 'health', 'inbox', 'github', 'linear', 'board', 'automations', 'customers', 'breeze', 'forest', 'infra', 'canopy', 'audit'];
+export const KNOWN_VIEWS = ['home', 'dashboard', 'chats', 'archived', 'settings', 'health', 'inbox', 'github', 'linear', 'board', 'automations', 'customers', 'breeze', 'forest', 'infra', 'cloud', 'canopy', 'audit'];
 export const unknownView = (search: string) => {
   const view = new URLSearchParams(search).get('view');
   return view !== null && !KNOWN_VIEWS.includes(view);
@@ -92,7 +92,7 @@ export const chatKnown = (key: string, state: State, lives: LiveSessionInfo[]): 
 
 const TITLES: Record<PageId, string | undefined> = {
   home: 'New chat', dashboard: 'Dashboard', chat: undefined, board: 'Board', inbox: 'Inbox', automations: 'Seasons', customers: 'Customers',
-  breeze: 'Breeze', forest: 'Forest', infra: 'Infrastructure', canopy: undefined, project: 'Project', audit: 'Audit', notfound: 'Not found',
+  breeze: 'Breeze', forest: 'Forest', infra: 'Infrastructure', cloud: 'Cloud agents', canopy: undefined, project: 'Project', audit: 'Audit', notfound: 'Not found',
 };
 export const windowTitle = (o: { page: PageId; settingsOpen: boolean; chatLabel?: string; canopyName?: string; projectName?: string }): string => {
   const name = o.settingsOpen ? 'Settings'

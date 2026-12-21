@@ -17,6 +17,7 @@ import { createMonocodeChats } from "./monocodeChats.mjs";
 import { acceptWebSocket } from "./ws.mjs";
 import { createLimits } from "./limits.mjs";
 import { createCloudAgents } from "./cloudAgents.mjs";
+import { createCloudFleet } from "./cloudFleet.mjs";
 import { createRemoteAgents } from "./remoteAgents.mjs";
 import { createCanopies } from "./canopies.mjs";
 import { createBreeze } from "./breeze.mjs";
@@ -510,6 +511,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
 
   const fsBrowse = createFsBrowse();
   const vaultPath = () => readJson(path.join(dataDir, "..", "vault.json"), null)?.path ?? null;
+  const cloudFleet = createCloudFleet({ vaultPath, crewsFile: path.join(dataDir, "..", "cloud-crews.json") });
   const infra = createInfraRoutes({ cloudAgents, vaultPath, historyFile: path.join(dataDir, "..", "infra-history.jsonl"), configFile: path.join(dataDir, "..", "infra.json"), snoozeFile: path.join(dataDir, "..", "infra-snooze.json") });
   const workGraph = createWorkGraph({ vaultPath, snoozeFile: path.join(dataDir, "..", "workgraph-snooze.json") });
   // Feature modules that answer a whole /api/<prefix>; each refuses a cross-site write first.
@@ -733,6 +735,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     if (pathname === "/api/engines") return json(res, 200, engines ? { ...engines.get(), refreshing: engines.busy() } : { updated: null, hosts: {} });
     if (pathname === "/api/titles") return json(res, 200, shownTitles());
     if (pathname === "/api/cloud-agents" && req.method === "GET") return json(res, 200, await cloudAgents.list());
+    if (pathname === "/api/cloud-fleet" && req.method === "GET") return json(res, 200, await cloudFleet.list());
     if (pathname === "/api/limits" && req.method === "GET") {
       const refresh = url.searchParams.get("refresh") === "1";
       if (refresh && crossSite(req)) { res.writeHead(403); return res.end(); }

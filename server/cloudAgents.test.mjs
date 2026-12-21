@@ -4,7 +4,7 @@ import { createCloudAgents, mapStatus } from "./cloudAgents.mjs";
 
 // No test reaches the network or the real key.
 const noFetch = async () => { throw new Error("no network in tests"); };
-const make = (o) => createCloudAgents({ run: fake().run, cursorKey: async () => null, fetch: noFetch, ...o });
+const make = (o) => createCloudAgents({ codexList: async () => JSON.parse(await (o?.run ?? fake().run)("codex", [])), run: fake().run, cursorKey: async () => null, fetch: noFetch, ...o });
 
 const ghOut = JSON.stringify([
   { databaseId: 1, displayTitle: "daily", status: "completed", conclusion: "success", createdAt: "2026-11-03T06:00:00Z", updatedAt: "2026-11-03T06:01:00Z", url: "u1" },
@@ -156,4 +156,22 @@ test("malformed cursor key is never sent", async () => {
   assert.equal(called, 0);
   assert.equal(r.sources.find((s) => s.source === "cursor").reachable, false);
   assert.ok(!JSON.stringify(r).includes("Evil"));
+});
+
+test("Codex with no ChatGPT sign-in is unavailable without a failed run", async () => {
+  const diagnostic = "Sign in to Codex with ChatGPT to read cloud tasks";
+  const { run } = fake({ codex: async () => { throw new Error(diagnostic); } });
+  const cloudAgents = make({ run });
+  const result = await cloudAgents.list();
+  const source = result.sources.find((s) => s.source === "codex");
+  assert.equal(source.unsupported, true);
+  assert.equal(source.note, diagnostic);
+  const { readCloud } = await import("./infraSources.mjs");
+  const cards = await readCloud({ cloudAgents });
+  const card = cards.find((c) => c.source === "codex");
+  assert.equal(card.status, "unknown");
+  assert.equal(card.red, false);
+  assert.equal(card.lastRunAt, null);
+  assert.deepEqual(card.runs, []);
+  assert.equal(card.detail, `Cloud task status unavailable: ${diagnostic}`);
 });

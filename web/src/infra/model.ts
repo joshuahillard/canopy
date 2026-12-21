@@ -114,8 +114,9 @@ export function fixPrompt(c: Card, x: CardExtra | null): string {
   return [
     `Systems card: ${c.name} (${c.kind})`,
     `Status: ${STATUS_LABEL[c.status]}. ${ruleOf(c)}`,
-    `Last exit: ${c.detail.replace(/^Last exit:?\s*/i, '') || 'unknown'}`,
-    `Last run: ${c.lastRunAt == null ? 'never' : exact(c.lastRunAt)}`,
+    `Last exit: ${c.kind === 'cloud' ? 'unknown' : c.detail.replace(/^Last exit:?\s*/i, '') || 'unknown'}`,
+    `Last run: ${c.lastRunAt == null ? (c.kind === 'cloud' ? 'unknown' : 'never') : exact(c.lastRunAt)}`,
+    ...(c.kind === 'cloud' ? [`Diagnostic: ${c.detail}`] : []),
     `Schedule: ${x?.schedule ?? c.cadence ?? 'unknown'}`,
     `Plist: ${x?.plistPath ?? 'n/a'}`,
     `Last 40 lines of stdout:\n${tail(x?.stdout ?? null)}`,

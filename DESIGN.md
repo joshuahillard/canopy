@@ -30,6 +30,16 @@ Canopy is a page of Library Nook, visually. Same black, same frosted glass, same
 - Primary text is never dimmer than #e0e0e0 in dark.
 - Logos keep their size, use the official mark (docs/LOGOS.md), and never sit in a boxed or filled background.
 
+## Dense data pages
+
+The Cloud agents page (2026-12-20) is the pattern for a page whose content is numbers, charts and a table. Josh picked it after twelve mock passes, so it overrides the dashboard line above for this kind of page only.
+
+- Same glass cards and hairline, over the page field with three soft tints (accent top left, violet bottom right, blue mid). No banner image; the PageHeader title and subtitle sit directly above the KPI row.
+- One type scale: KPI values `--fs-num-lg` at `--fw-bold` in the series color, titles `--fs-title`, body `--fs-body`, meta `--fs-meta`. Bright text only for values, names and decisions.
+- Charts follow the dataviz rules: thin marks, 2 px gaps between fills, rounded only at the data end, a legend for two or more series, text in text tokens, one hue stepped by opacity for magnitude. Categorical series use the `--cc-*` chart tokens (validated on the dark surface), never the status colors.
+- Grid rows stretch and every card fills its cell. No card ends short of its row.
+- Crews carry a color on a 3 px left rule and a 16 percent wash; status lives in outline pills with a 10 percent fill.
+
 ## Check
 
 - Screenshots at 1712x1000 and 2560x1440, dark, 100 percent, headless in WSL. Never open a window on Josh's desktop.
