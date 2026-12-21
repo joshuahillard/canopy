@@ -289,8 +289,20 @@ function NewChatsGroup({ settings, onChange }: Props) {
   const s = settings.sessions;
   const set = (patch: Partial<AppSettings['sessions']>) => onChange({ sessions: { ...s, ...patch } });
   const modes: MenuEntry[] = PERMISSION_MODES.map((m) => ({ value: m.id, label: m.label, secondary: m.blurb }));
+  const { list } = useConnectors();
+  const mask = settings.providers?.maskEmails ?? false;
   return (
     <Group id="newchats" title="New chats" hint="Every new chat starts with these.">
+      {list?.filter((c) => c.multiAccount).map((c) => {
+        const accts = visibleAccounts(c.accounts).filter((a) => a.status.signedIn);
+        const cur = accts.find((a) => a.id === s.account?.[c.id]) ?? accts.find((a) => a.default) ?? accts[0];
+        return accts.length > 1 && cur && <div key={c.id} className="pv-row pv-row-stack">
+          <Name>{c.name} account</Name>
+          <Menu label={`${c.name} account for new chats`} width={280} value={cur.id} trigger={<span>{mask ? maskEmail(cur.name) : cur.name}</span>}
+            entries={accts.map((a) => ({ value: a.id, label: a.name, secondary: mask ? maskEmail(a.status.detail) : a.status.detail }))}
+            onSelect={(v) => set({ account: { ...s.account, [c.id]: v } })} />
+        </div>;
+      })}
       <div className="pv-row pv-row-stack">
         <Name>Permission mode</Name>
         <Menu label="Default permission mode" width={280} value={s.permissionMode} trigger={<span>{PERMISSION_MODES.find((m) => m.id === s.permissionMode)?.label ?? s.permissionMode}</span>}

@@ -177,3 +177,27 @@ test('old github links open Settings > Inbox, not a Providers section', async ({
   await expect(page.getByTestId('provider-github')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Pull requests and issues/ })).toHaveCount(0);
 });
+
+test('New chats can start on another account, and New chat sends it', async ({ page }) => {
+  await stubConnectors(page);
+  const posts = [];
+  await page.route((u) => u.pathname === '/api/sessions', (r) => {
+    if (r.request().method() !== 'POST') return r.fallback();
+    posts.push(r.request().postDataJSON());
+    return r.fulfill({ json: { id: 'new-1' } });
+  });
+  await page.goto(`${base}/?view=settings&section=providers`);
+  const pick = page.getByRole('button', { name: 'Claude Code account for new chats' });
+  await expect(pick).toContainText('Default');
+  await expect(page.getByRole('button', { name: 'Codex account for new chats' })).toHaveCount(0);
+  await pick.click();
+  await page.getByRole('menuitemradio', { name: /^Work/ }).click();
+  expect((await saved(page)).sessions.account).toEqual({ claude: 'claude-ab12' });
+  await page.goto(base);
+  await page.getByRole('combobox', { name: 'Folder' }).fill('C:/work/acct');
+  await expect(page.getByRole('button', { name: 'Work, account' })).toBeVisible();
+  await page.getByLabel('First prompt').fill('hello');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts[0]).toMatchObject({ account: 'claude-ab12', prompt: 'hello' });
+});
