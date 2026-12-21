@@ -34,7 +34,8 @@ export type TextSize = 'small' | 'default' | 'large';
 export type Theme = 'system' | 'light' | 'dark';
 export interface AppSettings {
   textSize: TextSize; sound: boolean; bindings: Overrides;
-  sessions: { model: string; permissionMode: string; cwd: string };
+  /** account: the account new chats start on, per CLI id. Missing means the CLI's default account. Automations never read it. */
+  sessions: { model: string; permissionMode: string; cwd: string; account?: Record<string, string> };
   accent?: string; density?: 'comfortable' | 'compact'; motion?: 'full' | 'reduced'; titleLines?: 1 | 2; theme?: Theme;
   /** What Enter does with a message typed while a chat is working. */
   busySend?: 'queue' | 'steer';

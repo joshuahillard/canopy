@@ -33,6 +33,9 @@ import { maskEmail, visibleAccounts } from './connectors/accounts';
 
 const modeEntries: MenuEntry[] = PERMISSION_MODES.map((m) => ({ value: m.id, label: m.label, secondary: m.blurb }));
 
+/** The account Settings picked for new chats on this model's CLI. */
+const accountFor = (model: string) => readSettings().sessions.account?.[engineOf(model)] ?? null;
+
 export function SessionPickers({ model, mode, effort, fast, account, disabled, host, cwd, lead, trail, onModel, onMode, onEffort, onFast, onAccount }: {
   model: string; mode: PermissionMode | ''; effort?: Effort | null; fast?: boolean; account?: string | null; disabled?: boolean; host?: string; cwd?: string;
   /** Controls at the left edge of the row (attach), and at the right edge after the model chip (meter, Send). */
@@ -149,7 +152,9 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
   }, [seed]);
   const [model, setModel] = useState(first.model);
   const [mode, setMode] = useState<PermissionMode>(first.mode);
-  const [account, setAccount] = useState<string | null>(null);
+  const [account, setAccount] = useState<string | null>(() => accountFor(first.model));
+  // A saved account that was removed or signed out falls back to the default account, as the picker shows.
+  const runAs = visibleAccounts(useAccounts(engineOf(model))).find((a) => a.id === account && a.status.signedIn)?.id;
   const [effort, setEffort] = useState<Effort | null>(null);
   const [fast, setFast] = useState(false);
   const [prompt, setPrompt] = useState(initialPrompt ?? '');
@@ -192,7 +197,7 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
     setBusy(true);
     setError('');
     try {
-      const { id } = await createSession({ cwd: cwd.trim(), model, mode, prompt: prompt.trim(), ...(att.readyIds().length ? { attachments: att.readyIds() } : {}), ...(engineOf(model) === 'claude' ? { ...(effort ? { effort } : {}), ...(fast ? { fast } : {}) } : {}), ...(account ? { account } : {}) });
+      const { id } = await createSession({ cwd: cwd.trim(), model, mode, prompt: prompt.trim(), ...(att.readyIds().length ? { attachments: att.readyIds() } : {}), ...(engineOf(model) === 'claude' ? { ...(effort ? { effort } : {}), ...(fast ? { fast } : {}) } : {}), ...(runAs ? { account: runAs } : {}) });
       att.clearReady();
       save(REMEMBERED.cwd, cwd.trim());
       save(RECENT_KEY, JSON.stringify([cwd.trim(), ...readRecent().filter(p => p !== cwd.trim())].slice(0, 8)));
@@ -244,7 +249,7 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
         <textarea ref={promptBox} {...mentions.props} {...mentions.aria} aria-label="First prompt" autoFocus={!document.querySelector('.aw-tour')} rows={2} value={prompt} disabled={busy} onChange={e => setPrompt(e.target.value)} onPaste={att.onPaste} placeholder="Ask or build. / prompts, @ files" {...slash.aria}
           onKeyDown={e => { if (composing(e.nativeEvent) || slash.onKeyDown(e) || mentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void start(); } }}
           className="my-2 block min-h-12 w-full resize-none overflow-hidden border-0 bg-transparent px-1 text-[length:var(--fs-title)] leading-[1.6] text-text placeholder:text-text-3 focus:outline-none focus-visible:outline-none" />
-        <SessionPickers model={model} mode={mode} account={account} disabled={busy} host={host} cwd={cwd.trim()} onModel={(m) => { if (engineOf(m) !== engineOf(model)) setAccount(null); chosen.current = m; setModel(m); }} onMode={setMode} effort={effort} fast={fast} onEffort={setEffort} onFast={setFast} onAccount={setAccount}
+        <SessionPickers model={model} mode={mode} account={account} disabled={busy} host={host} cwd={cwd.trim()} onModel={(m) => { if (engineOf(m) !== engineOf(model)) setAccount(accountFor(m)); chosen.current = m; setModel(m); }} onMode={setMode} effort={effort} fast={fast} onEffort={setEffort} onFast={setFast} onAccount={setAccount}
           lead={<><IconButton icon={Paperclip} label="Attach files" onClick={() => fileRef.current?.click()} />{!TEAM && slash.saveButton}</>}
           trail={<SendButton type="submit" disabled={!canStart} label={busy ? 'Starting' : 'Send'} title="Send (Enter)" />} />
       </form>
