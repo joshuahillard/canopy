@@ -157,3 +157,21 @@ test("malformed cursor key is never sent", async () => {
   assert.equal(r.sources.find((s) => s.source === "cursor").reachable, false);
   assert.ok(!JSON.stringify(r).includes("Evil"));
 });
+
+test("unsupported Codex cloud command is unavailable without a failed run", async () => {
+  const diagnostic = "error: unrecognized subcommand 'cloud'";
+  const { run } = fake({ codex: async () => { throw new Error(diagnostic); } });
+  const cloudAgents = make({ run });
+  const result = await cloudAgents.list();
+  const source = result.sources.find((s) => s.source === "codex");
+  assert.equal(source.unsupported, true);
+  assert.equal(source.note, diagnostic);
+  const { readCloud } = await import("./infraSources.mjs");
+  const cards = await readCloud({ cloudAgents });
+  const card = cards.find((c) => c.source === "codex");
+  assert.equal(card.status, "unknown");
+  assert.equal(card.red, false);
+  assert.equal(card.lastRunAt, null);
+  assert.deepEqual(card.runs, []);
+  assert.equal(card.detail, `Cloud task status unavailable: ${diagnostic}`);
+});

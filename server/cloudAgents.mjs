@@ -108,11 +108,15 @@ export function createCloudAgents({ run = defaultRun, cursorKey = defaultCursorK
   async function build() {
     const settled = await Promise.all(probes().map(async (p) => {
       try { return { p, runs: await p.go(), note: null }; }
-      catch (e) { return { p, runs: [], note: String(e.message || e).slice(0, 200), failed: true }; }
+      catch (e) {
+        const note = String(e.message || e).slice(0, 200);
+        const unsupported = p.source === "codex" && /unrecognized subcommand ['"]cloud['"]/.test(note);
+        return { p, runs: [], note, failed: true, unsupported };
+      }
     }));
     return {
       generatedAt: now(),
-      sources: settled.map(({ p, runs, note, failed }) => ({ source: p.source, label: p.label, reachable: !failed, note: failed ? note : `${runs.length} run${runs.length === 1 ? "" : "s"}` })),
+      sources: settled.map(({ p, runs, note, failed, unsupported }) => ({ ...(unsupported ? { unsupported: true } : {}), source: p.source, label: p.label, reachable: !failed, note: failed ? note : `${runs.length} run${runs.length === 1 ? "" : "s"}` })),
       runs: settled.flatMap((s) => s.runs).sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0)),
     };
   }
