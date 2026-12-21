@@ -96,6 +96,14 @@ Josh rejected the ninth pass and ticked all three causes offered: the execution 
 
 Fit: at 1712x1000 the first screen holds the KPIs, the live run, the queue and the crew strip; the fleet starts below it. At 2560x1440 everything fits.
 
+## The eleventh pass: grouped queue, glass-lite, more color
+
+Josh called the tenth pass close and asked for one more: the queue was too long, the look too flat and dark, and the crew colors too shy.
+
+- Queue: seven rows became three groups, one per crew that needs Josh. Each group has the crew name, a count, one severity, one Review, and its asks as single truncated lines with a crew-colored mark. Same seven asks, about half the height.
+- Surfaces: a tinted field (accent at 22 percent top left, violet at 14 percent bottom right, blue at 8 percent mid) under translucent cards with a 16 px blur and a 3.5 percent top light. This is Canopy's glass at lower opacity, so it no longer departs from DESIGN.md.
+- Color: KPI values take their sparkline color, status pills carry a 10 percent fill, the done and running steps tint the canvas, crew cards wash from their color at 16 percent, queue groups and fleet crew names use the crew color.
+
 ## The Obsidian connection
 
 What exists: the Work vault connector (`server/connectors/vault/index.mjs`) reads `20 Outputs/Cloud/needs-josh.json` into Inbox items. It does not know where an agent's markdown should live. Today every cloud task writes its dated report to `20 Outputs/Cloud/<task>/YYYY-MM-DD.md` on a `claude/<task>` branch, and the vault's autocommit job merges only files under `20 Outputs/Daily Agenda/` and `20 Outputs/Cloud/` (`_System/scripts/cloud_merge.py`).
@@ -111,4 +119,4 @@ Gotchas: the autocommit job owns the Cloud folder, so the route step must never 
 
 ## Difference in one line
 
-One variant: the MESH shape on flat surfaces, built to Codex's critique.
+One variant: the MESH shape on glass-lite surfaces, built to Codex's critique, then Josh's three asks.

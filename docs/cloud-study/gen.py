@@ -1,6 +1,6 @@
 import os
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
-# Tenth pass, 2026-12-20 21:20 ET: the MESH shape with Codex's critique as the spec: flat near-black panels, one
+# Eleventh pass, 2026-12-20 22:05 ET: the tenth pass with a grouped queue, glass-lite cards and crew color on every panel. Tenth pass, 2026-12-20 21:20 ET: the MESH shape with Codex's critique as the spec: flat near-black panels, one
 # hairline, a strict type scale, a live run canvas, a crew strip, five fleet rows. Earlier passes are in README.md.
 # Agent fields: name, state, cadence, last, next, preview, needs
 CREWS = [
@@ -55,7 +55,7 @@ def crew_state(ag):
         if any(a[1]==s for a in ag): return s
     return "ok" if any(a[1]=="ok" for a in ag) else "soon"
 RUNS={"Morning agenda":7,"One-on-one owed":7,"Work memory sweep":7,"Board hygiene audit":7,"Board hygiene":7,"CED reconcile":7,"Inbound asks":50,"EOW release notes":1,"Product release digest":1,"Cloud health check":1,"Env check":1}
-QUEUE=[("Solutions board",k,v,"High" if k in("Batch 1","Batch 2") else "Med") for k,v in AUDIT_ASK[1]]+[("Releases","Drive","Send the Dec 18 notes to the Doc as drafted, or rerun once Drive is connected","High"),("Releases","Voice","Accept the hand humanizer pass on the Dec 18 notes, or wait for the voice profile in the cloud","Med"),("Your day","Connector","Drive is not connected in the cloud, so the huddle notes doc was skipped","Low")]
+QUEUE=[("Solutions board","4 batches",[v for k,v in AUDIT_ASK[1]],"High"),("Releases","2 decisions",["Send the Dec 18 notes to the Doc as drafted, or rerun once Drive is connected","Accept the hand humanizer pass on the Dec 18 notes, or wait for the voice profile in the cloud"],"High"),("Your day","1 connector",["Drive is not connected in the cloud, so the huddle notes doc was skipped"],"Low")]
 COLOR={cr:c for cr,c,_ in CREWS}
 CREWLINE={"Your day":"Agenda built, 25 open rows","Solutions board":"62% evidenced, 4 batches wait","Support and asks":"Quiet since 1:40 pm","Releases":"Dec 18 draft, 2 gaps","Harness":"Health check running"}
 STEPS=[("Read reports","done","0.8s"),("Check channel","busy","3 min"),("Compare plan","next",""),("Write report","next",""),("Push branch","next","")]
@@ -67,15 +67,15 @@ def pct(t):
 def spark(vals,c):
     mx=max(vals); pts=" ".join(f"{i*96/(len(vals)-1):.0f},{30-v/mx*26:.1f}" for i,v in enumerate(vals))
     return f'<svg class="spark" viewBox="0 0 96 32" style="--c:{c}"><polyline points="{pts}"/><circle cx="96" cy="{30-vals[-1]/mx*26:.1f}" r="2"/></svg>'
-def kpi(l,n,sub,vals,c,tone=""): return f'<div class="card kpi"><div class="k-l">{l}</div><div class="k-r"><span class="k-n {tone}">{n}</span>{spark(vals,c)}</div><div class="k-s">{sub}</div></div>'
+def kpi(l,n,sub,vals,c): return f'<div class="card kpi"><div class="k-l">{l}</div><div class="k-r"><span class="k-n" style="--c:{c}">{n}</span>{spark(vals,c)}</div><div class="k-s">{sub}</div></div>'
 def liverun():
     nodes="".join(f'<div class="step {s}"><div class="s-h"><span class="s-n">{i+1}</span><span class="s-t">{t}</span></div><div class="s-m">{"done · "+d if s=="done" else ("running · "+d if s=="busy" else "next")}</div></div>' for i,(t,s,d) in enumerate(STEPS))
     ticks="".join(f'<i class="tk{" busy" if a[1]=="busy" else ""}" style="left:{pct(a[3]):.1f}%;--crew:{c}"></i>' for cr,c,ag in CREWS for a in ag if ":" in a[3])
     log="".join(f'<div class="lg"><span class="lg-t">{t}</span><span class="lg-n">{n}</span><span class="lg-r">{r}</span></div>' for t,n,r in LOG)
     return f'<div class="card run"><div class="c-h"><div><div class="c-t">Live run</div><div class="c-s">Cloud health check · Harness · started 7:20 pm · step 2 of 5 · done by 8:14 pm</div></div><span class="pill busy">{dot("busy")}Live</span></div><div class="canvas">{nodes}</div><div class="c-h tl-h"><div><div class="c-t">Runs today</div><div class="c-s">11 agents ran · one mark per last run · colored by crew</div></div></div><div class="tl">{ticks}</div><div class="tl-l"><span>6 am</span><span>9 am</span><span>noon</span><span>3 pm</span><span>6 pm</span><span>9 pm</span></div><div class="log">{log}</div></div>'
 def queue():
-    rows="".join(f'<div class="q"><div class="q-b"><div class="q-t">{v}</div><div class="q-m"><i class="sw" style="--crew:{COLOR[cr]}"></i>{cr} · {k}</div></div><span class="sev {p.lower()}">{p}</span><button class="btn">Review</button></div>' for cr,k,v,p in QUEUE)
-    return f'<div class="card"><div class="c-h"><div><div class="c-t">Approval queue</div><div class="c-s">Writes paused for your call</div></div><span class="pill wait">{NEEDS} pending</span></div>{rows}</div>'
+    rows="".join(f'<div class="q" style="--crew:{COLOR[cr]}"><div class="q-b"><div class="q-h"><span class="q-t">{cr}</span><span class="q-c">{n}</span><span class="sev {p.lower()}">{p}</span><button class="btn">Review</button></div>{"".join(f"<div class=q-i>{v}</div>" for v in items)}</div></div>' for cr,n,items,p in QUEUE)
+    return f'<div class="card"><div class="c-h"><div><div class="c-t">Approval queue</div><div class="c-s">Writes paused for your call · {NEEDS} items in 3 crews</div></div><span class="pill wait">{dot("wait")}{NEEDS} pending</span></div>{rows}</div>'
 def crews():
     cards=""
     for cr,c,ag in CREWS:
@@ -84,13 +84,13 @@ def crews():
     return f'<div class="crews">{cards}</div>'
 def frow(a,cr,c):
     n,s,cad,last,nxt,_,_=a; r=RUNS.get(n,0); ex=EXPECT.get(cad,1 if cad.startswith(("Fri","Tue")) else 7)
-    return f'<tr class="{s}"><td><i class="sw" style="--crew:{c}"></i>{n}</td><td>{cr}</td><td><span class="pill {s}">{dot(s)}{HEALTH[s] if s!="ok" else "Reported"}</span></td><td class="num">{r}</td><td><span class="bar"><i style="width:{min(100,r/ex*100):.0f}%"></i></span></td><td class="num">{"100%" if r>1 else ("first run" if r else "")}</td><td>{last or "not run"}</td><td>{nxt or "complete"}</td><td class="act">{"<button class=btn>Report</button>" if last else ""}</td></tr>'
+    return f'<tr class="{s}"><td><i class="sw" style="--crew:{c}"></i>{n}</td><td style="--crew:{c}"><span class="cw">{cr}</span></td><td><span class="pill {s}">{dot(s)}{HEALTH[s] if s!="ok" else "Reported"}</span></td><td class="num">{r}</td><td><span class="bar"><i style="width:{min(100,r/ex*100):.0f}%"></i></span></td><td class="num">{"100%" if r>1 else ("first run" if r else "")}</td><td>{last or "not run"}</td><td>{nxt or "complete"}</td><td class="act">{"<button class=btn>Report</button>" if last else ""}</td></tr>'
 def fleet():
     rows=[(a,cr,c) for cr,c,ag in CREWS for a in ag]
     rows.sort(key=lambda t:{"wait":0,"busy":1,"ok":2,"soon":3}[t[0][1]])
     return f'<div class="card"><div class="c-h"><div><div class="c-t">Agent fleet</div><div class="c-s">16 agents · needs you and running first</div></div><button class="btn">Show all 16</button></div><table><thead><tr><th>Agent</th><th>Crew</th><th>Status</th><th class="num">Runs 7d</th><th>Of expected</th><th class="num">Success</th><th>Last</th><th>Next</th><th></th></tr></thead><tbody>'+"".join(frow(*t) for t in rows[:5])+'</tbody></table></div>'
 B=head("Variant B")+side()+f"""<div class="main"><div class="scroll pad"><div class="top"><div><h1 class="h1">Cloud agents</h1><p class="sub">Sun Dec 20 · fleet healthy · {NEEDS} actions need you · work vault read 2 min ago</p></div><div class="actions"><div class="seg"><span class="on">Today</span><span>This week</span></div>{ic(SRCH)}</div></div>
-<div class="kpis">{kpi("Active agents",16,"11 ran today · 5 start Monday",[9,10,11,11,11,11,16],"var(--accent-text)")}{kpi("Runs today",14,"14 of 14 wrote a report",[9,11,12,11,13,6,14],"var(--done)")}{kpi("Needs you",NEEDS,"4 batches · 2 gaps · 1 connector",[2,3,5,4,6,7,7],"var(--waiting)","wait")}{kpi("Harness lines",5,"one cause · Drive is not in the cloud",[0,1,1,2,3,5,5],"var(--text-3)")}</div>
+<div class="kpis">{kpi("Active agents",16,"11 ran today · 5 start Monday",[9,10,11,11,11,11,16],"var(--accent-text)")}{kpi("Runs today",14,"14 of 14 wrote a report",[9,11,12,11,13,6,14],"var(--done)")}{kpi("Needs you",NEEDS,"4 batches · 2 gaps · 1 connector",[2,3,5,4,6,7,7],"var(--waiting)")}{kpi("Harness lines",5,"one cause · Drive is not in the cloud",[0,1,1,2,3,5,5],"var(--text-3)")}</div>
 <div class="mid">{liverun()}{queue()}</div>
 {crews()}
 {fleet()}</div></div></div></body></html>"""
