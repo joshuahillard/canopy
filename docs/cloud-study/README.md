@@ -104,6 +104,18 @@ Josh called the tenth pass close and asked for one more: the queue was too long,
 - Surfaces: a tinted field (accent at 22 percent top left, violet at 14 percent bottom right, blue at 8 percent mid) under translucent cards with a 16 px blur and a 3.5 percent top light. This is Canopy's glass at lower opacity, so it no longer departs from DESIGN.md.
 - Color: KPI values take their sparkline color, status pills carry a 10 percent fill, the done and running steps tint the canvas, crew cards wash from their color at 16 percent, queue groups and fleet crew names use the crew color.
 
+## The twelfth pass: a chart row
+
+Josh called the eleventh pass close and asked for more dashboarding before expanding further. This pass adds a row of four charts under the KPIs and drops the last-five-runs text list under the live run.
+
+- Runs per day: seven stacked bars by crew, 2 px gaps between segments, rounded only at the data end, the day total above each bar, a legend because there are five series.
+- Needs you at end of day: one 2 px line in the waiting color with an end marker, recessive gridlines, the headline in the subtitle.
+- Outcomes by crew: one segmented bar per crew, reported, needs you and skipped in the status colors, the count at the right.
+- When agents run: a 15 by 7 heatmap, hour by weekday, one hue (the accent) stepped by opacity.
+- Crew colors moved from the UI tokens to Canopy's chart tokens (`--cc-3`, `--cc-1`, `--cc-4`, `--cc-7`, `--cc-5`), the only five-color set that passed all six checks of the dataviz validator on the dark surface. The old set failed the lightness band and the chroma floor.
+
+The charts are static in the study. The build adds hover tooltips, a table view per chart and a This week filter that drives all four.
+
 ## The Obsidian connection
 
 What exists: the Work vault connector (`server/connectors/vault/index.mjs`) reads `20 Outputs/Cloud/needs-josh.json` into Inbox items. It does not know where an agent's markdown should live. Today every cloud task writes its dated report to `20 Outputs/Cloud/<task>/YYYY-MM-DD.md` on a `claude/<task>` branch, and the vault's autocommit job merges only files under `20 Outputs/Daily Agenda/` and `20 Outputs/Cloud/` (`_System/scripts/cloud_merge.py`).
@@ -119,4 +131,4 @@ Gotchas: the autocommit job owns the Cloud folder, so the route step must never 
 
 ## Difference in one line
 
-One variant: the MESH shape on glass-lite surfaces, built to Codex's critique, then Josh's three asks.
+One variant: the MESH shape on glass-lite surfaces with a chart row, built to Codex's critique, then Josh's asks.
