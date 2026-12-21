@@ -166,7 +166,7 @@ test('obsidianUrl, retryAgents, subtitle, times', () => {
   assert.equal(M.obsidianUrl('/v', null), null);
   assert.equal(M.obsidianUrl(null, 'a.md'), null);
   assert.deepEqual(M.retryAgents(fleet().agents).map((a) => a.id), ['b']);
-  assert.equal(M.subtitle(fleet({ needs: [need('x', 'c1')] }), NOW), 'Sun Dec 20 · fleet healthy · 1 action needs you · work vault read 2 min ago');
+  assert.equal(M.subtitle(fleet({ needs: [need('x', 'c1')] }), NOW), 'Sun Dec 20 · fleet healthy · 1 action needs you · work vault read 2m ago');
   assert.equal(M.fmtTime(at(0, 13, 5)), '1:05 pm');
   assert.equal(M.fmtWhen(at(1, 7, 30), NOW), 'Mon 7:30 am');
   assert.equal(M.fmtWhen(at(0, 7, 30), NOW), '7:30 am');

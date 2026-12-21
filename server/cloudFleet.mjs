@@ -12,7 +12,7 @@ const DAY = 86_400_000;
 const HISTORY_DAYS = 14;
 
 /** Crews and cadences for Josh's tasks. `cloud-crews.json` beside the data dir replaces this list when present. */
-export const DEFAULT_CREWS = [
+const DEFAULT_CREWS = [
   { id: "your-day", name: "Your day", color: "var(--cc-3)", agents: { "morning-agenda": "weekdays 7:30", "one-on-one-owed": "daily 13:35", "work-memory-sweep": "daily 13:40", "forge-pod-agenda": "tue,thu 8:00" } },
   { id: "solutions-board", name: "Solutions board", color: "var(--cc-1)", agents: { "board-hygiene-audit": "daily 13:30", "board-hygiene": "daily 13:30", "ced-reconcile": "daily 13:30", "dell-alignment": "weekdays 8:00" } },
   { id: "support", name: "Support and asks", color: "var(--cc-4)", agents: { "inbound-asks": "hourly 8-18 weekdays", "fde-digest": "weekdays 8:30", "linear-watch": "every 2h 8-18 weekdays" } },

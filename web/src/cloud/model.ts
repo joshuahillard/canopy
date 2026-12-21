@@ -1,6 +1,6 @@
 import type { CloudAgent, CloudCrew, CloudFleet, CloudNeed, CloudOutput, CloudProblem, CloudRun, CloudStatus } from './types';
 
-import { DAY, dayStart } from '../sidebarRows';
+import { DAY, ago, dayStart } from '../sidebarRows';
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 /** Monday-first weekday index of a timestamp. */
 const weekdayIdx = (ms: number) => (new Date(ms).getDay() + 6) % 7;
@@ -27,13 +27,6 @@ export function fmtWhen(ms: number | null, now: number): string {
   if (Math.abs(dayStart(ms) - dayStart(now)) <= 6 * DAY) return `${weekdayName(ms)} ${fmtTime(ms)}`;
   const d = new Date(ms);
   return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
-}
-export function agoText(at: number, now: number): string {
-  const m = Math.max(0, Math.floor((now - at) / 60000));
-  if (m < 1) return 'just now';
-  if (m < 60) return `${m} min ago`;
-  const h = Math.floor(m / 60);
-  return h < 24 ? `${h} h ago` : `${Math.floor(h / 24)} d ago`;
 }
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -218,7 +211,8 @@ export function subtitle(f: CloudFleet, now: number): string {
   const health = stale ? `${stale} stale` : 'fleet healthy';
   const n = f.needs.length;
   const d = new Date(now);
-  return `${weekdayName(now)} ${MONTHS[d.getMonth()]} ${d.getDate()} · ${health} · ${n} ${n === 1 ? 'action needs' : 'actions need'} you · work vault read ${agoText(f.generatedAt, now)}`;
+  const read = ago(f.generatedAt, now);
+  return `${weekdayName(now)} ${MONTHS[d.getMonth()]} ${d.getDate()} · ${health} · ${n} ${n === 1 ? 'action needs' : 'actions need'} you · work vault read ${read === 'now' ? 'just now' : /^\d/.test(read) ? `${read} ago` : read}`;
 }
 
 /** Points for a polyline in a w by h box, with room for a round end marker. Returns the last point too. */

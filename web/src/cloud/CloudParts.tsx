@@ -1,8 +1,9 @@
 import { useState, type CSSProperties } from 'react';
 import { Button } from '../ui';
+import { ago } from '../sidebarRows';
 import { Spark } from './CloudCharts';
 import {
-  agoText, crewCards, fleetFilter, fleetSort, fmtTime, fmtWhen, folderRows, kpis, latestRun, needsByCrew, obsidianUrl, outputsTree, problemsNewestFirst, retryAgents, todayFiles, todayTicks,
+  crewCards, fleetFilter, fleetSort, fmtTime, fmtWhen, folderRows, kpis, latestRun, needsByCrew, obsidianUrl, outputsTree, problemsNewestFirst, retryAgents, todayFiles, todayTicks,
 } from './model';
 import type { CloudAgent, CloudFleet, CloudStatus } from './types';
 
@@ -161,7 +162,7 @@ export function Bottom({ fleet, now }: { fleet: CloudFleet; now: number }) {
         {!probs.length && <p className="cl-s">No problems logged.</p>}
         {(all ? probs : probs.slice(0, 8)).map((p, i) => (
           <div className="cl-prob" key={i}>
-            <span className="cl-prob-a">{name(p.agent)}</span><span className="cl-prob-t">{agoText(p.at, now)}</span>
+            <span className="cl-prob-a">{name(p.agent)}</span><span className="cl-prob-t">{ago(p.at, now)}</span>
             <span className={`cl-kind ${p.kind}`}>{p.kind}</span><span className="cl-prob-l" title={p.line}>{p.line}</span>
           </div>
         ))}
