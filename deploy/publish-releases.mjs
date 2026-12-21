@@ -1,5 +1,6 @@
 // Copies a finished release from the private code repo to the public releases repo, so installs and updates need no GitHub sign-in.
 // Run after the desktop build for a tag has published: node deploy/publish-releases.mjs 0.2.1
+// --platform <key> mirrors a release that has one platform so far; a later run adds the rest with --clobber.
 // Needs gh signed in with access to both repos, or SOURCE_GH_TOKEN for the code repo and GH_TOKEN for the releases repo. Works on Windows and macOS.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -10,6 +11,8 @@ import { fileURLToPath } from "node:url";
 const SOURCE = process.env.CANOPY_SOURCE_REPO || "joshuahillard/canopy";
 const TARGET = process.env.CANOPY_UPDATE_REPO || "joshuahillard/canopy-releases";
 const version = (process.argv[2] || "").replace(/^v/, "");
+const pi = process.argv.indexOf("--platform");
+const platform = pi > 0 ? ["--platform", process.argv[pi + 1]] : [];
 if (!/^\d+\.\d+\.\d+$/.test(version)) {
   console.error("usage: node deploy/publish-releases.mjs <version>");
   process.exit(1);
@@ -27,7 +30,7 @@ try {
   execFileSync("gh", ["release", "download", tag, "-R", SOURCE, "-D", dir], { stdio: ["ignore", "pipe", "inherit"], env: sourceEnv });
   // latest.json points the updater at asset URLs; point them at the public repo. Signatures cover file contents, so they stay valid.
   const latest = path.join(dir, "latest.json");
-  check("--latest", latest);
+  check("--latest", latest, ...platform);
   fs.writeFileSync(latest, fs.readFileSync(latest, "utf8").replaceAll(`github.com/${SOURCE}/`, `github.com/${TARGET}/`));
   const files = fs.readdirSync(dir).map((f) => path.join(dir, f));
   let exists = true;
