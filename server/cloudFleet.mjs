@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { readJson } from "./jsonFile.mjs";
+import { addDays } from "./workGraphData.mjs";
 
 // The Cloud agents page: every cloud scheduled task that writes into the work vault's 20 Outputs/Cloud/<task>/
 // folder, read from that folder and the vault's git history. Read only; nothing here writes to the vault.
@@ -57,7 +58,7 @@ const fireTimes = (spec, day) => {
 export function nextFire(spec, now) {
   if (spec.once) return null;
   for (let i = 0; i < 8; i++) {
-    const day = new Date(now + i * DAY);
+    const day = new Date(addDays(now, i));
     const hit = fireTimes(spec, day).find((t) => t > now);
     if (hit) return hit;
   }
@@ -68,7 +69,7 @@ export function nextFire(spec, now) {
 export function prevFire(spec, now) {
   if (spec.once) return null;
   for (let i = 0; i < 8; i++) {
-    const hit = fireTimes(spec, new Date(now - i * DAY)).filter((t) => t <= now).at(-1);
+    const hit = fireTimes(spec, new Date(addDays(now, -i))).filter((t) => t <= now).at(-1);
     if (hit) return hit;
   }
   return null;
@@ -78,7 +79,7 @@ export function prevFire(spec, now) {
 export function expectedRuns(spec, now) {
   if (spec.once) return 1;
   let n = 0;
-  for (let i = 0; i < 7; i++) n += fireTimes(spec, new Date(now - i * DAY)).filter((t) => t <= now).length;
+  for (let i = 0; i < 7; i++) n += fireTimes(spec, new Date(addDays(now, -i))).filter((t) => t <= now).length;
   return n;
 }
 
@@ -177,7 +178,7 @@ export function createCloudFleet({ vaultPath, crewsFile = null, run = defaultRun
       agents.push({ id, name, crew: crew.id, cadence: crew.agents?.[id] ?? "", status, lastAt, nextAt: nextFire(spec, t), needs, summary, report, runs7: days.reduce((a, b) => a + b, 0), expected7: expectedRuns(spec, t), days, retries: mine.filter((r) => r.retry && t - r.at < 7 * DAY).length, failures: 0 });
     }
     problems.sort((a, b) => b.at - a.at);
-    for (const a of agents) a.failures = problems.filter((p) => p.agent === a.id).length;
+    for (const a of agents) a.failures = problems.filter((p) => p.agent === a.id && t - p.at < 7 * DAY).length;
 
     const nameOf = Object.fromEntries(agents.map((a) => [a.id, a.name]));
     const needs = [...rootNeeds, ...localNeeds].map((i) => ({

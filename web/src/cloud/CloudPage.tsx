@@ -18,6 +18,8 @@ export function CloudPage() {
   const data = usePoll<CloudFleet>('/api/cloud-fleet', 30_000, ['agents', 'crews']);
   const [win, setWin] = useState<'today' | 'week'>('today');
   const [q, setQ] = useState('');
+  const [, tick] = useState(0);
+  useEffect(() => { const id = setInterval(() => tick((n) => n + 1), 60_000); return () => clearInterval(id); }, []);
   const now = Date.now();
   useEffect(() => { if (data) setCloudAttention(data.needs.length); }, [data]);
   const search = <input className="st-input cl-search" type="search" aria-label="Search agents or crews" placeholder="Search agents" value={q} onChange={(e) => setQ(e.target.value)} />;

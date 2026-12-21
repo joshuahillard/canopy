@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createCloudFleet, parseCadence, nextFire, expectedRuns, parseLog, reportSummary } from "./cloudFleet.mjs";
+import { createCloudFleet, parseCadence, nextFire, prevFire, expectedRuns, parseLog, reportSummary } from "./cloudFleet.mjs";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cloud-fleet-"));
 const vault = path.join(tmp, "Vault");
@@ -60,6 +60,11 @@ test("zero-hour cadence does not hang and future fires today are not expected", 
   const monMorning = new Date(2026, 11, 21, 9, 30).getTime();
   assert.equal(expectedRuns(parseCadence("weekdays 7:30"), monMorning), 5);
   assert.equal(expectedRuns(parseCadence("weekdays 13:00"), monMorning), 4);
+});
+
+test("the previous fire walks local dates, so a DST change skips no day", () => {
+  const afterSpring = new Date(2026, 2, 9, 0, 30).getTime();
+  assert.equal(prevFire(parseCadence("daily 13:30"), afterSpring), new Date(2026, 2, 8, 13, 30).getTime());
 });
 
 test("git log parsing keeps cloud commits, drops autosaves, marks retries", () => {
@@ -142,4 +147,12 @@ test("stale means a scheduled fire was missed, so a Friday task stays ok all wee
   assert.equal(by["only-local"].needs, 1);
   assert.deepEqual(out.needs.filter((n) => n.id === "L1").map((n) => n.agent), ["Only local"]);
   assert.equal(out.needs.filter((n) => n.id === "n1").length, 1);
+});
+
+test("failures count only problems from the last seven days", async () => {
+  write("problem-finder/state.json", { reported: [{ task: "noisy", kind: "gap", date: "2026-11-01" }, { task: "noisy", kind: "gap", date: "2026-12-19" }] });
+  const crewsFile = path.join(tmp, "crews-failures.json");
+  fs.writeFileSync(crewsFile, JSON.stringify({ crews: [{ id: "c", name: "C", color: "x", agents: { "problem-finder": "daily 9:00", noisy: "daily 9:00" } }] }));
+  const out = await make({ crewsFile }).list();
+  assert.equal(out.agents.find((a) => a.id === "noisy").failures, 1);
 });

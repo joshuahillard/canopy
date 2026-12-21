@@ -18,7 +18,7 @@ const dayCache = new Map(); // `${dir}\0${day}` -> { mtime, list }
 
 const pad = (n) => String(n).padStart(2, "0");
 export const dayOf = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-const addDays = (ms, n) => { const d = new Date(ms); d.setDate(d.getDate() + n); return d.getTime(); };
+export const addDays = (ms, n) => { const d = new Date(ms); d.setDate(d.getDate() + n); return d.getTime(); };
 const unq = (s) => s.trim().replace(/^(['"])(.*)\1$/, "$2");
 
 function splitList(s) {
