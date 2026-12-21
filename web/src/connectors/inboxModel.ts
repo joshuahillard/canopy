@@ -29,6 +29,10 @@ export interface InboxItem {
   /** A queued Linear comment draft (kind 'draft'): the proposed comment and why it was drafted. */
   body?: string;
   reason?: string;
+  /** A vault finding: the customer folder to open the chat in, the prompt that starts the work and the agent that runs it. */
+  cwd?: string | null;
+  prompt?: string;
+  agent?: string;
   /** An email thread: who wrote last, a preview and how many messages it holds. */
   mail?: { from: string; snippet: string; messages: number; unread: boolean };
   /** A calendar meeting. Times are ISO; all-day meetings carry dates. */
