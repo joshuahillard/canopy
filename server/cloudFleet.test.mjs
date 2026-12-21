@@ -52,6 +52,16 @@ test("cadence parsing, next fire and expected runs", () => {
   assert.equal(new Date(nextFire(parseCadence("tue,thu 8:00"), NOW)).getDay(), 2);
 });
 
+test("zero-hour cadence does not hang and future fires today are not expected", () => {
+  const zero = parseCadence("every 0h 8-18");
+  assert.equal(zero.every, 1);
+  assert.ok(nextFire(zero, NOW) > NOW);
+  assert.equal(expectedRuns(zero, NOW), 77);
+  const monMorning = new Date(2026, 11, 21, 9, 30).getTime();
+  assert.equal(expectedRuns(parseCadence("weekdays 7:30"), monMorning), 5);
+  assert.equal(expectedRuns(parseCadence("weekdays 13:00"), monMorning), 4);
+});
+
 test("git log parsing keeps cloud commits, drops autosaves, marks retries", () => {
   const runs = parseLog(log);
   assert.deepEqual(runs.map((r) => r.agent), ["board-hygiene-audit", "board-hygiene-audit", "morning-agenda", "morning-agenda"]);

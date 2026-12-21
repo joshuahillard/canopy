@@ -121,15 +121,14 @@ export function fleetFilter(agents: CloudAgent[], crews: CloudCrew[], q: string)
   return agents.filter((a) => a.name.toLowerCase().includes(s) || (name.get(a.crew) ?? '').includes(s));
 }
 
-export type OutcomeRow = { crew: CloudCrew; done: number; wait: number; skipped: number; total: number };
-/** Per crew, from the agents' 7-day figures: runs, minus the crew's open needs and failures. */
+export type OutcomeRow = { crew: CloudCrew; done: number; skipped: number; needs: number; total: number };
+/** Per crew, from the agents' 7-day figures: runs reported or skipped. `needs` is the crew's open needs now, not a run outcome. */
 export function outcomes(f: CloudFleet): OutcomeRow[] {
   return f.crews.map((crew) => {
     const ag = f.agents.filter((a) => a.crew === crew.id);
     const total = sum(ag.map((a) => a.runs7));
-    const wait = Math.min(total, sum(ag.map((a) => a.needs)));
-    const skipped = Math.min(total - wait, sum(ag.map((a) => a.failures)));
-    return { crew, done: total - wait - skipped, wait, skipped, total };
+    const skipped = Math.min(total, sum(ag.map((a) => a.failures)));
+    return { crew, done: total - skipped, skipped, needs: sum(ag.map((a) => a.needs)), total };
   });
 }
 
@@ -162,8 +161,12 @@ export const latestRun = (runs: CloudRun[]): CloudRun | null => runs.reduce<Clou
 export function todayTicks(f: CloudFleet, now: number): { pct: number; agent: string; crew: string; at: number }[] {
   const crewOf = crewOfRun(f);
   const t0 = dayStart(now);
-  return f.runs.filter((r) => r.at >= t0 + 6 * 3600000 && r.at <= t0 + 21 * 3600000 && dayStart(r.at) === t0)
-    .map((r) => ({ pct: ((r.at - t0) / 3600000 - 6) / 15 * 100, agent: r.agent, crew: crewOf(r), at: r.at }));
+  const d = new Date(t0);
+  const from = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 6).getTime();
+  const to = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 21).getTime();
+  const hour = (ms: number) => { const x = new Date(ms); return x.getHours() + x.getMinutes() / 60; };
+  return f.runs.filter((r) => r.at >= from && r.at <= to && dayStart(r.at) === t0)
+    .map((r) => ({ pct: (hour(r.at) - 6) / 15 * 100, agent: r.agent, crew: crewOf(r), at: r.at }));
 }
 
 export type TreeFile = { name: string; path: string; agent: string; at: number };
@@ -188,19 +191,6 @@ export function outputsTree(outputs: CloudOutput[]): TreeFolder[] {
   for (const t of m.values()) t.files.sort((a, b) => b.at - a.at);
   return [...m.values()].sort((a, b) => b.files.length - a.files.length || a.folder.localeCompare(b.folder));
 }
-/** Rows for one folder: files as they are, or one row per subfolder when the folder holds more than six. */
-export function folderRows(t: TreeFolder): TreeFile[] {
-  if (t.files.length <= 6) return t.files;
-  const m = new Map<string, TreeFile & { count: number }>();
-  for (const f of t.files) {
-    const key = f.name.includes('/') ? f.name.split('/')[0] : f.name;
-    const cur = m.get(key);
-    if (cur) cur.count += 1;
-    else m.set(key, { ...f, name: key, count: 1 });
-  }
-  return [...m.values()].map((r) => ({ ...r, name: r.count > 1 ? `${r.name} · ${r.count} files` : r.name }));
-}
-
 export const retryAgents = (agents: CloudAgent[]) => agents.filter((a) => a.retries > 0).sort((a, b) => b.retries - a.retries);
 export const problemsNewestFirst = (p: CloudProblem[]) => [...p].sort((a, b) => b.at - a.at);
 

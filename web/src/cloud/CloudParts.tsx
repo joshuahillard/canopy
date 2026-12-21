@@ -3,7 +3,7 @@ import { Button } from '../ui';
 import { ago } from '../sidebarRows';
 import { Spark } from './CloudCharts';
 import {
-  crewCards, fleetFilter, fleetSort, fmtTime, fmtWhen, folderRows, kpis, latestRun, needsByCrew, obsidianUrl, outputsTree, problemsNewestFirst, retryAgents, todayFiles, todayTicks,
+  crewCards, fleetFilter, fleetSort, fmtTime, fmtWhen, kpis, latestRun, needsByCrew, obsidianUrl, outputsTree, problemsNewestFirst, retryAgents, todayFiles, todayTicks,
 } from './model';
 import type { CloudAgent, CloudFleet, CloudStatus } from './types';
 
@@ -73,19 +73,20 @@ export function Mid({ fleet, now }: { fleet: CloudFleet; now: number }) {
           {fleet.needs.length > 0 && <Pill k="wait" label={`${fleet.needs.length} pending`} />}
         </div>
         {!groups.length && <p className="cl-s">Nothing waits on you.</p>}
-        {groups.map((g) => {
-          const rep = g.needs.find((n) => obsidianUrl(fleet.vault, n.report))?.report ?? null;
-          return (
-            <div className="cl-q" key={g.crew.id} style={crewVar(g.crew.color)}>
-              <div className="cl-q-h">
-                <span className="cl-q-t">{g.crew.name}</span><span className="cl-q-c">{g.needs.length}</span>
-                <span className={`cl-sev ${g.severity}`}>{g.severity}</span>
-                <Button disabled={!rep} onClick={() => openReport(fleet.vault, rep)}>Review</Button>
-              </div>
-              {g.needs.map((n) => <div className="cl-q-i" key={n.id} title={n.title}>{n.title}</div>)}
+        {groups.map((g) => (
+          <div className="cl-q" key={g.crew.id} style={crewVar(g.crew.color)}>
+            <div className="cl-q-h">
+              <span className="cl-q-t">{g.crew.name}</span><span className="cl-q-c">{g.needs.length}</span>
+              <span className={`cl-sev ${g.severity}`}>{g.severity}</span>
             </div>
-          );
-        })}
+            {g.needs.map((n) => (
+              <div className="cl-q-i" key={n.id} title={n.title}>
+                <span>{n.title}</span>
+                <Button disabled={!obsidianUrl(fleet.vault, n.report)} onClick={() => openReport(fleet.vault, n.report)}>Review</Button>
+              </div>
+            ))}
+          </div>
+        ))}
       </section>
     </div>
   );
@@ -174,7 +175,7 @@ export function Bottom({ fleet, now }: { fleet: CloudFleet; now: number }) {
         {tree.map((t) => (
           <div className="cl-tree" key={t.folder}>
             <div className="cl-tree-f">{t.folder} <span>{t.files.length}</span></div>
-            {folderRows(t).map((f) => (
+            {t.files.map((f) => (
               <div className="cl-tree-r" key={f.path}>
                 <button type="button" className="cl-link" disabled={!obsidianUrl(fleet.vault, f.path)} onClick={() => openReport(fleet.vault, f.path)} title={f.path}>{f.name}</button>
                 <span className="cl-tree-a">{name(f.agent)} · {fmtTime(f.at)}</span>

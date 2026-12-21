@@ -28,11 +28,12 @@ export function CloudCharts({ fleet, now, nDays }: { fleet: CloudFleet; now: num
   const byDay = runsByDay(fleet, days);
   const mx = Math.max(1, ...byDay.map((d) => d.total));
   const nbd = needsByDay(fleet.needs, days);
-  const nmx = Math.max(1, ...nbd);
-  const y = (v: number) => 92 - (v / nmx) * 80;
+  const nmx = Math.max(0, ...nbd);
+  const y = (v: number) => 92 - (v / Math.max(1, nmx)) * 80;
   const pts = nbd.map((v, i) => `${(i * 300) / Math.max(1, nbd.length - 1)},${y(v).toFixed(1)}`).join(' ');
   const out = outcomes(fleet);
   const omx = Math.max(1, ...out.map((o) => o.total));
+  const waiting = fleet.needs.length;
   const grid = heatmap(fleet, now, nDays);
   const hmx = Math.max(1, ...grid.flat());
   const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -62,14 +63,15 @@ export function CloudCharts({ fleet, now, nDays }: { fleet: CloudFleet; now: num
         </svg>
         <div className="cl-axis">{days.filter((_, i) => nDays <= 7 || i % 2 === 0).map((d) => <span key={d}>{label(d)}</span>)}</div>
       </Chart>
-      <Chart title="Outcomes by crew" sub="Runs in 7 days: reported, needs you, skipped" legend={<Legend items={[['Reported', 'var(--done)'], ['Needs you', 'var(--waiting)'], ['Skipped', 'var(--idle)']]} />}>
+      <Chart title="Outcomes by crew" sub={`Runs in 7 days: reported, skipped · ${waiting} open ${waiting === 1 ? 'need' : 'needs'} now, not a run outcome`} legend={<Legend items={[['Reported', 'var(--done)'], ['Skipped', 'var(--idle)']]} />}>
         {out.map((o) => (
-          <div className="cl-ob" key={o.crew.id} title={`${o.crew.name}: ${o.done} reported, ${o.wait} need you, ${o.skipped} skipped`}>
+          <div className="cl-ob" key={o.crew.id} title={`${o.crew.name}: ${o.done} reported, ${o.skipped} skipped, ${o.needs} open ${o.needs === 1 ? 'need' : 'needs'} now`}>
             <span className="cl-ob-l">{o.crew.name}</span>
             <span className="cl-ob-b">
-              {([[o.done, 'var(--done)'], [o.wait, 'var(--waiting)'], [o.skipped, 'var(--idle)']] as [number, string][]).filter(([n]) => n).map(([n, c]) => <i key={c} title={String(n)} style={{ width: `${(n / omx) * 100}%`, background: c }} />)}
+              {([[o.done, 'var(--done)'], [o.skipped, 'var(--idle)']] as [number, string][]).filter(([n]) => n).map(([n, c]) => <i key={c} title={String(n)} style={{ width: `${(n / omx) * 100}%`, background: c }} />)}
             </span>
             <span className="cl-ob-n">{o.total}</span>
+            {o.needs > 0 && <span className="cl-ob-n" style={{ width: 'auto', color: 'var(--waiting)' }}>{o.needs} open</span>}
           </div>
         ))}
       </Chart>

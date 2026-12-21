@@ -35,7 +35,7 @@ export function parseCadence(text) {
     if (w === "weekdays") days = WEEKDAYS;
     else if (w === "daily" || w === "hourly") { if (w === "hourly") hours = [6, 21]; }
     else if (/^every$/.test(w)) continue;
-    else if (/^\d+h$/.test(w)) { every = Number(w.slice(0, -1)); hours ??= [6, 21]; }
+    else if (/^\d+h$/.test(w)) { every = Number(w.slice(0, -1)) || 1; hours ??= [6, 21]; }
     else if (/^\d{1,2}-\d{1,2}$/.test(w)) hours = w.split("-").map(Number);
     else if (/^\d{1,2}:\d{2}$/.test(w)) at = w.split(":").map(Number);
     else if (w.split(",").every((d) => d in DAYS)) days = new Set(w.split(",").map((d) => DAYS[d]));
@@ -78,7 +78,7 @@ export function prevFire(spec, now) {
 export function expectedRuns(spec, now) {
   if (spec.once) return 1;
   let n = 0;
-  for (let i = 0; i < 7; i++) n += fireTimes(spec, new Date(now - i * DAY)).length;
+  for (let i = 0; i < 7; i++) n += fireTimes(spec, new Date(now - i * DAY)).filter((t) => t <= now).length;
   return n;
 }
 

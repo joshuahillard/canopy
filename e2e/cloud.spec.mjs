@@ -53,6 +53,8 @@ test('kpis, charts, latest run, queue, crews, fleet and bottom row render from t
   await expect(page.locator('.cl-run')).toContainText('Latest run');
   await expect(page.locator('.cl-queue .cl-q')).toHaveCount(3);
   await expect(page.locator('.cl-queue .cl-q-i')).toHaveCount(f.needs.length);
+  await expect(page.locator('.cl-queue .cl-q-i').getByRole('button', { name: 'Review' })).toHaveCount(f.needs.length);
+  await expect(page.locator('.cl-queue .cl-q-i').getByRole('button', { name: 'Review' }).first()).toBeEnabled();
   await expect(page.locator('.cl-crew')).toHaveCount(f.crews.length);
   await expect(page.locator('.cl-fleet tbody tr')).toHaveCount(5);
   await page.getByRole('button', { name: `Show all ${f.agents.length}` }).click();
@@ -78,12 +80,17 @@ test('search narrows the fleet by agent or crew and clears', async ({ page }) =>
 
 test('this week switches the chart window; an unread vault shows the note', async ({ page }) => {
   await open(page);
-  await page.getByRole('radio', { name: 'This week' }).click();
+  await page.getByRole('radio', { name: 'Last 14 days' }).click();
   await expect(page.locator('.cl-ch').first()).toContainText('Last 14 days');
   await page.unroute('**/api/cloud-fleet');
   await page.route('**/api/cloud-fleet', (route) => route.fulfill({ json: { ...cloudFixture(), ok: false, note: 'vault not found', agents: [], crews: [], needs: [], runs: [], problems: [], outputs: [] } }));
   await page.goto(`${base}/?view=cloud`);
   await expect(page.locator('.nk-page-sub')).toContainText('Work vault not read');
+});
+
+test('with no needs the chart high reads 0', async ({ page }) => {
+  await open(page, { ...cloudFixture(), needs: [] });
+  await expect(page.locator('.cl-ch').nth(1)).toContainText('7-day high 0');
 });
 
 test('layout holds at 2560x1440', async ({ browser }) => {

@@ -14,7 +14,9 @@ export function setCloudAttention(n: number): void {
 
 async function poll() {
   if (Date.now() - fedAt < STALE_MS) return;
+  const startedFeed = fedAt;
   const d = await fetch('api/cloud-fleet').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (fedAt !== startedFeed) return;
   set(Array.isArray(d?.needs) ? d.needs.length : 0);
 }
 

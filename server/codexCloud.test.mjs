@@ -39,3 +39,17 @@ test("native transport enforces gRPC outcome and keeps credentials out of errors
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
+test("a failed second listing after a good refresh keeps its own error", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "cloud-native-test-"));
+  fs.writeFileSync(`${home}/auth.json`, JSON.stringify({ tokens: { access_token: "test-token", account_id: "fixture-account" } }));
+  try {
+    let calls = 0;
+    const client = new EventEmitter(); client.destroy = () => {}; client.close = () => {};
+    client.request = () => {
+      const request = new EventEmitter(); request.setTimeout = () => {};
+      request.end = () => queueMicrotask(() => { request.emit("response", { ":status": calls++ ? 503 : 401 }); request.emit("end"); });
+      return request;
+    };
+    await assert.rejects(listCodexCloud({ home, connect: () => client, refreshAuth: async () => {} }), /listing rejected \(HTTP 503/);
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});

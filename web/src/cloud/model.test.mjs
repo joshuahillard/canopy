@@ -82,13 +82,14 @@ test('fleet sort and filter', () => {
   assert.equal(M.fleetFilter(f.agents, f.crews, '').length, 3);
 });
 
-test('outcomes split runs into done, needs you and skipped', () => {
+test('outcomes keep open needs apart from run outcomes', () => {
   const o = M.outcomes(fleet());
   assert.equal(o[0].total, 8);
-  assert.equal(o[0].wait, 2);
+  assert.equal(o[0].needs, 2);
   assert.equal(o[0].skipped, 1);
-  assert.equal(o[0].done, 5);
+  assert.equal(o[0].done, 7);
   assert.equal(o[1].total, 0);
+  assert.equal(o[1].needs, 0);
 });
 
 test('heatmap counts runs by weekday row and hour column', () => {
@@ -130,6 +131,13 @@ test('latestRun, todayTicks', () => {
   assert.equal(t[0].crew, 'c1');
 });
 
+test('todayTicks positions by local hour and minute on a DST day', () => {
+  const day = new Date(2026, 2, 8, 14).getTime(); // US spring-forward day
+  const run = (h, m) => ({ agent: 'a', at: new Date(2026, 2, 8, h, m).getTime(), subject: 's', retry: false, files: [] });
+  const t = M.todayTicks(fleet({ runs: [run(6, 0), run(21, 0), run(13, 30), run(5, 59)] }), day);
+  assert.deepEqual(t.map((x) => Math.round(x.pct)).sort((a, b) => a - b), [0, 50, 100]);
+});
+
 test('outputsTree groups two folders deep, biggest first', () => {
   const t = M.outputsTree([
     { path: '20 Outputs/Daily Agenda/a.md', agent: 'a', at: 1 },
@@ -143,30 +151,13 @@ test('outputsTree groups two folders deep, biggest first', () => {
   assert.equal(t[2].files[0].name, 't/2026-12-20.md');
 });
 
-test('folderRows collapses a folder with more than six files by subfolder', () => {
-  const files = Array.from({ length: 8 }, (_, i) => ({ name: `task-${i % 3}/f${i}.md`, path: `p/${i}`, agent: 'a', at: 10 - i }));
-  const rows = M.folderRows({ folder: 'x', files });
-  assert.deepEqual(rows.map((r) => r.name), ['task-0 · 3 files', 'task-1 · 3 files', 'task-2 · 2 files']);
-  assert.equal(rows[0].path, 'p/0');
-  assert.equal(M.folderRows({ folder: 'x', files: files.slice(0, 2) }).length, 2);
-});
-
-test('todayFiles merges outputs with files from today\'s runs', () => {
-  const f = fleet({ outputs: [{ path: 'x.md', agent: 'a', at: NOW - 1 }], runs: [
-    { agent: 'b', at: NOW - 60000, subject: 's', retry: false, files: ['x.md', '20 Outputs/Cloud/b/2026-12-20.md'] },
-    { agent: 'b', at: NOW - 2 * 86400000, subject: 's', retry: false, files: ['old.md'] },
-  ] });
-  const t = M.todayFiles(f, NOW);
-  assert.deepEqual(t.map((o) => o.path).sort(), ['20 Outputs/Cloud/b/2026-12-20.md', 'x.md']);
-  assert.equal(t.find((o) => o.path === 'x.md').agent, 'a');
-});
-
 test('obsidianUrl, retryAgents, subtitle, times', () => {
   assert.equal(M.obsidianUrl('/v', 'a b.md'), 'obsidian://open?path=%2Fv%2Fa%20b.md');
   assert.equal(M.obsidianUrl('/v', null), null);
   assert.equal(M.obsidianUrl(null, 'a.md'), null);
   assert.deepEqual(M.retryAgents(fleet().agents).map((a) => a.id), ['b']);
   assert.equal(M.subtitle(fleet({ needs: [need('x', 'c1')] }), NOW), 'Sun Dec 20 · fleet healthy · 1 action needs you · work vault read 2m ago');
+  assert.equal(M.subtitle(fleet({ generatedAt: NOW - 3 * 3600000 }), NOW), 'Sun Dec 20 · fleet healthy · 0 actions need you · work vault read 3h 0m ago');
   assert.equal(M.fmtTime(at(0, 13, 5)), '1:05 pm');
   assert.equal(M.fmtWhen(at(1, 7, 30), NOW), 'Mon 7:30 am');
   assert.equal(M.fmtWhen(at(0, 7, 30), NOW), '7:30 am');

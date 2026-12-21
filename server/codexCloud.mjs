@@ -104,8 +104,8 @@ export async function listCodexCloud({ home = process.env.CODEX_HOME || path.joi
       clearTimeout(deadline);
       client.close();
       if (retry && (status === 401 || String(grpcStatus) === "16")) {
-        try { await refreshAuth(home); resolve(await listCodexCloud({ home, connect, refreshAuth, retry: false })); }
-        catch { reject(new Error("Codex sign-in refresh failed; sign in to Codex again")); }
+        try { await refreshAuth(home); } catch { return reject(new Error("Codex sign-in refresh failed; sign in to Codex again")); }
+        try { resolve(await listCodexCloud({ home, connect, refreshAuth, retry: false })); } catch (error) { reject(error); }
         return;
       }
       if (status !== 200 || String(grpcStatus) !== "0") return reject(new Error(`Codex cloud listing rejected (HTTP ${status}, gRPC ${grpcStatus ?? "unknown"})`));
