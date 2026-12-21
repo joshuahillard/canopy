@@ -72,8 +72,6 @@
 .say{margin:0;font-size:var(--fs-body);line-height:1.45;color:var(--text-primary)}
 .ghost{position:absolute;right:0;top:.1875rem;height:1.5rem;display:flex;align-items:center;padding:0 .5rem;border-radius:var(--r-control);border:1px dashed var(--glass-edge);font-size:var(--fs-meta);color:var(--text-2);white-space:nowrap}
 .as-f .fi{stroke:currentColor;margin-right:.25rem}
-.when{flex:1;min-width:0;display:flex;flex-direction:column;font-size:var(--fs-meta);color:var(--text-2);line-height:1.3}
-.when span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .blk.sm{min-width:.75rem;width:.75rem!important;padding:0}
 /* Canopy marks in the crew color, brand marks, vault chips */
 .cm{width:1.75rem;height:1.75rem;flex:none}
