@@ -126,8 +126,25 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         shell: bash
         run: node deploy/smoke-packaged.mjs --find
+      # macOS goes live as soon as its build lands. Windows joins the same release when it finishes, and publish mirrors it.
+      - name: Publish macOS
+        if: startsWith(github.ref, 'refs/tags/') && runner.os == 'macOS'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" -p latest.json -D "$RUNNER_TEMP" --clobber
+          node deploy/check-release.mjs "$GITHUB_REF_NAME" --latest "$RUNNER_TEMP/latest.json" --platform darwin-aarch64
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+      - name: Mirror macOS to canopy-releases
+        if: startsWith(github.ref, 'refs/tags/') && runner.os == 'macOS'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          SOURCE_GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node deploy/publish-releases.mjs "${GITHUB_REF_NAME#v}" --platform darwin-aarch64
 
-  # Drafts stay hidden until both platforms are in latest.json.
+  # Both platforms in latest.json, then the full mirror adds the Windows files.
   publish:
     if: startsWith(github.ref, 'refs/tags/')
     needs: release
