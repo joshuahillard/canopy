@@ -18,15 +18,23 @@ Read paths a real build can use, in order of effort:
 
 Crews need a source. The cheapest is a `crew` field in each task's `state.json` or a small `crews.json` beside `needs-josh.json`, written once by hand.
 
-## Variant A: crews of cards
+## Variant A: crews of cards (second pass)
 
-A page of five crew sections (Your day, Solutions board, Support and asks, Releases, Harness). Each agent is one glass card: status dot and name, cadence chip, one line on what it did or is doing, a 14-cell run strip, last and next run, and a "for you" badge when it left items. A summary strip on top counts running, needs you, ok and starting this week. Crews and Timeline sit in a segmented control, so B's timeline can be the second mode later.
+Josh picked A on the first pass and said it was too basic. The second pass keeps the shape and gives each card and crew more to say:
 
-- Reuses: `Panel` and `cg-glass`, the Systems page's `Dot`, `Strip` and `Chips` (`web/src/infra/parts.tsx`), `Segmented`, the dashboard summary chips, the Inbox item count for the badge.
-- Cost: medium. A new page and route (`?view=cloud`), one server reader over the vault folder plus the branch commits (extend `cloudAgents.mjs` or add `cloudTasks.mjs`), a crews file, CSS for the card grid. Roughly 8 to 10 files plus tests and an e2e spec.
-- Pros: every agent and its one-line state is on screen at once at 1712x1000 with one scroll for the last crew; the "for you" badge makes the two agents that need Josh jump out; the card text answers "what is it doing" without a click.
-- Cons: no sense of time, so a cluster of runs at 1:30 pm and a run at 7:20 pm look the same; the one-line summary has to be written by each cloud task (a `summary` field in state.json) or derived from the report's first lines, which is fragile; empty columns in short crews.
-- Gotchas: the fixed four-column grid is right at 1712 and roomy at 2560; a phone layout needs one column. The run strip has no history for the five tasks that start Monday, so their cards read empty until the first run. Codex cloud tasks have no rows yet, so the page needs an honest "none yet" line rather than an empty crew.
+- Each crew header carries its agents as small Canopy marks in the crew's color (lit, dimmed when they have not started, glowing when running), the crew's purpose in one line, a "for you" count and a strip of today's runs on a 6 am to 10 pm axis with a now line. The axis labels sit once above the first crew.
+- Each card opens with the Canopy mark in the crew color, the name, its cadence and a state chip. Then one line: what it did, or for a running agent the live step with the shimmer the chat uses ("Reading #fde-asks-digest-test for today's post · step 14 · 3 min in").
+- A row of where the work landed, with the official brand marks from `web/src/logos.tsx` (GitHub, Linear, Google, Zendesk) and text chips for Slack, ClickUp and Inbox, which have no mark in the repo yet.
+- For you: the agent's findings inline, two rows with a Send to agent button each and a "+N more in Inbox" line. Harness notes on an ok agent show the same way under "Noted".
+- Footer: the 14-cell run strip, last and next run.
+
+A summary strip on top counts running, needs you, ok and starting this week. Crews and Timeline sit in a segmented control, so B's timeline can be the second mode later.
+
+- Reuses: `Panel` and `cg-glass`, the Canopy mark (`CanopyLogo.tsx`), `BrandLogo` (`logos.tsx`), `Shimmer`, the Systems page's `Dot`, `Strip` and `Chips` (`web/src/infra/parts.tsx`), `Segmented`, the Inbox item rows and Send to agent action (`inboxAsk.ts`).
+- Cost: medium. A new page and route (`?view=cloud`), one server reader over the vault folder plus the branch commits (extend `cloudAgents.mjs` or add `cloudTasks.mjs`), a crews file with color and purpose, Slack and ClickUp marks added to `docs/LOGOS.md` and `logos.tsx`, CSS for the card grid. Roughly 10 to 12 files plus tests and an e2e spec.
+- Pros: every agent, its state, what it did, where it landed and what it needs from Josh are on one screen with no clicks; the two agents that need him stand out by chip, badge and crew count; the crew strips give the day's shape without a separate timeline.
+- Cons: taller cards, so at 1712x1000 the page scrolls to reach Releases and Harness (2560x1440 shows all five crews); the one-line summary and the outputs row have to be written by each cloud task (a `summary` and `outputs` field in state.json) or derived from the report, which is fragile; the live step line needs the run log from the trigger API, which Canopy cannot read today, so a running card would show only "Running now" until that exists.
+- Gotchas: the fixed four-column grid is right at 1712 and roomy at 2560; a phone layout needs one column. Cards in one crew row share a height, so a short card (One-on-one owed) carries empty space under its line. The run strip has no history for the five tasks that start Monday. Codex cloud tasks have no rows yet, so the page carries an honest "none yet" line rather than an empty crew.
 
 ## Variant B: timeline rows and a detail aside
 
