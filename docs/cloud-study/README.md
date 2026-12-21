@@ -18,33 +18,27 @@ Read paths a real build can use, in order of effort:
 
 Crews need a source. The cheapest is a `crew` field in each task's `state.json` or a small `crews.json` beside `needs-josh.json`, written once by hand.
 
-## Why the fifth pass changed shape
+## Why the shape changed twice
 
-Four passes of a card board went: too basic, cramped, still cramped, and then "no context, just a line, noise". Josh paused it and asked for references and whether we had left the design doc. We had: DESIGN.md says no generic dark dashboard, every row looks like a Settings row, and the look is a page of Library Nook, which is built around reading and conversation. A status grid cannot carry the context the agents write.
+Four passes of a card board went: too basic, cramped, still cramped, then "no context, just a line, noise". Josh paused it and asked for references and whether we had left the design doc. We had: DESIGN.md says no generic dark dashboard, every row looks like a Settings row, and the look is a page of Library Nook, which is built around reading and conversation. A status grid cannot carry the context the agents write.
 
-References weighed: Slack and iMessage thread lists (the sender's last words, reply in place), Linear project updates (a written health paragraph per project), Claude Code routines and Cursor background agents (task list plus transcript), Zapier run history (data in, data out), and Canopy's own Forest and Rings. Josh picked the thread model, for himself alone. Both variants below are thread variants. The earlier board variants are in this lane's history (commits a076c76 to 78f2b2f).
+References weighed: Slack and iMessage thread lists (the sender's last words, reply in place), Linear project updates (a written health paragraph per project), Claude Code routines and Cursor background agents (task list plus transcript), Zapier run history (data in, data out), and Canopy's own Forest and Rings. Josh picked the thread model, for himself alone. The fifth pass showed two thread variants: a thread list beside one open thread, and one reading column of the day. Josh said closer, not it: no visual overview, too much report text, and he wants the team's story, not sixteen speakers. He asked for one variant and iteration from here. The board and thread passes are in this lane's history (a076c76 to 2e974b9).
 
-In the thread model every cloud agent is a chat thread in Canopy. A run is a message in the agent's own words, taken from its report. A finding is a question card inside the message with the action on each row. Josh's answer is a bubble in the same thread, and the agent's next run replies to it. The message text in both mocks is quoted from the real reports under `20 Outputs/Cloud/`, trimmed.
+## The sixth pass: crews tell the story
 
-## Variant A: thread list beside the open thread
+One page, reading width, under Canopy's page header with its banner and fade.
 
-The Chats column pattern. A 24 rem list column sits beside the nav: one row per agent grouped under its crew, with the Canopy mark in the crew color, the agent's name, the time of its last message, one line of what it said and a badge when it is waiting on Josh. The open thread fills the rest: a chat head (crew, cadence, last and next run, the vault folder it files to, Open report, Run now, Pause), the messages in Canopy's chat column width, and a composer addressed to that agent. The mock opens Board hygiene audit and shows last Saturday's exchange (three batches, Josh's reply, the agent's confirmation) above today's message with its four batches.
+- Overview. One tile per crew across the top: the crew's name, its agents as Canopy marks lit by state (dimmed before first run, glowing while running), a health word (Needs you with a count, Running, Fine, Starting) and the first sentence of its story. The tile's top edge carries the crew color. A tile scrolls to its story.
+- Stories. One section per crew: its marks, name, agent count and next fire time, a Message crew button, then the story in two or three sentences written at crew level (what this crew did today, what it needs from Josh, what changed). Under it, the crew's one question card with Approve and Skip per batch, or one note row with the single action that clears it (Open cloud connectors for the Drive gap, named in two crews because it is one cause).
+- Agents. Under each story, one line per agent: mark, name, what it said in at most two lines, the time, and Report, which opens the full report. Agents that start this week are dimmed with their start time. The running agent carries the chat shimmer and its finish time.
 
-- Reuses: the Chats column rows (`aw-chat-btn`, `aw-chat-title`, `aw-chip`), `Chat.tsx` message layout and `me` bubble, the ChatSteps approval card (`cg-glass` card with rows and buttons), `Composer`, `Shimmer`, the Canopy mark, `cg-glass`.
-- Cost: medium. A new page and route (`?view=cloud`) that mounts the existing chat list and chat view against a new "cloud agent" session kind; one server reader that turns each task's reports and needs-josh items into messages and asks (vault folder plus `claude/*` branch commits); Approve and Skip wired to the agent through the connected write gate; a crews file; the Obsidian routing below. Roughly 10 to 12 files plus tests and an e2e spec.
-- Pros: context is the agent's own words, read in the surface Canopy already has; the history of what Josh approved and what the agent did with it is in one thread, which no board can show; the list column gives the whole fleet in one glance with the last line from each; nothing here needs the trigger API except Run now and Pause.
-- Cons: one thread open at a time, so reading all five crews is a scroll through the list; the list previews truncate at 24 rem; a thread's messages come from reports that were written as documents, so the server has to pick the paragraphs that read as a message (the "## Flagged" and "## Run" sections) and leave the tables to Open report.
-- Gotchas: a cloud task reports once per run, so a quiet agent's thread is a list of near-identical messages; collapse repeats into "Same as yesterday" lines. Approve on a batch has to say what write it triggers before it runs. Josh's reply reaches the agent only on its next run unless Run now fires it, which needs the work login's token.
+The crew story is the new content. In the build it is written by the cloud tasks themselves (a `story` field in a crew's `state.json`, written by the last agent of the crew to finish) or by a small summarizer over the crew's needs-josh items and report heads. The mock's stories were written by hand from the real reports.
 
-## Variant B: one reading column for the day
-
-No list column. The main pane is one chat-width column of today's messages from every agent, grouped under crew labels in time order: the agent's words, its question card inline, its harness line, and a dimmed one-liner for the agents that start Monday. The nav nests the five crews under Cloud agents with their marks and badges, so a crew is one click. The composer at the bottom addresses all agents, so "hold every board write until Tuesday" is one message. Today and This week sit in a segmented control.
-
-- Reuses: the same message, card, bubble and composer pieces as A, the nav nest (`aw-nav-nest`), `Segmented`.
-- Cost: medium, a little under A. No list column and no selected-thread state, but the feed needs a merge of every agent's latest message by time and a "This week" mode that pages by day. Same server reader as A.
-- Pros: the whole fleet's day reads top to bottom like a channel digest, with every question card in reach without a click; a crew's health is visible as the length and tone of its section; the all-agents composer is a real control over the fleet.
-- Cons: no per-agent history on this page, so "what did I approve last week" needs the agent's thread (a click on its name); long days (five crews, sixteen agents) scroll past two screens at 1712; a busy agent with a long report dominates the column.
-- Gotchas: a quiet day with no asks is a column of one-liners, which is fine but needs a "Nothing needs you" line at the top; the all-agents composer must show which agents will read the message before it sends; This week needs the branch commit history, not just the latest report.
+- Reuses: `PageHeader` with `nk-banner`, `cg-glass`, the Canopy mark, the ChatSteps approval card (`cg-glass` card with rows and buttons), `Shimmer`, `Segmented`, the Settings row height for agent lines, `Button` and `IconButton`.
+- Cost: medium. A new page and route (`?view=cloud`), one server reader over the vault folder plus the `claude/*` branch commits that yields crews, stories, asks and agent lines; a crews file with color and members; Approve, Skip and the note action wired through the connected write gate; Message crew and Report opening a chat or the vault note; the Obsidian routing below. Roughly 10 to 12 files plus tests and an e2e spec.
+- Pros: five tiles answer "is anything wrong and where" in one glance; each story reads like a teammate's update, not a log; every ask is one card with its action, no clicks; the agents are still there, two lines each, with the report one click away; nothing here needs the trigger API.
+- Cons: the stories need a writer, and a summarizer can misstate a number, so each story should keep its sentences traceable to a report line; a crew with one agent (Releases has two) reads thin; the page is long at 1712 (two screens for five crews) and the tiles are the only way to jump.
+- Gotchas: the tile count badge means "things that need you", not agents; a crew with a note but no ask shows the note action in the story, not on the tile; This week needs the branch history, not just the latest report; the Harness crew's story will often be the cause behind other crews' gaps, so it belongs last and the other stories link to it.
 
 ## The Obsidian connection
 
@@ -61,4 +55,4 @@ Gotchas: the autocommit job owns the Cloud folder, so the route step must never 
 
 ## Difference in one line
 
-A is a thread per agent with its full history beside a list of the fleet; B is today's messages from every agent in one reading column with a crew nest in the nav. Same pieces, same cost, A for conversation and history, B for the day at a glance.
+One variant this pass, by Josh's choice: crews as the story, agents as the detail, asks as cards, the fleet as five tiles.
