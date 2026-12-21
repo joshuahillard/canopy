@@ -1,5 +1,7 @@
 import os
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
+# Seventh pass, 2026-12-20 21:40 ET: tiles carry the day (a run strip, health word, next fire), stories are two
+# sentences, agent lines fold under a summary row and open on a click (Solutions board is shown open).
 # Sixth pass, 2026-12-20 21:00 ET: one variant. Crews tell the story; each agent is a thread under its crew.
 # Fifth pass kept the thread model: every cloud agent is a chat thread. Its run is a message in its own words,
 # its finding is a question Josh answers in the thread. Message text is quoted from the agents' reports in
@@ -60,11 +62,11 @@ def crew_state(ag):
         if any(a[1]==s for a in ag): return s
     return "ok" if any(a[1]=="ok" for a in ag) else "soon"
 STORY={
- "Your day":("Your Monday agenda is built: 25 open rows, 10 of them new from Slack, Granola and Linear. Memory and one-on-ones are clean. The FORGE Pod agenda joins on Tuesday.",None,("Drive is not connected in the cloud, so the huddle notes doc was skipped.","Open cloud connectors")),
- "Solutions board":("The board is 62 percent evidenced, up from 33, mostly because the sweep got wider, not because the board moved. Four approval batches wait on you before anything changes. 17 Active cards still belong to people who left.",AUDIT_ASK,None),
- "Support and asks":("Quiet. No new asks since 1:40 pm. The FDE digest and Linear watch start Monday; the health check found the digest missed three days last week.",None,None),
- "Releases":("The Dec 18 notes for Ben and Lauren are drafted, not yet in the Doc. Two gaps need your call before they go: the Drive reads and the voice pass were not in the run.",("2 gaps in the Dec 18 draft.",[("Drive","Send the draft to the Doc as it stands, or rerun once Drive is connected"),("Voice","Accept the hand humanizer pass, or wait for the voice profile in the cloud")]),None),
- "Harness":("The health check is running now, reading the digest channel. The cloud can push and reach Slack; Drive, Data Lake and Work Memory are still outside it, which is the cause behind both gaps above.",None,("Five harness lines this week share one cause.","Open cloud connectors")),
+ "Your day":("Monday agenda built: 25 open rows, 10 new from Slack, Granola and Linear. The FORGE Pod agenda joins Tuesday.",None,("Drive is not connected in the cloud, so the huddle notes doc was skipped.","Open cloud connectors")),
+ "Solutions board":("62 percent evidenced, up from 33 because the sweep got wider, not because the board moved. Four approval batches wait on you; 17 Active cards still belong to people who left.",AUDIT_ASK,None),
+ "Support and asks":("Quiet since 1:40 pm. The FDE digest and Linear watch start Monday.",None,None),
+ "Releases":("The Dec 18 notes for Ben and Lauren are drafted, not in the Doc. Two gaps need your call first.",("2 gaps in the Dec 18 draft.",[("Drive","Send the draft to the Doc as it stands, or rerun once Drive is connected"),("Voice","Accept the hand humanizer pass, or wait for the voice profile in the cloud")]),None),
+ "Harness":("The health check is running now. Drive, Data Lake and Work Memory are still outside the cloud, the one cause behind both gaps above.",None,("Five harness lines this week share one cause.","Open cloud connectors")),
 }
 SAIDLINE={
  "Morning agenda":"Sunday run. Agenda written, main had none. 25 Outstanding rows: 15 carried from 12/16, 10 new. The CE Initiative Session row closed against its Granola note.",
@@ -80,18 +82,22 @@ def ask(card):
 def note(n):
     t,act=n
     return f'<div class="cg-glass ask note"><span class="dot wait"></span><span class="grow">{t}</span><button class="chip go">{act}</button></div>'
+def pct(t):
+    h,m=t.split(":"); m,ap=m.split(" "); h=int(h)%12+(12 if ap=="pm" else 0)
+    return min(98,max(2,(h+int(m)/60-6)/14*100))
+def nextof(ag): return min((a[4] for a in ag if a[4]), key=len)
 def tile(cr,c,ag):
     s=crew_state(ag); needs=sum(a[6] for a in ag)
-    line=STORY[cr][0].split(". ")[0]+"."
-    return f'<a class="cg-glass tile {s}" style="--crew:{c}" href="#{cr}"><span class="t-title">{cr}</span><div class="tile-h"><span class="marks grow">{"".join(cmark(c,a[1]) for a in ag)}</span><span class="chip st {s}">{dot(s)}{HEALTH[s]}{f" <b>{needs}</b>" if s=="wait" else ""}</span></div><div class="tile-l">{line}</div></a>'
+    runs="".join(f'<i class="run {a[1]}" style="left:{pct(a[3]):.0f}%"></i>' for a in ag if ":" in a[3])
+    return f'<a class="cg-glass tile {s}" style="--crew:{c}" href="#{cr}"><div class="tile-h"><span class="t-title grow">{cr}</span><span class="marks">{"".join(cmark(c,a[1]) for a in ag)}</span></div><div class="tile-st">{dot(s)}{HEALTH[s]}{f" <b>{needs}</b>" if s=="wait" else ""}</div><div class="strip">{runs}</div><div class="strip-l t-quiet"><span>6 am</span><span>noon</span><span>8 pm</span></div><div class="tile-l">{STORY[cr][0].split(". ")[0]+"."}</div><div class="t-quiet">next {nextof(ag)}</div></a>'
 def agent_line(a,c):
     n,s,_,last,nxt,prev,_=a
     if s=="soon": return f'<div class="al soon">{cmark(c,s,"sm")}<span class="al-n">{n}</span><span class="t-meta grow">starts {nxt}</span></div>'
     if s=="busy": return f'<div class="al">{cmark(c,s,"sm")}<span class="al-n">{n}</span><span class="t-meta grow"><span class="shimmer-text">{prev}</span> · step 14 · 3 min in</span><span class="t-quiet">done by {nxt}</span></div>'
     return f'<div class="al">{cmark(c,s,"sm")}<span class="al-n">{n}</span><span class="al-t grow">{SAIDLINE.get(n,prev)}</span><span class="t-quiet">{last}</span><button class="chip">Report</button></div>'
 def story(cr,c,ag):
-    text,card,n=STORY[cr]
-    return f'<section class="story" id="{cr}" style="--crew:{c}"><div class="story-h"><span class="marks">{"".join(cmark(c,a[1],"sm") for a in ag)}</span><span class="t-title">{cr}</span><span class="t-quiet grow">{len(ag)} agents · next {min((a[4] for a in ag if a[4]), key=len)}</span><button class="chip">Message crew</button></div><p class="say">{text}</p>{ask(card) if card else ""}{note(n) if n else ""}<div class="agents">{"".join(agent_line(a,c) for a in ag)}</div></section>'
+    text,card,n=STORY[cr]; last=max((a[3] for a in ag if ":" in a[3]), key=pct)
+    return f'<section class="story" id="{cr}" style="--crew:{c}"><div class="story-h"><span class="marks">{"".join(cmark(c,a[1],"sm") for a in ag)}</span><span class="t-title grow">{cr}</span><button class="chip">Message crew</button></div><p class="say">{text}</p>{ask(card) if card else ""}{note(n) if n else ""}<details class="agents"{" open" if cr=="Solutions board" else ""}><summary><svg class="chev" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4"/></svg>{len(ag)} agents<span class="t-quiet">last run {last} · next {nextof(ag)}</span></summary>{"".join(agent_line(a,c) for a in ag)}</details></section>'
 BANNER="linear-gradient(90deg,"+",".join(f"color-mix(in srgb,{c} 55%,transparent)" for _,c,_ in CREWS)+")"
 A=head("Variant A")+side()+f'''<div class="main"><div class="scroll pad"><header class="nk-page-header"><div class="nk-banner" style="background-image:{BANNER}"></div><div class="nk-page-header-row"><div><h1 class="nk-page-title">Cloud agents</h1><p class="nk-page-sub">Sun Dec 20 · {len(CREWS)} crews, {len(AGENTS)} agents · {NEEDS} things need you · read from the work vault 2 min ago</p></div><div class="nk-page-actions"><div class="seg"><span class="on">Today</span><span>This week</span></div>{ic(SRCH)}</div></div></header>
 <div class="tiles">{"".join(tile(*cr) for cr in CREWS)}</div>

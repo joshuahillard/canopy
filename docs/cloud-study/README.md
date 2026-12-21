@@ -1,8 +1,8 @@
 # Cloud agents study: one page for every cloud agent
 
-Josh asked on 2026-12-20 for a place in Canopy that shows every cloud agent, what each is doing and what the agentic teams are working on, at a glance. Two static variants of the same page. `gen.py` writes `variant-a.html` and `variant-b.html`, `study.css` and `page.css` hold study-only layout, `shoot.mjs` takes the screenshots headless (serve the repo root on localhost:8947 first). Colors, type, glass and radii come from `web/src/tokens.css` and `web/src/ui/tokens.css`.
+Josh asked on 2026-12-20 for a place in Canopy that shows every cloud agent, what each is doing and what the agentic teams are working on, at a glance. One static page after seven passes. `gen.py` writes `variant-a.html`, `study.css` and `page.css` hold study-only layout, `shoot.mjs` takes the screenshots headless (serve the repo root on localhost:8947 first). Colors, type, glass and radii come from `web/src/tokens.css` and `web/src/ui/tokens.css`.
 
-Shots in `shots/`: variant-a and variant-b at 1712x1000 and 2560x1440, dark, scale 1. The shoot script checks for text under 11.5 px and found none. Primary text is `--text` (#eaefeb), secondary lines `--text-2` (#b7c2bb).
+Shots in `shots/`: variant-a at 1712x1000 and 2560x1440, dark, scale 1. The shoot script checks for text under 11.5 px and found none. Primary text is `--text` (#eaefeb), secondary lines `--text-2` (#b7c2bb).
 
 ## The data behind the mock
 
@@ -40,6 +40,16 @@ The crew story is the new content. In the build it is written by the cloud tasks
 - Cons: the stories need a writer, and a summarizer can misstate a number, so each story should keep its sentences traceable to a report line; a crew with one agent (Releases has two) reads thin; the page is long at 1712 (two screens for five crews) and the tiles are the only way to jump.
 - Gotchas: the tile count badge means "things that need you", not agents; a crew with a note but no ask shows the note action in the story, not on the tile; This week needs the branch history, not just the latest report; the Harness crew's story will often be the cause behind other crews' gaps, so it belongs last and the other stories link to it.
 
+## The seventh pass: tiles carry the day, agents fold
+
+Josh's reaction to the sixth pass: the tiles need more, the stories need a change in length, and the agents should collapse. Same page, three changes.
+
+- Tiles. Each tile now carries the health word large (Needs you 4, Running, Fine, Starting), a day strip from 6 am to 8 pm with one tick per run today in the run's state color (the running agent's tick glows), the first sentence of the story, and the crew's next fire time. The marks moved up beside the name. The tile answers where, how bad, when it ran and when it runs again without a scroll.
+- Stories. Cut to two sentences: the state and the one thing that needs Josh. Josh said too much report text last pass, so this pass went shorter; the change-since-yesterday line stays out until he asks for it.
+- Agents. Folded under a summary row (N agents · last run · next) that opens on a click, native details element. The mock shows Solutions board open and the rest closed. The ask card and the note stay visible above the fold.
+
+The day strip reads from each agent's last_completed_at; This week turns it into seven thin strips or a single week strip, which the branch history provides. Gotcha: three Solutions board runs at 1:37, 1:55 and 1:57 pm land almost on one tick, so the build should stack ticks that fall within 15 minutes and show the count on hover.
+
 ## The Obsidian connection
 
 What exists: the Work vault connector (`server/connectors/vault/index.mjs`) reads `20 Outputs/Cloud/needs-josh.json` into Inbox items. It does not know where an agent's markdown should live. Today every cloud task writes its dated report to `20 Outputs/Cloud/<task>/YYYY-MM-DD.md` on a `claude/<task>` branch, and the vault's autocommit job merges only files under `20 Outputs/Daily Agenda/` and `20 Outputs/Cloud/` (`_System/scripts/cloud_merge.py`).
@@ -55,4 +65,4 @@ Gotchas: the autocommit job owns the Cloud folder, so the route step must never 
 
 ## Difference in one line
 
-One variant this pass, by Josh's choice: crews as the story, agents as the detail, asks as cards, the fleet as five tiles.
+One variant, by Josh's choice: five tiles carry the day, two-sentence crew stories, asks as cards, agents folded until asked.
