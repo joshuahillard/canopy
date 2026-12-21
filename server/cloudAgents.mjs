@@ -110,7 +110,7 @@ export function createCloudAgents({ run = defaultRun, codexList = listCodexCloud
       try { return { p, runs: await p.go(), note: null }; }
       catch (e) {
         const note = String(e.message || e).slice(0, 200);
-        const unsupported = p.source === "codex" && /unrecognized subcommand ['"]cloud['"]/.test(note);
+        const unsupported = p.source === "codex" && /^Sign in to Codex with ChatGPT/.test(note);
         return { p, runs: [], note, failed: true, unsupported };
       }
     }));

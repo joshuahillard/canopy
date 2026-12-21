@@ -158,8 +158,8 @@ test("malformed cursor key is never sent", async () => {
   assert.ok(!JSON.stringify(r).includes("Evil"));
 });
 
-test("unsupported Codex cloud command is unavailable without a failed run", async () => {
-  const diagnostic = "error: unrecognized subcommand 'cloud'";
+test("Codex with no ChatGPT sign-in is unavailable without a failed run", async () => {
+  const diagnostic = "Sign in to Codex with ChatGPT to read cloud tasks";
   const { run } = fake({ codex: async () => { throw new Error(diagnostic); } });
   const cloudAgents = make({ run });
   const result = await cloudAgents.list();
