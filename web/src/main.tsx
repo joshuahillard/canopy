@@ -49,6 +49,7 @@ import { useAttention } from './attention';
 import { ProjectPage } from './projects/ProjectPage';
 import { closeBreeze, keepBreezeUrl, openBreeze, useBreezeRoute } from './breeze/route';
 import { closeForest, keepForestUrl, openForest, useForestRoute } from './forest/route';
+import { closeCloud, keepCloudUrl, openCloud, useCloudRoute } from './cloud/route';
 import { closeInfra, keepInfraUrl, openInfra, useInfraRoute } from './infra/route';
 import { PhoneBar, type PhonePage } from './phone/PhoneBar';
 import { linkItem } from './breeze/api';
@@ -76,13 +77,13 @@ import {
 } from './appRoute';
 import { FILTER_KEY } from './sidebarRows';
 import { TeamAudit } from './TeamAudit';
-import { Home, NewChatPage, Settings, ForestPage, InfraPage, BreezePage, AutomationsPage, InboxPage, Board, CustomersPage, pageFallback, chatFallback } from './appPages';
+import { Home, NewChatPage, Settings, ForestPage, InfraPage, CloudPage, BreezePage, AutomationsPage, InboxPage, Board, CustomersPage, pageFallback, chatFallback } from './appPages';
 
 const MOCK = new URLSearchParams(location.search).get('mock') === '1';
 // ?setup=1 forces setup; e2e browsers skip it otherwise so scratch servers are not blocked.
 const FORCE_SETUP = new URLSearchParams(location.search).get('setup') === '1';
 
-const LOCAL_ONLY = new Set(['board', 'health', 'github', 'linear', 'automations', 'customers', 'dashboard', 'breeze', 'forest', 'infra', 'panel']);
+const LOCAL_ONLY = new Set(['board', 'health', 'github', 'linear', 'automations', 'customers', 'dashboard', 'breeze', 'forest', 'infra', 'cloud', 'panel']);
 
 function App() {
   useBuildReload();
@@ -186,6 +187,7 @@ function App() {
   const auditOpen = useAuditRoute();
   const forestOpen = useForestRoute();
   const infraOpen = useInfraRoute();
+  const cloudOpen = useCloudRoute();
   const canopyId = useCanopyRoute();
   const [canopyList] = useCanopies();
   const projectFolder = useProjectRoute();
@@ -193,15 +195,16 @@ function App() {
   const customersOpen = customers.open;
   const auditMissing = auditOpen && !TEAM;
   const auditShown = auditOpen && !auditMissing;
-  const gridPage = board.open || inbox.open || !!autoOpen || customersOpen || breezeOpen || forestOpen || infraOpen;
+  const gridPage = board.open || inbox.open || !!autoOpen || customersOpen || breezeOpen || forestOpen || infraOpen || cloudOpen;
   const anyPage = gridPage || !!canopyId || auditShown;
   useEffect(() => { if (board.open) closeInbox(); }, [board.open]);
   useEffect(() => { if (gridPage) closeCanopy(); }, [gridPage]);
   const [layout, setLayout] = usePageLayout(savedLayout, setSavedLayout, gridPage); // Settings is an overlay, not a page
   useEffect(() => { if (board.open || inbox.open || customersOpen) closeAutomations(); }, [board.open, inbox.open, customersOpen]);
   useEffect(() => { if (board.open || inbox.open || autoOpen || customersOpen || canopyId) closeBreeze(); }, [board.open, inbox.open, autoOpen, customersOpen, canopyId]);
-  useEffect(() => { if (board.open || inbox.open || autoOpen || customersOpen || breezeOpen || infraOpen || canopyId) closeForest(); }, [board.open, inbox.open, autoOpen, customersOpen, breezeOpen, infraOpen, canopyId]);
-  useEffect(() => { if (board.open || inbox.open || autoOpen || customersOpen || breezeOpen || forestOpen || canopyId) closeInfra(); }, [board.open, inbox.open, autoOpen, customersOpen, breezeOpen, forestOpen, canopyId]);
+  useEffect(() => { if (board.open || inbox.open || autoOpen || customersOpen || breezeOpen || infraOpen || cloudOpen || canopyId) closeForest(); }, [board.open, inbox.open, autoOpen, customersOpen, breezeOpen, infraOpen, cloudOpen, canopyId]);
+  useEffect(() => { if (board.open || inbox.open || autoOpen || customersOpen || breezeOpen || forestOpen || cloudOpen || canopyId) closeInfra(); }, [board.open, inbox.open, autoOpen, customersOpen, breezeOpen, forestOpen, cloudOpen, canopyId]);
+  useEffect(() => { if (board.open || inbox.open || autoOpen || customersOpen || breezeOpen || forestOpen || infraOpen || canopyId) closeCloud(); }, [board.open, inbox.open, autoOpen, customersOpen, breezeOpen, forestOpen, infraOpen, canopyId]);
   useEffect(() => { if (board.open || inbox.open) closeCustomers(); }, [board.open, inbox.open]);
   // A page opened from the nav replaces the composer opened with a folder or prompt.
   useEffect(() => { if (anyPage) { setNewChatPage(null); setBadView(false); } }, [anyPage]);
@@ -263,13 +266,13 @@ function App() {
     navGen.current++;
     if (applyingHistory.current) return;
     if (patch.active !== undefined || patch.listFilter !== undefined || patch.dashboard !== undefined) {
-      closeBoard(); closeInbox(); closeAutomations(); closeCustomers(); closeBreeze(); closeForest(); closeInfra(); closeCanopy(); closeAudit(); setBadView(false); // board lane
+      closeBoard(); closeInbox(); closeAutomations(); closeCustomers(); closeBreeze(); closeForest(); closeInfra(); closeCloud(); closeCanopy(); closeAudit(); setBadView(false); // board lane
     }
     const next: Route = { ...routeRef.current, ...patch, dashboard: patch.dashboard ?? (patch.active !== undefined ? false : routeRef.current.dashboard) };
     routeRef.current = next;
     setDashboard(next.dashboard);
     syncUrl(next, how === 'push', state);
-    if (!next.settingsOpen) { keepBoardUrl(); keepInboxUrl(); keepAutomationsUrl(); keepCustomersUrl(); keepBreezeUrl(); keepForestUrl(); keepInfraUrl(); keepCanopyUrl(); } // board lane
+    if (!next.settingsOpen) { keepBoardUrl(); keepInboxUrl(); keepAutomationsUrl(); keepCustomersUrl(); keepBreezeUrl(); keepForestUrl(); keepInfraUrl(); keepCloudUrl(); keepCanopyUrl(); } // board lane
   }, []);
 
   const home = active === 'home' || badView || auditMissing;
@@ -457,7 +460,7 @@ function App() {
   const showDashboard = home && dashboard && !TEAM && !linkChat && !newChat && !anyPage;
   const composer = newChat ?? (home && !linkChat && !anyPage && !showDashboard ? {} : null);
   const page: PageId = newChat ? 'home' : board.open ? 'board' : inbox.open ? 'inbox' : customersOpen ? 'customers' : projectFolder ? 'project' : canopyId ? 'canopy'
-    : infraOpen ? 'infra' : forestOpen ? 'forest' : breezeOpen ? 'breeze' : autoOpen ? 'automations' : auditShown ? 'audit'
+    : infraOpen ? 'infra' : cloudOpen ? 'cloud' : forestOpen ? 'forest' : breezeOpen ? 'breeze' : autoOpen ? 'automations' : auditShown ? 'audit'
     : !home || linkChat ? 'chat' : missing ? 'notfound' : showDashboard ? 'dashboard' : 'home';
   const narrow = shellGeometry(layout, vw, true, false).panelOverlay;
   narrowRef.current = narrow;
@@ -484,6 +487,7 @@ function App() {
     { id: 'breeze', label: 'Open Breeze', run: openBreeze },
     { id: 'forest', label: 'Open Forest', run: openForest },
     { id: 'infra', label: 'Open Infrastructure', run: openInfra },
+    { id: 'cloud', label: 'Cloud agents', run: openCloud },
     ...(TEAM ? [] : (canopyList?.canopies ?? []).map((c) => ({ id: `canopy-${c.id}`, label: `Open ${c.name}`, run: () => openCanopy(c.id) }))),
     { id: 'settings', label: 'Settings', keys: formatKeys(keys['app.settings']), run: openSettings },
     { id: 'panel', label: panelLabel, keys: formatKeys(keys['app.toggleCanopy']), run: togglePanel },
@@ -612,6 +616,10 @@ function App() {
                 <button type="button" className="mt-3 rounded-[var(--radius-s)] border border-border px-3 py-1.5 text-[13px] text-text hover:bg-hover" onClick={() => { closeCanopy(); goHome(); }}>Back to chats</button>
               </div>
             ) : pageFallback
+          ) : cloudOpen ? (
+            <Suspense fallback={pageFallback}>
+              <CloudPage />
+            </Suspense>
           ) : infraOpen ? (
             <Suspense fallback={pageFallback}>
               <InfraPage />
