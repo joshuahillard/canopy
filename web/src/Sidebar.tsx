@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { CheckCheck, ChevronRight, Folder, Inbox, KanbanSquare, LayoutDashboard, LayoutGrid, LogOut, MessageSquare, MessagesSquare, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pin, Plus, RefreshCw, Search, Server, Settings, ShieldCheck, Trees, Users, Wind, type LucideIcon } from 'lucide-react';
+import { CheckCheck, Cloud, ChevronRight, Folder, Inbox, KanbanSquare, LayoutDashboard, LayoutGrid, LogOut, MessageSquare, MessagesSquare, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pin, Plus, RefreshCw, Search, Server, Settings, ShieldCheck, Trees, Users, Wind, type LucideIcon } from 'lucide-react';
 import { TEAM, openAudit, signOut, useTeamMe } from './team';
 import { Button, IconButton } from './ui';
 import { useAutomations } from './automations/api';
@@ -28,6 +28,8 @@ import { openAutomations } from './automationsRoute';
 import { openBreeze } from './breeze/route';
 import { openForest } from './forest/route';
 import { openInfra } from './infra/route';
+import { openCloud } from './cloud/route';
+import { useCloudAttention } from './cloud/attention';
 import { useInfraAttention } from './infra/attention';
 import { openCustomers } from './customers/route';
 import { useAccountCount, useAccountOf } from './customers/accounts';
@@ -59,6 +61,7 @@ const APPS: { id: PageId; label: string; icon: LucideIcon; open: () => void }[] 
   { id: 'breeze', label: 'Breeze', icon: Wind, open: openBreeze },
   { id: 'forest', label: 'Forest', icon: Trees, open: openForest },
   { id: 'infra', label: 'Infrastructure', icon: Server, open: openInfra },
+  { id: 'cloud', label: 'Cloud agents', icon: Cloud, open: openCloud },
 ];
 
 /** One 32 px row of the flat column. In the icon rail it is an icon with an aria-label and a pip for its badge or dot. */
@@ -130,6 +133,7 @@ export function Sidebar(p: {
   const titles = useTitles();
   const attention = useAttention(p.state, lives, titles);
   const infraAttention = useInfraAttention();
+  const cloudAttention = useCloudAttention();
   const accountCount = useAccountCount();
   const accountOf = useAccountOf();
   const loginTag = useLoginTag();
@@ -582,7 +586,7 @@ export function Sidebar(p: {
               {(navCompact || appsOpen) && (
                 <div className={navCompact ? 'aw-nav-stack' : 'aw-nav-nest'} data-nav-group="apps">
                   {item('dashboard', LayoutDashboard, 'Dashboard', p.onDashboard)}
-                  {APPS.map((a) => item(a.id, a.icon, a.label, a.open, a.id === 'infra' ? { badge: infraAttention.systems } : undefined))}
+                  {APPS.map((a) => item(a.id, a.icon, a.label, a.open, a.id === 'infra' ? { badge: infraAttention.systems } : a.id === 'cloud' ? { badge: cloudAttention } : undefined))}
                 </div>
               )}
             </>}

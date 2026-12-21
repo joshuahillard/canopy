@@ -151,6 +151,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 @import "./src/breeze/breeze.css";
 @import "./src/attachments.css";
 @import "./src/forest/forest.css";
+@import "./src/cloud/cloud.css";
 @import "./src/infra/infra.css";
 @import "./src/infra/toolbar.css";
 @import "./src/infra/detail.css";
