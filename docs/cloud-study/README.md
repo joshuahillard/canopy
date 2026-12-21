@@ -18,21 +18,33 @@ Read paths a real build can use, in order of effort:
 
 Crews need a source. The cheapest is a `crew` field in each task's `state.json` or a small `crews.json` beside `needs-josh.json`, written once by hand.
 
-## Variant A: attention first (fourth pass)
+## Why the fifth pass changed shape
 
-Josh picked A on the first pass and said it was too basic. The second pass filled each card with outputs, findings and run strips. He said it felt cramped, then that it still was and gave no clear view of the issue and the actionable step, only noise. The fourth pass inverts the page: what needs him comes first with its action, the running agent next, and the crews become quiet lists.
+Four passes of a card board went: too basic, cramped, still cramped, and then "no context, just a line, noise". Josh paused it and asked for references and whether we had left the design doc. We had: DESIGN.md says no generic dark dashboard, every row looks like a Settings row, and the look is a page of Library Nook, which is built around reading and conversation. A status grid cannot carry the context the agents write.
 
-- Needs you. One "fix once" banner when several findings share a cause (Drive is not connected in the cloud environment: Morning agenda and EOW release notes both lost Drive reads), with the one action that clears them. Then one card per agent that needs him: the issue in one sentence at title size, and each item as a row with its action (Approve for an approval batch, Send to agent for a gap), plus Open report or Open draft in the corner.
-- Running now. One row: the agent, the live step with the chat shimmer, when it will be done and Watch. The section line names the next fire time.
-- Crews. One panel per crew with its purpose and an ok count. One row per agent: Canopy mark in the crew color, name, the first sentence of its last result, last and next run, and the Obsidian route chip (the project folder it files into, or Set route). An agent that starts this week is dimmed with its start time. An agent that needs him says "N for you, above" instead of repeating the items. Outputs, run history and the full summary move to the agent's detail view on click.
+References weighed: Slack and iMessage thread lists (the sender's last words, reply in place), Linear project updates (a written health paragraph per project), Claude Code routines and Cursor background agents (task list plus transcript), Zapier run history (data in, data out), and Canopy's own Forest and Rings. Josh picked the thread model, for himself alone. Both variants below are thread variants. The earlier board variants are in this lane's history (commits a076c76 to 78f2b2f).
 
-A summary strip on top counts running, needs you, ok, starting this week and routed agents. Crews and Timeline sit in a segmented control, so B's timeline can be the second mode later.
+In the thread model every cloud agent is a chat thread in Canopy. A run is a message in the agent's own words, taken from its report. A finding is a question card inside the message with the action on each row. Josh's answer is a bubble in the same thread, and the agent's next run replies to it. The message text in both mocks is quoted from the real reports under `20 Outputs/Cloud/`, trimmed.
 
-- Reuses: `Panel` and `cg-glass`, the Canopy mark (`CanopyLogo.tsx`), `BrandLogo` (`logos.tsx`), `Shimmer`, the Systems page's `Dot` and `Chips` (`web/src/infra/parts.tsx`), `Segmented`, the Inbox item rows and Send to agent action (`inboxAsk.ts`).
-- Cost: medium. A new page and route (`?view=cloud`), one server reader over the vault folder plus the branch commits (extend `cloudAgents.mjs` or add `cloudTasks.mjs`), a crews file with color and purpose, the Obsidian routing below, a grouping rule for shared causes (findings whose `cause` field matches), Approve wired to the agent through the connected write gate, an Obsidian mark added to `docs/LOGOS.md` and `logos.tsx`. Roughly 12 to 14 files plus tests and an e2e spec.
-- Pros: the first screen answers "what do I do" in order: the one fix, then four approvals, then two gaps; every ok agent costs one line; the crew panels still give the whole fleet and where each one files its markdown; nothing needs the trigger API except the live step line.
-- Cons: the issue sentence and the shared cause need the cloud tasks to write them (`summary` and `cause` in needs-josh items) or a rule that infers them from report text, which is fragile; Approve means the agent does the write, so the button must say what it will do before it runs; the crew rows truncate long results at 1712 and the full text is a click away.
-- Gotchas: crews flow two per row at 1712 and three at 2560, so the page scrolls at 1712 once the Harness crew exists; a day with nothing for Josh collapses the top section to "Nothing needs you", which must still show the running row and the next fire time; the five agents that start Monday have no result line until they run.
+## Variant A: thread list beside the open thread
+
+The Chats column pattern. A 24 rem list column sits beside the nav: one row per agent grouped under its crew, with the Canopy mark in the crew color, the agent's name, the time of its last message, one line of what it said and a badge when it is waiting on Josh. The open thread fills the rest: a chat head (crew, cadence, last and next run, the vault folder it files to, Open report, Run now, Pause), the messages in Canopy's chat column width, and a composer addressed to that agent. The mock opens Board hygiene audit and shows last Saturday's exchange (three batches, Josh's reply, the agent's confirmation) above today's message with its four batches.
+
+- Reuses: the Chats column rows (`aw-chat-btn`, `aw-chat-title`, `aw-chip`), `Chat.tsx` message layout and `me` bubble, the ChatSteps approval card (`cg-glass` card with rows and buttons), `Composer`, `Shimmer`, the Canopy mark, `cg-glass`.
+- Cost: medium. A new page and route (`?view=cloud`) that mounts the existing chat list and chat view against a new "cloud agent" session kind; one server reader that turns each task's reports and needs-josh items into messages and asks (vault folder plus `claude/*` branch commits); Approve and Skip wired to the agent through the connected write gate; a crews file; the Obsidian routing below. Roughly 10 to 12 files plus tests and an e2e spec.
+- Pros: context is the agent's own words, read in the surface Canopy already has; the history of what Josh approved and what the agent did with it is in one thread, which no board can show; the list column gives the whole fleet in one glance with the last line from each; nothing here needs the trigger API except Run now and Pause.
+- Cons: one thread open at a time, so reading all five crews is a scroll through the list; the list previews truncate at 24 rem; a thread's messages come from reports that were written as documents, so the server has to pick the paragraphs that read as a message (the "## Flagged" and "## Run" sections) and leave the tables to Open report.
+- Gotchas: a cloud task reports once per run, so a quiet agent's thread is a list of near-identical messages; collapse repeats into "Same as yesterday" lines. Approve on a batch has to say what write it triggers before it runs. Josh's reply reaches the agent only on its next run unless Run now fires it, which needs the work login's token.
+
+## Variant B: one reading column for the day
+
+No list column. The main pane is one chat-width column of today's messages from every agent, grouped under crew labels in time order: the agent's words, its question card inline, its harness line, and a dimmed one-liner for the agents that start Monday. The nav nests the five crews under Cloud agents with their marks and badges, so a crew is one click. The composer at the bottom addresses all agents, so "hold every board write until Tuesday" is one message. Today and This week sit in a segmented control.
+
+- Reuses: the same message, card, bubble and composer pieces as A, the nav nest (`aw-nav-nest`), `Segmented`.
+- Cost: medium, a little under A. No list column and no selected-thread state, but the feed needs a merge of every agent's latest message by time and a "This week" mode that pages by day. Same server reader as A.
+- Pros: the whole fleet's day reads top to bottom like a channel digest, with every question card in reach without a click; a crew's health is visible as the length and tone of its section; the all-agents composer is a real control over the fleet.
+- Cons: no per-agent history on this page, so "what did I approve last week" needs the agent's thread (a click on its name); long days (five crews, sixteen agents) scroll past two screens at 1712; a busy agent with a long report dominates the column.
+- Gotchas: a quiet day with no asks is a column of one-liners, which is fine but needs a "Nothing needs you" line at the top; the all-agents composer must show which agents will read the message before it sends; This week needs the branch commit history, not just the latest report.
 
 ## The Obsidian connection
 
@@ -47,16 +59,6 @@ What the build adds:
 
 Gotchas: the autocommit job owns the Cloud folder, so the route step must never move or delete there, only copy. A route into a project folder that does not exist yet creates it, which the vault rules allow only for the listed document types. The Obsidian mark is a text chip in the mock because the repo carries no official mark for it yet.
 
-## Variant B: timeline rows and a detail aside
-
-One row per agent, grouped by crew, on a 6 am to 10 pm timeline of today with a now line. A finished run is a block at its time, colored by its outcome; the running health check is a glowing block at the now line; an agent that starts Monday shows a dashed "starts Mon 8:00 am" chip at the right edge. A Next up panel under the timeline lists the next five fire times. The right aside shows the selected agent: what it did, its needs-you items with a Send to agent button each, harness notes, and Open report, Run now and Pause.
-
-- Reuses: the Systems page split (`ifr-a-split`, `ifr-pane`), `Dot`, `Strip`, the Inbox item rows and their Send to agent action (`inboxAsk.ts`), `cg-glass`, `Segmented`.
-- Cost: higher. Everything in A plus the timeline component (positioning, a now line that ticks, day paging), run start and end times per run (the branch commit gives the end; the start needs the report's "Run HH:MM ET" heading or the trigger API), and the aside's actions, which need the remote-trigger API for Run now and Pause.
-- Pros: shows when the crews work and that most of today's work happened in one 1:30 pm wave; the running agent is visible at the now line; the aside turns a finding into an action without leaving the page; the Next up list answers "what happens next" directly.
-- Cons: the one-line "what it did" moves into the aside, so it takes a click per agent; a 10-minute run is a sliver, so blocks need a minimum width and lose their label; short runs that follow each other overlap (the two health check runs tonight); a day with no runs (a weekend morning) is an empty grid.
-- Gotchas: run start times are not in state.json today. Run now and Pause need the work login's token in Canopy, which does not exist yet; without it those two buttons would have to be hidden. The timeline is today only, so a weekly agent (EOW release notes on Friday) shows as an empty row most days.
-
 ## Difference in one line
 
-A is an attention board that answers "what do I do, and is the fleet fine" with no clicks; B is a day timeline that answers "when do they work and what do I act on" with an aside per agent, and costs more because it needs run times and the trigger API.
+A is a thread per agent with its full history beside a list of the fleet; B is today's messages from every agent in one reading column with a crew nest in the nav. Same pieces, same cost, A for conversation and history, B for the day at a glance.
