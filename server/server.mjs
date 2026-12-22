@@ -230,7 +230,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     attachments: attachmentStore });
   sessionIds.has = (id) => sessions.has(id);
   linearDrafts = createLinearDrafts({ file: path.join(dataDir, "..", "linear-drafts.json"), sessions, action: (...a) => connectorsOf().action(...a) });
-  setInterval(() => attachmentStore.sweepStaging(), 24 * 60 * 60 * 1000).unref();
+  const sweepTimer = setInterval(() => attachmentStore.sweepStaging(), 24 * 60 * 60 * 1000);
+  sweepTimer.unref();
   const remoteAgents = createRemoteAgents({ file: path.join(dataDir, "..", "cloud-agents.json"), overrides: (id) => canopies.runSettings(id) });
   const automations = createAutomations({ file: path.join(dataDir, "..", "automations.json"), sessions, notify, remote: remoteAgents,
     connectors: { action: (...a) => connectorsOf().action(...a), events: () => connectorsOf().events(), loaded: () => connectorsOf().loaded } });
@@ -926,6 +927,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   server.on("close", () => {
     killRunning();
     forestLink.close();
+    clearInterval(sweepTimer);
     clearInterval(staleTimer);
     clearInterval(pingTimer);
     clearInterval(usageTimer);

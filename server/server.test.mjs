@@ -906,3 +906,18 @@ test("closing the server stops a running CLI probe", async () => {
   assert.ok(Date.now() - started < 20_000);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("closing the server clears the daily attachment sweep timer", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const realSet = globalThis.setInterval, realClear = globalThis.clearInterval;
+  const daily = new Set(), cleared = new Set();
+  globalThis.setInterval = (fn, ms, ...a) => { const h = realSet(fn, ms, ...a); if (ms === 24 * 60 * 60 * 1000) daily.add(h); return h; };
+  globalThis.clearInterval = (h) => { cleared.add(h); return realClear(h); };
+  try {
+    const server = createServer({ dataDir: dir });
+    await listen(server);
+    await close(server);
+    assert.equal(daily.size, 1);
+    assert.deepEqual([...daily].filter((h) => !cleared.has(h)), []);
+  } finally { globalThis.setInterval = realSet; globalThis.clearInterval = realClear; fs.rmSync(dir, { recursive: true, force: true }); }
+});
