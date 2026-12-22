@@ -1,19 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { fetchInboxItems, inboxConnectors, useConnectors } from '../connectors/api';
-import { LINEAR_NO_PROJECT } from '../connectors/inboxFilters';
-import { seedInboxSeen, unseenInboxItems, useInboxSeen } from '../connectors/inboxSeen';
-import type { InboxItem, InboxProvider } from '../connectors/inboxModel';
+import { seedInboxSeen } from '../connectors/inboxSeen';
+import type { InboxProvider } from '../connectors/inboxModel';
 
-const EVERY = 5 * 60_000;
-
-export function useInboxUnread(): number {
+/** Keeps GitHub and Linear seen state seeded for their tabs. The Inbox badge counts the Attention tab, not these items. */
+export function useInboxUnread(): void {
   const { list } = useConnectors();
-  const seen = useInboxSeen();
-  const [items, setItems] = useState<InboxItem[]>([]);
   const key = [...['github', 'linear'], ...inboxConnectors(list).map((c) => c.id)].filter((p) => list?.find((c) => c.id === p)?.status.signedIn).join(',');
 
   useEffect(() => {
-    if (!key) { setItems([]); return; }
+    if (!key) return;
     const providers = key.split(',') as InboxProvider[];
     let stale = false;
     const load = async () => {
@@ -21,18 +17,9 @@ export function useInboxUnread(): number {
       const results = await Promise.all(providers.map(async (p) => {
         try { const r = await fetchInboxItems(p, { state: 'open', mine: false }); loaded.push(p); return r; } catch { return []; }
       }));
-      if (stale) return;
-      const all = results.flat();
-      setItems(all);
-      void seedInboxSeen(all, loaded);
+      if (!stale) void seedInboxSeen(results.flat(), loaded);
     };
     void load();
-    const t = setInterval(() => void load(), EVERY);
-    return () => { stale = true; clearInterval(t); };
+    return () => { stale = true; };
   }, [key]);
-
-  const teams = new Set(seen?.hiddenLinearTeams);
-  const projects = new Set(seen?.hiddenLinearProjects);
-  const visible = items.filter((i) => i.provider !== 'linear' || (!(i.teamId && teams.has(i.teamId)) && !projects.has(i.projectId?.trim() || LINEAR_NO_PROJECT)));
-  return unseenInboxItems(seen, visible).length;
 }

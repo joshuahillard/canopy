@@ -28,7 +28,7 @@ export function normalize(raw, now = Date.now) {
   const urgency = raw.urgency ?? "today";
   if (!(urgency in RANK)) throw bad("urgency must be now, today or fyi");
   const link = str(raw.link, "link", 1000);
-  if (link && !/^(https?|file):\/\//i.test(link)) throw bad("link must be an http, https or file URL");
+  if (link && !/^((https?|file):\/\/|obsidian:\/\/open\?)/i.test(link)) throw bad("link must be an http, https, file or obsidian open URL");
   const sourceId = str(raw.sourceId, "sourceId", 200);
   const dedupeKey = str(raw.dedupeKey, "dedupeKey", 300) || link || `${source}:${sourceId}`;
   let actions;
@@ -93,11 +93,12 @@ export function createNotify({ queueFile, stateFile, now = Date.now }) {
     return { ok: true };
   }
 
-  function list() {
+  /** `extra` holds events built on the fly (cloud approvals); they merge by dedupeKey like queued ones and carry the same read, done and snooze state. */
+  function list(extra = []) {
     const t = now();
     const state = readState();
     const groups = new Map();
-    for (const e of events()) {
+    for (const e of [...events(), ...extra.flatMap((r) => { try { return [normalize(r, now)]; } catch { return []; } })]) {
       if (e.expiresAt && Date.parse(e.expiresAt) <= t) continue;
       (groups.get(e.dedupeKey) ?? groups.set(e.dedupeKey, []).get(e.dedupeKey)).push(e);
     }
@@ -122,10 +123,13 @@ export function createNotify({ queueFile, stateFile, now = Date.now }) {
     return { items, counts, snoozed };
   }
 
-  function handle(req, res, url, { json, readBody, local = true }) {
+  function handle(req, res, url, { json, readBody, local = true, extra }) {
     if (url.pathname !== "/api/notify" && url.pathname !== "/api/notify/state") return false;
     const isState = url.pathname === "/api/notify/state";
-    if (req.method === "GET" && !isState) { json(res, 200, list()); return true; }
+    if (req.method === "GET" && !isState) {
+      Promise.resolve().then(() => extra?.()).catch(() => []).then((e) => json(res, 200, list(e)));
+      return true;
+    }
     if (req.method !== "POST") { json(res, 405, { error: "Method not allowed." }); return true; }
     if (!local) { json(res, 403, { error: "Run actions on the PC that runs Canopy." }); return true; }
     readBody(req, res, (body) => {

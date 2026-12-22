@@ -11,6 +11,7 @@ import { useViewportWidth, BP_PHONE } from '../layout';
 import { setNotifyState } from './api';
 import { SNOOZE_ENTRIES, snoozeUntil, SourceMark, sourceName } from './sources';
 import type { useNotifications } from './api';
+import { needsYou } from './attentionModel';
 import { URGENCIES } from './types';
 import type { NotifyAction, NotifyItem, Urgency } from './types';
 
@@ -20,9 +21,6 @@ const GROUP: Record<Urgency, string> = { now: 'Now', today: 'Today', fyi: 'FYI' 
 const ACTION_ICONS: Partial<Record<NotifyAction['id'], LucideIcon>> = { open: ExternalLink, done: Check, rerun: RotateCw, fix: Wrench, draft: PencilLine };
 
 const toast = (text: string) => window.dispatchEvent(new CustomEvent('canopy:toast', { detail: text }));
-
-/** Now and Today items still waiting, for the tab's count. */
-export const attentionCount = (list: Notify['list']) => (list ? list.counts.now + list.counts.today : 0);
 
 const timeOf = (iso: string) => ago(Date.parse(iso) || Date.now(), Date.now());
 
@@ -72,8 +70,10 @@ export function AttentionTab({ source, notify }: { source: ReactNode; notify: No
   const [selected, setSelected] = useState('');
   const [readKeys, setReadKeys] = useState<string[]>([]);
   const [gone, setGone] = useState<string[]>([]);
+  const [fyi, setFyi] = useState(false);
 
-  const items = useMemo(() => (list?.items ?? []).filter((i) => !gone.includes(i.dedupeKey)), [list, gone]);
+  const fyiItems = useMemo(() => (list?.items ?? []).filter((i) => i.urgency === 'fyi' && !gone.includes(i.dedupeKey)), [list, gone]);
+  const items = useMemo(() => [...needsYou(list?.items ?? [], gone), ...(fyi ? fyiItems : [])], [list, gone, fyi, fyiItems]);
   const groups = useMemo(() => URGENCIES.map((u) => ({ u, rows: items.filter((i) => i.urgency === u) })).filter((g) => g.rows.length), [items]);
   const flat = groups.flatMap((g) => g.rows);
   const current = flat.find((i) => i.dedupeKey === selected) ?? (phone ? undefined : flat[0]);
@@ -101,15 +101,16 @@ export function AttentionTab({ source, notify }: { source: ReactNode; notify: No
   let body: ReactNode;
   if (error && !list) body = <p role="alert" className="p-3 text-[var(--text-2)]">{error}</p>;
   else if (!list) body = <p role="status" className="p-3 text-[var(--text-2)]">Loading</p>;
-  else if (!flat.length) body = <p className="p-3 text-[var(--text-2)]">Nothing needs you right now.</p>;
   else body = (
     <motion.div variants={leafStagger} initial={reduced ? false : 'hidden'} animate="shown">
+      {!flat.length && <p className="p-3 text-[var(--text-2)]">Nothing needs you right now.</p>}
       {groups.map(({ u, rows }) => (
         <section key={u} aria-label={GROUP[u]}>
           <h3 className="nf-group">{GROUP[u]}<span className="nf-group-count">{rows.length}</span></h3>
           {rows.map((i) => <Row key={i.dedupeKey} item={i} read={isRead(i)} active={current?.dedupeKey === i.dedupeKey} glow={i.urgency === 'now' && !isRead(i)} calm={reduced} onSelect={() => select(i)} />)}
         </section>
       ))}
+      {fyiItems.length > 0 && <div className="p-2"><Button variant="ghost" onClick={() => setFyi(!fyi)}>{fyi ? 'Hide FYI' : `Show FYI (${fyiItems.length})`}</Button></div>}
     </motion.div>
   );
 

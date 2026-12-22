@@ -1,14 +1,14 @@
-import { Bell, CalendarDays, ListChecks, Mail, MessageSquare, Network, Server, Sprout, Terminal } from 'lucide-react';
+import { Bell, CalendarDays, Cloud, ListChecks, Mail, MessageSquare, Network, Server, Sprout, Terminal } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { ConnectorIcon } from '../connectors/ConnectorIcon';
 
 const NAMES: Record<string, string> = {
   github: 'GitHub', linear: 'Linear', gmail: 'Gmail', calendar: 'Calendar', slack: 'Slack', clickup: 'ClickUp',
-  systems: 'Systems', canopy: 'Canopy', script: 'Script', workgraph: 'Work graph',
+  systems: 'Systems', cloud: 'Cloud agents', canopy: 'Canopy', script: 'Script', workgraph: 'Work graph',
 };
 const ICONS: Record<string, LucideIcon> = {
   gmail: Mail, calendar: CalendarDays, slack: MessageSquare, clickup: ListChecks,
-  systems: Server, canopy: Sprout, script: Terminal, workgraph: Network,
+  systems: Server, cloud: Cloud, canopy: Sprout, script: Terminal, workgraph: Network,
 };
 export const sourceName = (id: string) => NAMES[id] ?? id;
 

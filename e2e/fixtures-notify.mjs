@@ -23,7 +23,16 @@ for (const i of NOTIFY_ITEMS) counts[i.urgency]++;
 export const NOTIFY_LIST = { items: NOTIFY_ITEMS, counts, snoozed: 2 };
 
 /** Serves the synthetic list on GET /api/notify and records state posts. */
-export async function mockNotify(page, posted = []) {
+export async function mockNotify(page, posted = [], list = NOTIFY_LIST) {
   await page.route('**/api/notify/state', (r) => { posted.push(r.request().postDataJSON()); return r.fulfill({ json: { ok: true } }); });
-  await page.route('**/api/notify', (r) => r.fulfill({ json: NOTIFY_LIST }));
+  await page.route('**/api/notify', (r) => r.fulfill({ json: list }));
 }
+
+/** Cloud agent items as the server builds them: two approvals, one gap, one FYI. The badge must equal the first three. */
+export const CLOUD_ITEMS = [
+  item({ dedupeKey: 'cloud:need:b1', source: 'cloud', urgency: 'now', title: 'Board hygiene audit: Approval batch 1: move 5 cards to Done', body: 'Approval waiting on Board hygiene audit', link: 'obsidian://open?path=%2Ftmp%2Fvault%2Freport.md', createdAt: ago(20), actions: [{ id: 'open', label: 'Open report' }, snooze] }),
+  item({ dedupeKey: 'cloud:need:r1', source: 'cloud', urgency: 'now', title: 'EOW release notes: Send the notes to the Doc as drafted', body: 'Decision waiting on EOW release notes', link: 'obsidian://open?path=%2Ftmp%2Fvault%2Fnotes.md', createdAt: ago(30), actions: [{ id: 'open', label: 'Open report' }, snooze] }),
+  item({ dedupeKey: 'cloud:source:source:codex', source: 'cloud', urgency: 'today', title: 'Codex cloud tasks is not readable', body: 'Codex sign-in refresh failed. Needs a sign-in, key or permission from you.', createdAt: ago(50), actions: [snooze] }),
+  item({ dedupeKey: 'usage:daily', source: 'script', urgency: 'fyi', title: 'Usage at 62 percent', createdAt: ago(300), read: true }),
+];
+export const CLOUD_LIST = { items: CLOUD_ITEMS, counts: { now: 2, today: 1, fyi: 1 }, snoozed: 0 };
