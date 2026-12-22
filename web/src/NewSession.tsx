@@ -21,6 +21,7 @@ import { useFileMentions } from './qol/FileMentions';
 import { hostLabel, localHost } from './machines';
 import { useMachines } from './useMachines';
 import { composing } from './shortcuts';
+import { loadDraft, saveDraft } from './qol/drafts';
 import { COMMAND_EVENT } from './useShortcuts';
 import { IconButton } from './ui';
 import { ComposerAttachments } from './ComposerAttachments';
@@ -127,6 +128,8 @@ export function listenForNewChat(onNewChat: (detail: NewChatRequest) => void): (
   return () => window.removeEventListener('canopy:new-chat', listener);
 }
 
+const DRAFT_KEY = 'new-chat';
+
 export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted, onCancel, state }: NewChatPageProps) {
   const projectsId = useId();
   const { sessions } = useLiveSessions();
@@ -155,9 +158,12 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
   const [account, setAccount] = useState<string | null>(() => accountFor(first.model));
   // A saved account that was removed or signed out falls back to the default account, as the picker shows.
   const runAs = visibleAccounts(useAccounts(engineOf(model))).find((a) => a.id === account && a.status.signedIn)?.id;
+  const engine = engineOf(model);
+  useEffect(() => { setAccount(accountFor(model)); }, [engine]); // eslint-disable-line react-hooks/exhaustive-deps
   const [effort, setEffort] = useState<Effort | null>(null);
   const [fast, setFast] = useState(false);
-  const [prompt, setPrompt] = useState(initialPrompt ?? '');
+  const [prompt, setPrompt] = useState(initialPrompt ?? loadDraft(DRAFT_KEY));
+  useEffect(() => { saveDraft(DRAFT_KEY, prompt); }, [prompt]);
   const promptBox = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const el = promptBox.current;
@@ -199,9 +205,10 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
     try {
       const { id } = await createSession({ cwd: cwd.trim(), model, mode, prompt: prompt.trim(), ...(att.readyIds().length ? { attachments: att.readyIds() } : {}), ...(engineOf(model) === 'claude' ? { ...(effort ? { effort } : {}), ...(fast ? { fast } : {}) } : {}), ...(runAs ? { account: runAs } : {}) });
       att.clearReady();
+      saveDraft(DRAFT_KEY, '');
       save(REMEMBERED.cwd, cwd.trim());
       save(RECENT_KEY, JSON.stringify([cwd.trim(), ...readRecent().filter(p => p !== cwd.trim())].slice(0, 8)));
-      save(REMEMBERED.model, model);
+      save(REMEMBERED.model, chosen.current);
       save(REMEMBERED.permissionMode, mode);
       onStarted(liveKey(id));
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
@@ -249,7 +256,7 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
         <textarea ref={promptBox} {...mentions.props} {...mentions.aria} aria-label="First prompt" autoFocus={!document.querySelector('.aw-tour')} rows={2} value={prompt} disabled={busy} onChange={e => setPrompt(e.target.value)} onPaste={att.onPaste} placeholder="Ask or build. / prompts, @ files" {...slash.aria}
           onKeyDown={e => { if (composing(e.nativeEvent) || slash.onKeyDown(e) || mentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void start(); } }}
           className="my-2 block min-h-12 w-full resize-none overflow-hidden border-0 bg-transparent px-1 text-[length:var(--fs-title)] leading-[1.6] text-text placeholder:text-text-3 focus:outline-none focus-visible:outline-none" />
-        <SessionPickers model={model} mode={mode} account={account} disabled={busy} host={host} cwd={cwd.trim()} onModel={(m) => { if (engineOf(m) !== engineOf(model)) setAccount(accountFor(m)); chosen.current = m; setModel(m); }} onMode={setMode} effort={effort} fast={fast} onEffort={setEffort} onFast={setFast} onAccount={setAccount}
+        <SessionPickers model={model} mode={mode} account={account} disabled={busy} host={host} cwd={cwd.trim()} onModel={(m) => { chosen.current = m; setModel(m); }} onMode={setMode} effort={effort} fast={fast} onEffort={setEffort} onFast={setFast} onAccount={setAccount}
           lead={<><IconButton icon={Paperclip} label="Attach files" onClick={() => fileRef.current?.click()} />{!TEAM && slash.saveButton}</>}
           trail={<SendButton type="submit" disabled={!canStart} label={busy ? 'Starting' : 'Send'} title="Send (Enter)" />} />
       </form>

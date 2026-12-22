@@ -86,7 +86,7 @@ export function RunHistory({ automationId, failedOnly, canopy, onOpenChat }: { a
     if (r.ok && r.data) { setRuns(r.data.runs); setError(''); } else setError(r.error || 'Could not load the runs.');
   }, [automationId, failedOnly]);
 
-  useEffect(() => { setRuns(null); setError(''); }, [automationId, failedOnly, canopy]);
+  useEffect(() => { setRuns(null); setError(''); }, [automationId, failedOnly]);
   useEffect(() => { void load(); }, [load, stamp]);
 
   const cancel = async (id: string) => {

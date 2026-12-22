@@ -203,6 +203,7 @@ export function Palette({
   };
 
   const onKey = (ev: React.KeyboardEvent) => {
+    if (composing(ev.nativeEvent)) return;
     // Status rows are not options, so arrows step over them.
     const step = (dir: 1 | -1) => setIdx((i) => {
       for (let j = i + dir; j >= 0 && j < rows.length; j += dir) if (!rows[j].cmd?.status) return j;
