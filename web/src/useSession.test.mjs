@@ -563,3 +563,23 @@ test('a send that fails with a 5xx on an idle chat is tried once more on its own
   await new Promise((r) => setTimeout(r, 2100));
   assert.equal(mine().length, 2);
 });
+
+test('a handoff event becomes a handoff item in order and leaves busy and the assistant items alone', () => {
+  const s = open();
+  s.frame({ type: 'replay', events: [
+    ev({ type: 'user', text: 'hi' }),
+    ev({ type: 'assistant_text', text: 'hello' }),
+    ev({ type: 'result', isError: false }),
+    ev({ type: 'status', status: 'idle', busy: false }),
+    ev({ type: 'handoff', from: { model: 'claude-opus-5-5' }, to: { model: 'gpt-6.1-sol', account: 'a1' }, brief: 'brief' }),
+  ] });
+  const h = s.render();
+  assert.deepEqual(h.items.map((i) => i.kind), ['user', 'assistant', 'result', 'handoff']);
+  assert.equal(h.items[3].to.model, 'gpt-6.1-sol');
+  assert.equal(h.items[3].brief, 'brief');
+  assert.equal(h.busy, false);
+  const after = s.event(ev({ type: 'handoff', from: { model: 'gpt-6.1-sol' }, to: { model: 'claude-opus-5-5' } }));
+  assert.equal(after.items.filter((i) => i.kind === 'handoff').length, 2);
+  assert.equal(after.busy, false);
+  assert.equal(after.items.filter((i) => i.kind === 'assistant').length, 1);
+});

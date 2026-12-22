@@ -260,26 +260,7 @@ export function createAttachmentStore({ root, sessions }) {
     return { file, mime, size: st.size, name: hit.meta.name, inline: isImageMime(hit.meta.mime) };
   }
 
-  function copyChatFolder(fromId, toId) {
-    const src = path.join(root, fromId);
-    if (!fs.existsSync(src)) return;
-    const dst = path.join(root, toId);
-    fs.mkdirSync(path.dirname(dst), { recursive: true });
-    fs.cpSync(src, dst, { recursive: true });
-    for (const attId of fs.readdirSync(dst)) {
-      if (!UUID.test(attId)) continue;
-      const meta = readMeta(dst, attId);
-      if (!meta) continue;
-      const stored = meta.stored ?? storageFileName(meta.name);
-      meta.chatId = toId;
-      meta.used = false;
-      meta.reserved = false;
-      meta.file = path.join(dst, attId, stored);
-      writeMeta(dst, attId, meta);
-    }
-  }
-
   const chatDir = (chatId) => path.join(root, chatId);
 
-  return { upload, remove, find, findInChat, resolveIds, packForSend, markUsed, moveStagingToChat, deleteChatFolder, copyChatFolder, serve, sweepStaging, publicOf, setReserved, chatDir };
+  return { upload, remove, find, findInChat, resolveIds, packForSend, markUsed, moveStagingToChat, deleteChatFolder, serve, sweepStaging, publicOf, setReserved, chatDir };
 }
