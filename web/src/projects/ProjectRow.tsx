@@ -1,12 +1,13 @@
 import { Shimmer } from '../ui/Shimmer';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { Archive, ChevronDown, Code2, FolderOpen, Globe, MessageSquarePlus, MoreHorizontal, Pencil, Pin, PinOff, Plus, Trash2 } from 'lucide-react';
+import { Archive, ChevronDown, Code2, FolderOpen, Globe, MessageSquarePlus, MoreHorizontal, Pencil, Pin, PinOff, Plus, SquareTerminal, Trash2 } from 'lucide-react';
 import { BodyPortal, IconButton } from '../ui';
 import { colorOf, logoUrl, openInEditor, patchProject, reveal, SWATCHES, uploadLogo } from './projects';
 import type { ServerProject } from './projects';
 import { hostLabel, hostNames, localHost } from '../machines';
 import { FolderPickButton } from '../FolderBrowser';
+import { openTerminal } from '../terminal/requests';
 import { DUCK_YELLOW, DuckArt } from '../mascot/Duck';
 
 const itemCls = 'aw-proj-item flex h-[var(--control-h-lg)] w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[length:var(--fs-body)] text-text hover:bg-hover';
@@ -110,6 +111,7 @@ function ProjectMenu({ project, editor, anchor, onClose }: { project: ServerProj
         <button type="button" role="menuitem" aria-disabled={!cwd} title={cwd ? undefined : 'No folder set'} className={itemCls} onClick={disabled(!!cwd, () => { window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd } })); onClose(); })}><MessageSquarePlus size={14} aria-hidden />New chat here</button>
         <button type="button" role="menuitem" aria-disabled={!local || !editor} title={!local ? remoteTip : editor ? undefined : 'VS Code or Cursor is not installed'} className={itemCls} onClick={disabled(local && !!editor, () => void run(openInEditor(project.id), true))}><Code2 size={14} aria-hidden />Open in editor</button>
         <button type="button" role="menuitem" aria-disabled={!local} title={local ? undefined : remoteTip} className={itemCls} onClick={disabled(local, () => void run(reveal(project.id), true))}><FolderOpen size={14} aria-hidden />Reveal in folder</button>
+        <button type="button" role="menuitem" aria-disabled={!local || !cwd} title={!local ? remoteTip : cwd ? undefined : 'No folder set'} className={itemCls} onClick={disabled(local && !!cwd, () => { openTerminal({ cwd: cwd ?? undefined }); onClose(); })}><SquareTerminal size={14} aria-hidden />Open in terminal</button>
         <button type="button" role="menuitem" className={itemCls} onClick={() => void run(patchProject(project.id, { pinned: !project.pinned }), true)}>{project.pinned ? <PinOff size={14} aria-hidden /> : <Pin size={14} aria-hidden />}{project.pinned ? 'Unpin project' : 'Pin project'}</button>
         <button type="button" role="menuitem" aria-expanded={editing} className={itemCls} onClick={() => setEditing((o) => !o)}><Pencil size={14} aria-hidden />Edit project<ChevronDown size={14} aria-hidden className={`ml-auto transition-transform ${editing ? 'rotate-180' : ''}`} /></button>
         {editing && <div className="flex flex-col gap-2 px-2 py-2">

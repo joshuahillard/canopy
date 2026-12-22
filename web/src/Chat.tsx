@@ -343,7 +343,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
     <FilesPanel open={filesOpen} onClose={() => setFilesOpen(false)} host={session?.host ?? info?.host ?? localHost()} sessionId={fileSessionId} title={title} />
     <div className="relative flex max-h-[85%] shrink-0 flex-col">
       <div className="max-h-[40vh] overflow-auto px-6"><div className="mx-auto w-full max-w-[var(--chat-col)]"><PendingAsks rows={toolRows} onAnswer={handle.answer} /></div></div>
-      <Composer liveId={liveId} cwd={info?.cwd ?? session?.cwd ?? undefined} host={session?.host ?? info?.host} info={info} handle={handle} active={active} refresh={refresh} text={draft} setText={setDraft} textarea={textarea} mascot={mascot} busy={!!busy} />
+      <Composer liveId={liveId} cwd={info?.cwd ?? session?.cwd ?? undefined} host={session?.host ?? info?.host} info={info} handle={handle} active={active} refresh={refresh} text={draft} setText={setDraft} textarea={textarea} mascot={mascot} busy={!!busy} resume={session?.session_id ? { id: session.session_id, model: session.model ?? null } : undefined} />
     </div>
   </section>;
 }

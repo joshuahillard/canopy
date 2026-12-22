@@ -4,6 +4,7 @@ import { Check, Copy } from 'lucide-react';
 import { motion } from 'motion/react';
 import { leafFade, useReducedMotionLive } from './ui/motion';
 import { useLinkVault } from './vault/links'; // board lane
+import { openTerminal, termLink } from './terminal/requests';
 import { fileHref, fileTitle, openFileLink, safeHref } from './safeHref';
 
 export function markdownToPlainText(text: string): string {
@@ -97,6 +98,8 @@ export function renderTokens(tokens: Token[], streaming: boolean): ReactNode[] {
       case 'code': return <CodeBlock key={key} text={token.text} language={token.lang} streaming={streaming} />;
       case 'blockquote': return <blockquote key={key}>{children}</blockquote>;
       case 'link': {
+        const term = termLink(token.href);
+        if (term) return <a key={key} href="#terminal" title={token.title || 'Open in the terminal'} onClick={(e) => { e.preventDefault(); openTerminal(term); }}>{children}</a>;
         const file = fileHref(token.href);
         if (file) return <a key={key} href={file} title={token.title || fileTitle(file)} onClick={(e) => { e.preventDefault(); void openFileLink(file).then((err) => { if (err) window.dispatchEvent(new CustomEvent('canopy:toast', { detail: err })); }); }}>{children}</a>;
         const href = safeHref(token.href);
