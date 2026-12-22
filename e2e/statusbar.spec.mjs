@@ -141,6 +141,7 @@ test('the terminal takes focus when opened, and the shortcut toggles it', async 
 });
 
 test('a reload keeps the shell and what it printed; hiding keeps it alive', async ({ page }) => {
+  test.skip(process.platform === 'win32', 'PowerShell has no export');
   await openChat(page);
   await openTerminal(page);
   await expect.poll(() => server.terminals.size, { timeout: 15_000 }).toBe(1);
@@ -173,6 +174,7 @@ test('Ctrl-C stops a running command, and exit shows the status', async ({ page 
 });
 
 test('terminal fits the panel at 2560x1440 and resizes the shell with it', async ({ page }) => {
+  test.skip(process.platform === 'win32', 'PowerShell has no stty');
   await page.setViewportSize({ width: 2560, height: 1440 });
   await openChat(page);
   await openTerminal(page);

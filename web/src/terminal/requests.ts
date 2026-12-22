@@ -26,7 +26,7 @@ export function termLink(href: string): TermRequest | null {
   const m = /^terminal:(?:\/{0,2}\?(.*))?$/.exec(href);
   if (!m) return null;
   const q = new URLSearchParams(m[1] ?? '');
-  return { cwd: q.get('cwd') || undefined, command: q.get('cmd') || undefined, run: false };
+  return { cwd: q.get('cwd') || undefined, command: q.get('cmd')?.replace(/[\r\n]/g, '') || undefined, run: false };
 }
 
 const URL_RE = /https?:\/\/[^\s<>"'`]*[^\s<>"'`.,;:!?)\]}]/g;

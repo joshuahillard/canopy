@@ -42,6 +42,7 @@ test('a request with a command always gets a fresh shell in its folder and runs 
 test('terminal links from a chat open the panel and only type their command', () => {
   assert.deepEqual(termLink('terminal:?cwd=%2Fwork%2Fa&cmd=npm%20test'), { cwd: '/work/a', command: 'npm test', run: false });
   assert.deepEqual(termLink('terminal://?cmd=ls'), { cwd: undefined, command: 'ls', run: false });
+  assert.deepEqual(termLink('terminal:?cmd=printf%20x%0D%0A'), { cwd: undefined, command: 'printf x', run: false });
   assert.deepEqual(termLink('terminal:'), { cwd: undefined, command: undefined, run: false });
   assert.deepEqual(termLink('vscode://command/workbench.action.terminal.new'), {});
   assert.equal(termLink('https://example.com/terminal:?cmd=ls'), null);
