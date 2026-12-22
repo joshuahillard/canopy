@@ -191,6 +191,8 @@ export function createCloudFleet({ vaultPath, crewsFile = null, run = defaultRun
   }
 
   return {
+    /** Drops the cached read so the next list() reads the vault again. */
+    refresh() { cache = null; },
     list() {
       if (cache && now() - cache.at < TTL) return cache.value;
       const value = build().catch((err) => ({ generatedAt: now(), vault: null, ok: false, note: err.message, crews: [], agents: [], needs: [], runs: [], problems: [], outputs: [] }));

@@ -119,6 +119,7 @@ button.cl-step:not(:disabled):hover { border-color: var(--border-strong); }
 .cl-prob-t { color: var(--text-2); font-size: var(--fs-meta); }
 .cl-prob-l { color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cl-kind { font-size: var(--fs-floor); letter-spacing: 0.04em; text-transform: uppercase; padding: 0.125rem 0.5rem; border-radius: var(--r-chip); border: 1px solid var(--glass-edge); color: var(--text-2); justify-self: start; }
+.cl-kind.fixed { color: var(--done); } .cl-kind.trying { color: var(--waiting); } .cl-kind.needs-josh { color: var(--stale); }
 .cl-kind.harness { color: var(--stale); } .cl-kind.gap { color: var(--waiting); } .cl-kind.flagged { color: var(--working); }
 .cl-retries { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
 .cl-chip { font-size: var(--fs-meta); color: var(--text-primary); padding: 0.125rem 0.625rem; border-radius: var(--radius-pill); border: 1px solid var(--glass-edge); }

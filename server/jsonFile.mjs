@@ -5,9 +5,9 @@ import { sha1 } from "./board.mjs";
 export const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return fallback; } };
 
 // With expectVersion, re-hashes the file before every rename attempt and returns false if it changed.
-export function writeAtomic(file, text, expectVersion) {
+export function writeAtomic(file, text, expectVersion, mode) {
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmp, text);
+  fs.writeFileSync(tmp, text, mode == null ? undefined : { mode });
   return renameRetry(tmp, file, expectVersion == null ? null : () => { try { return sha1(fs.readFileSync(file)) === expectVersion; } catch { return false; } });
 }
 

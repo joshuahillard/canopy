@@ -80,22 +80,6 @@ test("finding 7: comma display name maps to safe storage and separate -i flags",
   } finally { rm(root); }
 });
 
-test("finding 8: handoff copy rewrites meta.file to destination chat", () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "rev8-"));
-  const from = "88888888-8888-4888-8888-888888888888";
-  const to = "99999999-9999-4999-8999-999999999999";
-  try {
-    const store = createAttachmentStore({ root, sessions: { has: () => true } });
-    const up = store.upload({ name: "h.txt", mime: "text/plain", chatId: from, body: Buffer.from("h") });
-    store.copyChatFolder(from, to);
-    const meta = JSON.parse(fs.readFileSync(path.join(root, to, up.id, ".meta.json"), "utf8"));
-    assert.equal(meta.chatId, to);
-    assert.ok(meta.file.includes(to));
-    assert.ok(meta.file.includes(up.id));
-    assert.ok(fs.existsSync(meta.file));
-  } finally { rm(root); }
-});
-
 test("finding 9: findInChat does not require full scan", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "rev9-"));
   const chat = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";

@@ -20,7 +20,7 @@ export function resolveStatusSession(
   return state.sessions[fallback.key] ?? fallback;
 }
 
-/** Model the composer shows for the open chat: the live session's, then the hook session's, else null. */
+/** Model the open chat last ran on (the live session's, then the hook session's), else the one it asks for. */
 export function resolveStatusModel(
   lives: LiveSessionInfo[],
   active: string | null | undefined,
@@ -29,5 +29,5 @@ export function resolveStatusModel(
   const liveId = active ? liveIdFromKey(active) : null;
   const info = (liveId ? lives.find((s) => s.id === liveId) : undefined)
     ?? (hook ? lives.find((s) => s.claudeSessionId === hook.session_id && s.host === hook.host) : undefined);
-  return info?.model ?? hook?.model ?? null;
+  return info?.ranModel ?? hook?.model ?? info?.model ?? null;
 }

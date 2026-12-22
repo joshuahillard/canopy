@@ -1,11 +1,27 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { OPEN_TERMINAL, routeRequest } from "./requests";
+import { newId } from "../board/api";
+import { killTerminal } from "./sockets";
+import type { TermRequest, TermTab } from "./requests";
 
 const XtermView = lazy(() => import("./XtermView"));
 
 type Dock = "bottom" | "top" | "left" | "right";
 const DOCKS: Dock[] = ["bottom", "left", "right", "top"];
 const KEY = "canopy.term.v1";
+const TABS = "canopy.term.tabs.v1";
 const MIN = 120;
+
+/** A command runs once, in the tab it was asked for, so only the folder survives a reload. */
+type Tab = TermTab & { command?: string; run?: boolean };
+function loadTabs(): { tabs: Tab[]; active: string } {
+  try {
+    const v = JSON.parse(localStorage.getItem(TABS) || "");
+    const tabs = (v.tabs as Tab[]).filter((t) => typeof t.id === "string").map((t) => ({ id: t.id, cwd: typeof t.cwd === "string" ? t.cwd : undefined }));
+    if (tabs.length) return { tabs, active: tabs.some((t) => t.id === v.active) ? v.active : tabs[0].id };
+  } catch { /* none saved */ }
+  return { tabs: [], active: "" };
+}
 
 /** Height for top and bottom docks, width for left and right, so a side dock keeps room for its tabs. */
 type Saved = { dock: Dock; h: number; w: number };
@@ -18,28 +34,44 @@ function load(): Saved {
   return base;
 }
 
-export function TerminalHost(p: { open: boolean; onClose: () => void; cwd?: string; children: React.ReactNode }) {
+export function TerminalHost(p: { open: boolean; onOpen: () => void; onClose: () => void; cwd?: string; children: React.ReactNode }) {
   const [saved, setLayout] = useState(load);
   const { dock } = saved;
-  const [tabs, setTabs] = useState<{ id: number; cwd?: string }[]>([]);
-  const [active, setActive] = useState(0);
+  const [{ tabs: first, active: firstActive }] = useState(loadTabs);
+  const [tabs, setTabs] = useState<Tab[]>(first);
+  const [active, setActive] = useState(firstActive);
   const [drag, setDrag] = useState(false);
-  const next = useRef(1);
   const grid = useRef<HTMLDivElement>(null);
   const vertical = dock === "left" || dock === "right";
   const size = vertical ? saved.w : saved.h;
 
   useEffect(() => { localStorage.setItem(KEY, JSON.stringify(saved)); }, [saved]);
+  useEffect(() => { localStorage.setItem(TABS, JSON.stringify({ tabs: tabs.map(({ id, cwd }) => ({ id, cwd })), active })); }, [tabs, active]);
 
-  const add = useCallback(() => {
-    const id = next.current++;
-    setTabs((t) => [...t, { id, cwd: p.cwd }]);
+  const add = useCallback((t: Omit<Tab, "id"> = { cwd: p.cwd }) => {
+    const id = newId();
+    setTabs((all) => [...all, { id, ...t }]);
     setActive(id);
   }, [p.cwd]);
 
+  // A request to open a terminal from anywhere in the app: show the panel, then focus or add the tab.
+  const now = useRef({ tabs, active, cwd: p.cwd, onOpen: p.onOpen, add });
+  now.current = { tabs, active, cwd: p.cwd, onOpen: p.onOpen, add };
+  useEffect(() => {
+    const on = (e: Event) => {
+      const n = now.current;
+      const r = routeRequest(n.tabs, n.active, (e as CustomEvent<TermRequest>).detail ?? {}, n.cwd);
+      if ("focus" in r) setActive(r.focus); else n.add(r.add);
+      n.onOpen();
+    };
+    window.addEventListener(OPEN_TERMINAL, on);
+    return () => window.removeEventListener(OPEN_TERMINAL, on);
+  }, []);
+
   useEffect(() => { if (p.open && tabs.length === 0) add(); }, [p.open, tabs.length, add]);
 
-  const close = (id: number) => {
+  const close = (id: string) => {
+    killTerminal(id);
     const rest = tabs.filter((t) => t.id !== id);
     setTabs(rest);
     if (rest.length === 0) p.onClose();
@@ -97,7 +129,7 @@ export function TerminalHost(p: { open: boolean; onClose: () => void; cwd?: stri
                 </div>
               ))}
             </div>
-            <button className="term-btn" data-testid="terminal-add" aria-label="New terminal" onClick={add}>+</button>
+            <button className="term-btn" data-testid="terminal-add" aria-label="New terminal" onClick={() => add()}>+</button>
             <div className="term-docks">
               {DOCKS.map((d) => (
                 <button
@@ -111,7 +143,7 @@ export function TerminalHost(p: { open: boolean; onClose: () => void; cwd?: stri
           </div>
           <div className="term-body">
             <Suspense fallback={<div className="term-loading">Loading terminal</div>}>
-              {tabs.map(({ id, cwd }) => <XtermView key={id} active={p.open && id === active} cwd={cwd} />)}
+              {tabs.map(({ id, cwd, command, run }) => <XtermView key={id} id={id} active={p.open && id === active} cwd={cwd} command={command} run={run !== false} />)}
             </Suspense>
           </div>
         </section>

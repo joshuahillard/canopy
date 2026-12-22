@@ -71,10 +71,19 @@ test.afterAll(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+// Files moved into the header's overflow menu.
+const openFiles = async (page) => {
+  await page.getByRole('button', { name: 'More chat actions' }).click();
+  await page.getByRole('menuitem', { name: 'Files', exact: true }).click();
+};
+
 const openChat = async (page, key) => {
   await page.goto(`${base}/?chat=${encodeURIComponent(key)}`);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 };
+
+// These chats come in through hooks, as terminal chats do, so Recents shows them only with the Everywhere filter.
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('canopy.chatFilter', JSON.stringify({ everywhere: true }))));
 
 test('palette finds words inside messages and jumps to the reply', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
@@ -151,7 +160,9 @@ test('star, pin and tag a chat, then see it under Starred chats and with its tag
   await expect(starred).toHaveCount(1);
   await expect(starred).toContainText(/login/i);
   await page.goto(`${base}/?view=home`);
-  await expect(page.locator(`[data-chat="${B}"]`)).toContainText('#flaky');
+  // Tags are metadata: they ride in the row's tooltip, not its text.
+  await expect(page.locator(`[data-chat="${B}"]`)).toHaveAttribute('title', /#flaky/);
+  await expect(page.locator(`[data-chat="${B}"]`)).not.toContainText('#flaky');
 });
 
 test('slash inserts a saved prompt in the New chat box', async ({ page }) => {
@@ -193,20 +204,18 @@ test('? opens the shortcut sheet and j opens a chat', async ({ page }) => {
 
 test('files changed lists the edit as a diff', async ({ page }) => {
   await openChat(page, A);
-  await page.getByRole('button', { name: 'Files changed' }).click();
+  await openFiles(page);
   const dialog = page.getByRole('dialog', { name: 'Files changed' });
   await expect(dialog.getByRole('button', { name: /app\.ts/ })).toContainText('+1');
   await expect(dialog.locator('.aw-diff-del')).toContainText('two');
   await expect(dialog.locator('.aw-diff-add')).toContainText('three');
 });
 
-test('header Files is a 32px icon button and Share and every bulk action show a word', async ({ page }) => {
+test('header Share shows a word, Files lives in More chat actions, and every bulk action shows a word', async ({ page }) => {
   await openChat(page, A);
-  const files = page.getByRole('button', { name: 'Files changed' });
-  await expect(files).toBeVisible();
-  const box = await files.boundingBox();
-  expect(Math.round(box.width)).toBe(32);
-  expect(Math.round(box.height)).toBe(32);
+  await page.getByRole('button', { name: 'More chat actions' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Files', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Share or export chat' }).locator('.aw-hdr-label')).toHaveText('Share');
   await expect(page.getByRole('button', { name: 'Share or export chat' }).locator('.aw-hdr-label')).toBeVisible();
   await page.locator(`[data-chat="${A}"]`).click({ modifiers: ['ControlOrMeta'] });
@@ -269,6 +278,7 @@ test('a chat that starts waiting raises one desktop notification', async ({ brow
   const context = await browser.newContext();
   await context.addInitScript(() => {
     localStorage.setItem('canopy.notify', JSON.stringify({ desktop: true, onlyHidden: false }));
+    localStorage.setItem('canopy.chatFilter', JSON.stringify({ everywhere: true }));
     window.__notes = [];
     window.Notification = class { static permission = 'granted'; static requestPermission = async () => 'granted'; constructor(t, o) { window.__notes.push([t, o?.body]); } close() {} };
   });
@@ -301,7 +311,7 @@ test('palette hits, files dialog and shortcut sheet pass axe (WCAG 2.1 AA)', asy
   await check('[role=dialog]');
   await page.keyboard.press('Escape');
   await openChat(page, A);
-  await page.getByRole('button', { name: 'Files changed' }).click();
+  await openFiles(page);
   await expect(page.getByRole('dialog', { name: 'Files changed' }).locator('.aw-diff')).toBeVisible();
   await check('[role=dialog]');
 });

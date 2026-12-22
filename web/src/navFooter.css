@@ -1,0 +1,15 @@
+/* navFooter: owned by the liquid glass refresh build */
+.aw-nav-footer { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3); }
+.aw-nav-footer-row { display: flex; align-items: center; gap: var(--space-1); }
+.aw-nav-footer-row .nk-icon-btn { color: var(--text-2); }
+.aw-nav-footer-row .nk-icon-btn:hover:not(:disabled), .aw-nav-footer-row .nk-icon-btn[aria-current='page'] { color: var(--text-primary); }
+.aw-nav-footer-status { margin-left: auto; min-width: 0; font-size: var(--fs-floor); color: var(--text-3); }
+.aw-nav-footer-ver { margin-left: auto; padding-left: var(--space-2); font-size: var(--fs-floor); color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.aw-nav-footer-upd { position: relative; display: inline-flex; }
+.aw-nav-footer-dot { position: absolute; top: var(--space-1); right: var(--space-1); width: var(--nav-footer-dot); height: var(--nav-footer-dot); border-radius: 50%; background: var(--accent-text); pointer-events: none; }
+.aw-nav-footer-me { display: flex; gap: var(--space-2); min-width: 0; font-size: var(--fs-meta); color: var(--text-2); }
+.aw-nav-footer-me > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
+.aw-nav-footer-status + .aw-nav-footer-ver { margin-left: 0; }
+/* Hover and keyboard focus both show the button's name above it, on tip glass. */
+.aw-nav-footer-row .nk-icon-btn { position: relative; }
+.aw-nav-footer-row .nk-icon-btn:is(:hover, :focus-visible)::after { content: attr(aria-label); position: absolute; left: 0; bottom: calc(100% + var(--space-1)); padding: var(--space-1) var(--space-2); white-space: nowrap; pointer-events: none; font-size: var(--fs-meta); color: var(--text-primary); border: 1px solid var(--glass-border); border-radius: var(--r-control); background: color-mix(in srgb, var(--raised) 60%, transparent); -webkit-backdrop-filter: blur(var(--glass-blur-floor)) saturate(var(--glass-saturate)); backdrop-filter: blur(var(--glass-blur-floor)) saturate(var(--glass-saturate)); z-index: 40; }

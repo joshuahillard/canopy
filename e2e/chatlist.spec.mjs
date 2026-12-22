@@ -44,6 +44,9 @@ const list = (page) => page.locator('nav[aria-label="Canopy"]');
 const batchOf = (key) => Math.floor(Number(key.split(':').pop().slice(1)) / 20);
 const rowCount = (page) => page.locator('nav[aria-label="Canopy"] [data-chat]').count();
 
+// These chats come in through hooks, as terminal chats do, so Recents shows them only with the Everywhere filter.
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('canopy.chatFilter', JSON.stringify({ everywhere: true }))));
+
 test('300 chats window in the one column, and the oldest is reachable by scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(base);

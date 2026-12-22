@@ -1,50 +1,63 @@
 # Canopy design
 
-Read this before any UI work. A surface that does not follow it fails review before merge.
+Read this before any UI work. A surface that does not follow it fails review before merge. Sources: web/src/tokens.css (sizes), web/src/ui/tokens.css (glass), and Josh's corrections C-8, C-31 and the 2026-12-22 "the liquid glass is basically non-existent" correction.
 
-Sources this file collects: docs/private/NOOK-BRIEF.md (2026-11-01, gitignored, so worktrees do not have it), web/src/tokens.css, web/src/ui/, and Josh's corrections C-8 and C-31.
+## 1. The look
 
-## The look
+Canopy is clear glass floating over a green field. Same black base as Library Nook, same hairline, same controls, same accent. No generic dark dashboard look; Josh called that AI slop.
 
-Canopy is a page of Library Nook, visually. Same black, same frosted glass, same hairline, same controls, same type rhythm, same accent. A Canopy screen beside a Library Nook screen reads as one app.
+- Three layers, back to front: field, glass, content. Nothing else carries a background.
+- The field is five soft blooms in Canopy hues (accent green top left, moss, amber, teal, one violet), brightest top left, drifting at 60 s or slower and still under reduce motion. Dense data pages (the Cloud agents page, picked by Josh on 2026-12-20 after twelve mock passes) use the same field with three tints (accent top left, violet bottom right, blue mid), no banner image, and the PageHeader title directly above the KPI row.
+- Glass must visibly change what is behind it. A surface you cannot see the field through is solid and breaks this file.
+- Buttons are glass: glass fill, hairline edge, lift and soft shadow on hover. Primary is accent-tinted glass. 32 px icon buttons with 16 px icons, 8 px radius on controls, toolbar controls on one center line.
+- Every menu, bar and list row matches the Settings rows: same height, icon box and label size. Segmented controls use a sliding pill. Page headers use a banner with an 80 px fade.
 
-- Frosted glass on every panel, card, menu, popover, sheet and bar. One hairline border.
-- 32 px icon buttons with 16 px icons. Toolbar controls on one center line. 8 px radius on controls.
-- The nav column and the chat list column are glass too, over the same colored field as the pages, never flat black.
-- Buttons are never a flat color block. At rest a button sits flush with the glass (glass fill, hairline edge). On hover it raises: lighter fill, a 1 px lift and a soft shadow so the label reads clearly. Primary buttons are accent-tinted glass with the same raise.
-- Segmented controls with a sliding pill. Page headers with a banner and an 80 px fade.
-- Every menu, bar and list row looks like the Settings rows: same height, same icon box, same label size.
-- No generic dark dashboard look. Josh called that AI slop.
+## 2. Glass numbers
 
-## Use the kit, not local CSS
+One recipe in web/src/ui/tokens.css. `--cg-pt` is fill opacity in percent, `--cg-bt` is blur in px, and `--cg-strength` (the Settings Glass to solid slider) scales both.
 
-- Components: `web/src/ui` exports Button, IconButton, Segmented, Panel, PageHeader, GlassOverlay, Menu, Shimmer, plus ContextMenu.
-- Glass classes (defined in web/src/ui/tokens.css): `glass`, `cg-glass`, `cg-glass-sm`, `nk-overlay` for modal sheets. A new surface class that needs glass is added to the glass selector list in ui/tokens.css, not given its own background.
-- Settings styles (web/src/settings/settings.css, imported globally): `st-row`, `st-input`, `st-tab`. Reuse them for rows, fields and tabs anywhere in the app.
+- Fill alpha by tier: chrome (nav, chat list, Agents panel) 0.34; chat bar 0.46; cards, panels, tiles and composer 0.42 to 0.44; menus and popovers 0.46 to 0.60; the Projects sheet and modal sheets 0.80, because they sit over text. Ceiling 0.82 anywhere.
+- Blur 30 px by default, 36 px for modal sheets, floor 16 px for every glass class. Saturate 190 percent.
+- Specular: top inset highlight of 0.5 white. Border: 1 px hairline at 0.16 white. Two drop shadows, one long and one close; menus raise one step above cards and sheets one more. Radius 12 px for cards.
+- Never solid: nav, chat list, Agents panel, chat bar, composer, cards, tiles, menus, popovers, Projects sheet, toasts, board columns, settings cards, the status bar. A new glass surface class is added to the glass selector list in ui/tokens.css, never given its own background.
+- May be solid: code blocks and tables in transcripts, the Solid setting at 100 (html.cg-solid), and prefers-reduced-transparency.
+- Kit: web/src/ui exports Button, IconButton, Segmented, Panel, PageHeader, GlassOverlay, Menu, Shimmer and ContextMenu. Glass classes are `glass`, `cg-glass`, `cg-glass-sm` and `nk-overlay` for modal sheets. Settings styles `st-row`, `st-input` and `st-tab` (web/src/settings/settings.css) serve rows, fields and tabs anywhere.
 
-## Sizes and color
+## 3. Chrome patterns
 
-- Sizes come from web/src/tokens.css. `npm --prefix web run check:tokens` fails new raw px values. Add a token first when a value is missing.
-- Font: IBM Plex Sans (bundled from @fontsource-variable/ibm-plex-sans) for all UI text, JetBrains Mono for code. Josh picked it on 2026-11-04 to replace Inter. Weights: regular 400, medium and semibold 450, bold 500 (--fw tokens in web/src/tokens.css). Josh found 600 too bold.
-- Text: page titles `--fs-page` 24, titles `--fs-title` 14, body `--fs-body` 13, meta `--fs-meta` 12.5, floor `--fs-floor` 11.5. Nothing smaller.
-- Primary text is never dimmer than #e0e0e0 in dark.
+- Chat bar (`aw-chat-head`): 52 px, one row. Title, then chips for folder, branch, account, the model that ran and live state. Share, star, panel toggle and a "..." menu sit on the right. Every older header action stays reachable from the menu.
+- Flat nav: no rails, indents or chevrons on any item. Projects is one flat item that opens a glass sheet over Recents with a search field, the project list and New project. Esc and click-away close it and focus returns to the Projects item.
+- Footer cluster: gear (Settings), help, an update dot when an update is ready, and the version. Each has a hover and focus label and an accessible name.
+- Handoff divider: one centered line with hairlines on both sides, a branch glyph and the text. The disclosure below stays subtle. It is never a chat bubble.
+- Charts on dense data pages follow the dataviz rules: thin marks, 2 px gaps, a legend for two or more series, `--cc-*` tokens for categories, never the status colors. Crews carry a 3 px left rule and a 16 percent wash; status pills are outlines with a 10 percent fill. Grid rows stretch so no card ends short.
+
+## 4. Type, color and sizes
+
+- Sizes come from web/src/tokens.css. `npm --prefix web run check:tokens` fails new raw px values; add a token first.
+- IBM Plex Sans (bundled from @fontsource-variable/ibm-plex-sans) for UI text, JetBrains Mono for code. Weights: regular 400, medium and semibold 450, bold 500 (--fw tokens). Josh found 600 too bold.
+- Scale: page titles `--fs-page` 24, titles `--fs-title` 14, body `--fs-body` 13, meta `--fs-meta` 12.5, KPI values `--fs-num-lg`. Floor `--fs-floor` 11.5 px; nothing smaller.
+- Contrast floor: primary text is never dimmer than #e0e0e0 in dark. When text sits on a bright bloom, raise the panel fill, not the font.
 - Logos keep their size, use the official mark (docs/LOGOS.md), and never sit in a boxed or filled background.
 
-## Dense data pages
+## 5. Check
 
-The Cloud agents page (2026-12-20) is the pattern for a page whose content is numbers, charts and a table. Josh picked it after twelve mock passes, so it overrides the dashboard line above for this kind of page only.
+- Screenshots at 1712x1000 and 2560x1440, dark, 100 percent, headless. Never open a window on Josh's desktop. Each screenshot in a report is a file:/// link with one line on what it shows.
+- `npm --prefix web run check:glass` loads the built app headless, and fails when a glass surface has no backdrop-filter, blur under the floor, or fill alpha above its maximum. It also fails when the selector lists in ui/tokens.css (recipe, cg-solid, @supports fallback, reduced transparency) differ, or when the block below differs from web/scripts/glass-spec.json. Change both in one diff. It runs in loop.yaml after check:tokens.
+- When Josh asks to match an app whose source is on disk (MonoCode: ~/Documents/Personal/monocode-ref), read it for behavior, write a behavior spec and build from the spec. Never copy its code, prompts or text.
 
-- Same glass cards and hairline, over the page field with three soft tints (accent top left, violet bottom right, blue mid). No banner image; the PageHeader title and subtitle sit directly above the KPI row.
-- One type scale: KPI values `--fs-num-lg` at `--fw-bold` in the series color, titles `--fs-title`, body `--fs-body`, meta `--fs-meta`. Bright text only for values, names and decisions.
-- Charts follow the dataviz rules: thin marks, 2 px gaps between fills, rounded only at the data end, a legend for two or more series, text in text tokens, one hue stepped by opacity for magnitude. Categorical series use the `--cc-*` chart tokens (validated on the dark surface), never the status colors.
-- Grid rows stretch and every card fills its cell. No card ends short of its row.
-- Crews carry a color on a 3 px left rule and a 16 percent wash; status lives in outline pills with a 10 percent fill.
-
-## Check
-
-- Screenshots at 1712x1000 and 2560x1440, dark, 100 percent, headless in WSL. Never open a window on Josh's desktop.
-- Each screenshot in a report is a file:/// link with one line on what it shows.
-
-## Reference apps
-
-When Josh asks to match another app whose source is on disk (MonoCode: ~/Documents/Personal/monocode-ref), read its source to learn its features and behavior, then write a behavior spec and build from the spec. Canopy's code is all Josh's: never copy code, prompts or other text from a reference app. The layout, look, motion and wording come from this file and Canopy's tokens, never from the reference app.
+```glass-spec
+{
+  "maxFillAlpha": 0.82,
+  "minBlurPx": 16,
+  "surfaces": [
+    { "selector": ".aw-nav", "maxFill": 0.40, "required": true },
+    { "selector": ".aw-list", "maxFill": 0.40 },
+    { "selector": ".aw-agents", "maxFill": 0.40, "required": true },
+    { "selector": ".aw-chat-head", "maxFill": 0.52, "required": true },
+    { "selector": ".aw-composer, .cg-composer", "maxFill": 0.50, "required": true },
+    { "selector": ".aw-proj-sheet", "maxFill": 0.82, "required": true },
+    { "selector": ".nk-panel", "maxFill": 0.50 },
+    { "selector": ".hm-tile", "maxFill": 0.50 }
+  ]
+}
+```

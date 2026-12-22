@@ -16,6 +16,8 @@ export interface LiveSessionInfo {
   cwd: string;
   host: string;            // defaults to the local machine when the server omits it
   model: string | null;
+  /** The model that actually answered last; can differ from `model` (an alias, a switch or a fallback). */
+  ranModel?: string | null;
   mode: PermissionMode | null;
   effort?: Effort | null;
   fast?: boolean;
@@ -47,7 +49,10 @@ export type SessionEvent =
   | { type: 'message_start'; ts: string; messageId?: string }
   | { type: 'permission_cancel'; ts: string; requestId: string }
   | { type: 'status'; ts: string; status: LiveStatus; busy: boolean }
-  | { type: 'title'; ts: string; title: string };
+  | { type: 'title'; ts: string; title: string }
+  | { type: 'handoff'; ts: string; from: HandoffSide; to: HandoffSide; brief?: string };
+
+export type HandoffSide = { model: string; account?: string };
 
 export type AttachmentMeta = { id: string; name: string; mime: string; size: number; kind: 'image' | 'file' };
 
@@ -102,6 +107,10 @@ export function normalizeEvent(raw: unknown): SessionEvent | null {
       return { type: 'status', ts, status: mapStatus(r.status), busy: !!r.busy };
     case 'title':
       return { type: 'title', ts, title: str(r.title) ?? '' };
+    case 'handoff': {
+      const side = (v: unknown): HandoffSide => { const o = (v && typeof v === 'object' ? v : {}) as Rec; return { model: str(o.model) ?? '', account: str(o.account) }; };
+      return { type: 'handoff', ts, from: side(r.from), to: side(r.to), brief: str(r.brief) };
+    }
     // The server keeps a queued message and runs it itself; thinking is not shown.
     case 'thinking':
     case 'thinking_delta':

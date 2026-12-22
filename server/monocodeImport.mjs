@@ -12,14 +12,13 @@ const MODES = { auto: "acceptEdits", "full-access": "bypassPermissions", supervi
 const WORK = [`${os.homedir()}/Work`, `${os.homedir()}/Desktop/Josh H Vault`];
 const under = (dir, cwd) => cwd === dir || cwd.startsWith(dir.replace(/\/+$/, "") + "/");
 
-const CLAUDE = { opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5", fable: "claude-fable-5-1" };
-
 function modelOf(m = "") {
   const [harness, name = ""] = m.split(":");
   if (harness === "cursor") return "composer-2.5";
   if (harness === "codex") return name;
   if (name.startsWith("claude-")) return name;
-  return CLAUDE[/^(opus|sonnet|haiku|fable)/.exec(name)?.[1]] ?? CLAUDE.opus;
+  if (/^(opus|sonnet|haiku|fable)-\d+-\d+$/.test(name)) return `claude-${name}`;
+  return /^(opus|sonnet|haiku|fable)/.exec(name)?.[1] ?? "opus";
 }
 
 function rootOf(cwd, { projects = [], dailyDesk }) {

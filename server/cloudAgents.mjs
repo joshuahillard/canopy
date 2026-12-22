@@ -105,20 +105,23 @@ export function createCloudAgents({ run = defaultRun, codexList = listCodexCloud
     } },
   ];
 
+  let settled = [];
+  const probe = async (p) => {
+    try { return { p, runs: await p.go(), note: null }; }
+    catch (e) {
+      const note = String(e.message || e).slice(0, 200);
+      const unsupported = p.source === "codex" && /^Sign in to Codex with ChatGPT/.test(note);
+      return { p, runs: [], note, failed: true, unsupported };
+    }
+  };
+  const assemble = () => ({
+    generatedAt: now(),
+    sources: settled.map(({ p, runs, note, failed, unsupported }) => ({ ...(unsupported ? { unsupported: true } : {}), source: p.source, label: p.label, reachable: !failed, note: failed ? note : `${runs.length} run${runs.length === 1 ? "" : "s"}` })),
+    runs: settled.flatMap((s) => s.runs).sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0)),
+  });
   async function build() {
-    const settled = await Promise.all(probes().map(async (p) => {
-      try { return { p, runs: await p.go(), note: null }; }
-      catch (e) {
-        const note = String(e.message || e).slice(0, 200);
-        const unsupported = p.source === "codex" && /^Sign in to Codex with ChatGPT/.test(note);
-        return { p, runs: [], note, failed: true, unsupported };
-      }
-    }));
-    return {
-      generatedAt: now(),
-      sources: settled.map(({ p, runs, note, failed, unsupported }) => ({ ...(unsupported ? { unsupported: true } : {}), source: p.source, label: p.label, reachable: !failed, note: failed ? note : `${runs.length} run${runs.length === 1 ? "" : "s"}` })),
-      runs: settled.flatMap((s) => s.runs).sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0)),
-    };
+    settled = await Promise.all(probes().map(probe));
+    return assemble();
   }
 
   return {
@@ -128,6 +131,17 @@ export function createCloudAgents({ run = defaultRun, codexList = listCodexCloud
         cached = build();
       }
       return cached;
+    },
+    /** Re-reads one source (a read-only listing) and swaps its result into the cached listing. */
+    async retry(source) {
+      await cached;
+      const p = probes().find((x) => x.source === source);
+      if (!p) return { ok: false, note: "unknown source" };
+      const r = await probe(p);
+      settled = settled.map((x) => (x.p.source === source ? r : x));
+      cached = Promise.resolve(assemble());
+      cachedAt = now();
+      return { ok: !r.failed, note: r.note };
     },
   };
 }

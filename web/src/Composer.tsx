@@ -11,18 +11,21 @@ import { SessionPickers } from './NewSession';
 import { useSlashPrompts } from './qol/SlashPrompts';
 import { useFileMentions } from './qol/FileMentions';
 import { ComposerDuck, useDuckColor } from './mascot/Duck';
-import { liveKey, transferSession, updateSession, type Effort, type LiveSessionInfo, type PermissionMode } from './api';
+import { transferSession, updateSession, type Effort, type LiveSessionInfo, type PermissionMode } from './api';
 import { contextWindowOf, engineOf } from './models';
 import { ContextMeter } from './ContextMeter';
 import { SendButton } from './SendButton';
 import { readSettings } from './Settings';
-import { hostLabel } from './machines';
+import { hostLabel, localHost } from './machines';
+import { openTerminal, resumeCommand } from './terminal/requests';
 import type { SessionHandle } from './useSession';
 
 export const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
 
-export function Composer({ liveId, cwd, host, info, handle, active, refresh, text, setText, textarea, mascot, busy }: {
+export function Composer({ liveId, cwd, host, info, handle, active, refresh, text, setText, textarea, mascot, busy, resume }: {
   cwd?: string; host?: string; mascot: boolean; busy: boolean;
+  /** The terminal chat's engine session, so it can be resumed in Canopy's terminal. */
+  resume?: { id: string; model: string | null };
   liveId: string | null; info: LiveSessionInfo | null; handle: SessionHandle; active: boolean; refresh: () => void;
   text: string; setText: (text: string) => void; textarea: RefObject<HTMLTextAreaElement | null>;
 }) {
@@ -78,7 +81,7 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
     window.addEventListener(COMMAND_EVENT, onCommand);
     return () => window.removeEventListener(COMMAND_EVENT, onCommand);
   }, [active]);
-  // A model from the same engine switches in place. Another engine or account hands the chat off: this chat stops and a new one picks up the conversation.
+  // A model from the same engine switches in place. Another engine or account hands the chat off: the same chat continues, and the new model gets a summary with your next message.
   const [askEnd, setAskEnd] = useState(false);
   const [askHandOff, setAskHandOff] = useState<{ model: string; account?: string } | null>(null);
   const openLiveId = useRef(liveId);
@@ -87,9 +90,9 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
     if (!liveId || saving) return;
     setSaving(true); setError('');
     try {
-      const { id } = await transferSession(liveId, { model: next.model || 'claude-opus-5-5', ...(next.account ? { account: next.account } : {}) });
+      await transferSession(liveId, { model: next.model || 'opus', ...(next.account ? { account: next.account } : {}) });
       if (openLiveId.current !== liveId) return;
-      window.dispatchEvent(new CustomEvent('canopy:open-chat', { detail: { key: liveKey(id), justCreated: true } }));
+      refresh();
     } catch (e) { setError(`Could not hand off: ${errorText(e)}`); }
     finally { setSaving(false); }
   };
@@ -107,7 +110,8 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
   if (!liveId) return <div className="pointer-events-none -mt-[120px] min-h-0 overflow-y-auto px-6 pb-4 pt-[132px]">
     <div className="cg-glass-sm pointer-events-auto relative mx-auto flex max-w-[var(--chat-col)] items-center gap-3 rounded-[var(--r-card)] px-3 py-2 text-[length:var(--fs-body)] text-text">
       {duckEl}
-      <p className="min-w-0 flex-1">Started in a terminal{host ? ` on ${hostLabel(host)}` : ''}, so Canopy can read this chat but not answer it. Answer it in that terminal, or continue in a new chat here.</p>
+      <p className="min-w-0 flex-1">Started in a terminal{host ? ` on ${hostLabel(host)}` : ''}, so Canopy can read this chat but not answer it. Resume it in Canopy's terminal, or continue in a new chat here.</p>
+      {resume && (!host || host === localHost()) && <Button onClick={() => openTerminal({ cwd, command: resumeCommand(resume) })}>Resume in terminal</Button>}
       <Button onClick={() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd } }))}>New chat here</Button>
     </div>
   </div>;
@@ -129,7 +133,7 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
         {slash.menu}{mentions.menu}
         {duckEl}
         <ComposerAttachments placement="inside" items={att.items} alert={att.alert} onRemove={att.remove} onRetry={att.retry} cursorImageWarning={engineOf(model) === 'cursor' && att.items.some((i) => i.kind === 'image' && i.state === 'ready')} />
-        <input ref={fileRef} type="file" className="sr-only" multiple onChange={(e) => { if (e.target.files?.length) void att.addFiles(e.target.files); e.target.value = ''; }} />
+        <input ref={fileRef} type="file" hidden multiple onChange={(e) => { if (e.target.files?.length) void att.addFiles(e.target.files); e.target.value = ''; }} />
         <textarea ref={textarea} data-composer {...mentions.props} {...mentions.aria} rows={2} value={text} onChange={(e) => setText(e.target.value)} onPaste={att.onPaste} aria-label="Message Canopy" disabled={ended} placeholder={ended ? 'This chat has ended.' : 'Message Canopy. / prompts, @ files'} {...slash.aria}
           onKeyDown={(e) => {
             if (composing(e.nativeEvent) || slash.onKeyDown(e) || mentions.onKeyDown(e)) return;
@@ -169,8 +173,8 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
         </div>
       </GlassOverlay>
       <GlassOverlay open={!!askHandOff} onClose={() => setAskHandOff(null)} labelledBy="handoff-title" className="p-4">
-        <h2 id="handoff-title" className="mb-2 text-[length:var(--fs-title)] font-medium">Switch and continue in a new chat?</h2>
-        <p className="mb-4 text-[length:var(--fs-body)] text-text">This chat stops{handle.busy ? ' mid-turn, because it is working right now' : ''}, and a new chat continues it with your choice.</p>
+        <h2 id="handoff-title" className="mb-2 text-[length:var(--fs-title)] font-medium">Switch and continue in this chat?</h2>
+        <p className="mb-4 text-[length:var(--fs-body)] text-text">This chat stays where it is. Your next message goes to the new model with a summary of the conversation so far.</p>
         <div className="flex justify-end gap-2">
           <Button onClick={() => setAskHandOff(null)}>Cancel</Button>
           <Button variant="primary" onClick={() => { const next = askHandOff; setAskHandOff(null); if (next) void handOff(next); }}>Switch</Button>

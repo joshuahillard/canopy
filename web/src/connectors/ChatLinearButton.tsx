@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ExternalLink, Pencil } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { Button } from '../ui';
 import { GlassOverlay } from '../ui/GlassOverlay';
 import { BrandLogo } from '../logos';
@@ -52,12 +52,8 @@ export function ChatLinearButton({ sessionKey, liveId, branch, messages, title }
     void request(`/api/sessions/${encodeURIComponent(liveId)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ linearIssue: { id, identifier, title, url } }) }).catch(() => { if (sentLinks.get(liveId) === id) sentLinks.delete(liveId); });
   }, [liveId, issue?.id]);
   if (!connected) return null;
-  const label = target ? `Comment on ${target.issue.identifier}` : 'Link a Linear issue';
   return <>
-    <Button variant="ghost" onClick={() => setOpen(target ? 'preview' : 'pick')} title={target ? `${target.issue.title} (${target.source === 'linked' ? 'linked' : `found from ${target.source}`})` : label} aria-label={label}>
-      <BrandLogo kind="linear" size={14} />{target && <span className="aw-hdr-label">{target.issue.identifier}</span>}
-    </Button>
-    {target && <button type="button" onClick={() => setOpen('pick')} title="Change Linear issue" aria-label="Change Linear issue" className="nk-icon-btn"><Pencil size={13} aria-hidden /></button>}
+    <button type="button" data-ghost="linear" onClick={() => setOpen(target ? 'preview' : 'pick')} />
     {open && <LinearDialog sessionKey={sessionKey} target={target?.issue} linked={linked} messages={messages} startPicking={open === 'pick'} onClose={() => setOpen(false)} />}
   </>;
 }

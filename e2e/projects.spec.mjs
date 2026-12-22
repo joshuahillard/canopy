@@ -49,14 +49,18 @@ test.afterAll(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-// The A1 sidebar starts with the Projects fold closed; these tests need the rows.
-test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem('canopy.navProjects', '1')); });
+// Project rows live in the Projects sheet; these tests open it after loading the page.
+const openSheet = async (page, url = base) => {
+  await page.goto(url);
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Projects' })).toBeVisible();
+};
 
 const main = (page) => page.getByRole('button', { name: new RegExp(`^${localProject.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) });
 const shot = async (page, name) => { if (process.env.PROJECTS_SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}-${process.env.PROJECTS_THEME ?? 'dark'}.png`) }); };
 
 test('machines are projects named after the PCs, with the folder and a globe for the remote one', async ({ page }) => {
-  await page.goto(base);
+  await openSheet(page);
   await expect(page.getByText('Projects', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('Machines', { exact: true })).toHaveCount(0);
   await expect(main(page)).toContainText('Library Nook');
@@ -67,13 +71,13 @@ test('machines are projects named after the PCs, with the folder and a globe for
 
 test('globe is gray when the remote PC is not connected', async ({ page }) => {
   streamOnline = false;
-  await page.goto(base);
+  await openSheet(page);
   await expect(page.getByRole('button', { name: /^Stream-PC/ }).getByTitle('Not connected')).toBeVisible();
   streamOnline = true;
 });
 
 test('rename and color from the right-click menu persist across reload', async ({ page }) => {
-  await page.goto(base);
+  await openSheet(page);
   await main(page).click({ button: 'right' });
   const menu = page.getByRole('dialog', { name: 'Project settings' });
   await expect(menu).toBeVisible();
@@ -90,14 +94,14 @@ test('rename and color from the right-click menu persist across reload', async (
   await page.getByRole('radio', { name: 'Teal' }).click();
   await expect(page.getByRole('radio', { name: 'Teal' })).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Escape');
-  await page.reload();
+  await openSheet(page, page.url());
   await expect(page.getByRole('button', { name: /^Home base/ })).toBeVisible();
   const saved = await (await fetch(`${base}/api/projects`)).json();
   expect(saved.projects.find((p) => p.isLocal)).toMatchObject({ name: 'Home base', color: 'teal' });
 });
 
 test('the more button opens the menu from the keyboard; remote reveal is disabled', async ({ page }) => {
-  await page.goto(base);
+  await openSheet(page);
   const row = page.locator('.aw-proj', { hasText: 'Stream-PC' });
   await row.getByRole('button', { name: 'Project settings for Stream-PC' }).focus();
   await page.keyboard.press('Enter');
@@ -109,7 +113,7 @@ test('the more button opens the menu from the keyboard; remote reveal is disable
 });
 
 test('logo upload replaces the folder icon', async ({ page }) => {
-  await page.goto(base);
+  await openSheet(page);
   await page.getByRole('button', { name: /^Home base/ }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Edit project' }).click();
   await page.getByLabel('Upload project logo').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: PNG });
@@ -118,7 +122,7 @@ test('logo upload replaces the folder icon', async ({ page }) => {
 });
 
 test('pin moves a project to the top; archive hides it and Restore brings it back', async ({ page }) => {
-  await page.goto(base);
+  await openSheet(page);
   await page.getByRole('button', { name: /^Stream-PC/ }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Pin project' }).click();
   await expect(page.locator('.aw-proj').first()).toContainText('Stream-PC');
@@ -126,13 +130,16 @@ test('pin moves a project to the top; archive hides it and Restore brings it bac
   await page.getByRole('menuitem', { name: 'Archive' }).click();
   await expect(page.getByRole('button', { name: /^Stream-PC/ })).toHaveCount(0);
   await page.goto(`${base}/?view=settings&section=archive`);
+  // Unarchive does not wait for the save, so the reload waits for it here.
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/api/projects'));
   await page.getByRole('button', { name: 'Unarchive' }).click();
-  await page.goto(base);
+  await saved;
+  await openSheet(page);
   await expect(page.getByRole('button', { name: /^Stream-PC/ })).toBeVisible();
 });
 
 test('delete asks first and leaves the folder alone', async ({ page }) => {
-  await page.goto(base);
+  await openSheet(page);
   await page.getByRole('button', { name: /^Stream-PC/ }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Delete' }).click();
   await expect(page.getByText('Files are not touched.')).toBeVisible();
@@ -142,10 +149,13 @@ test('delete asks first and leaves the folder alone', async ({ page }) => {
 });
 
 test('a project row opens its page with only the chats inside its folder, and Recents stays whole', async ({ page }) => {
-  await page.goto(base);
+  // These chats arrive by hook, so Recents shows them only with From: Everywhere.
+  await page.addInitScript(() => localStorage.setItem('canopy.chatFilter', JSON.stringify({ everywhere: true })));
+  await openSheet(page);
   const nav = page.getByRole('navigation', { name: 'Canopy' });
   await page.getByRole('button', { name: /^Home base/ }).click();
-  await expect(page.getByRole('button', { name: /^Home base/ })).toHaveAttribute('aria-current', 'page');
+  // Picking a project closes the sheet and marks the Projects item as the current page.
+  await expect(page.getByRole('button', { name: 'Projects', exact: true })).toHaveAttribute('aria-current', 'page');
   const list = page.getByTestId('project-page').getByRole('list', { name: 'Home base chats' });
   await expect(list.getByText('Inside folder chat')).toBeVisible();
   await expect(list.getByText('Plan the release')).toHaveCount(0);
@@ -155,25 +165,53 @@ test('a project row opens its page with only the chats inside its folder, and Re
   await expect(page.locator('.aw-proj', { hasText: 'Home base' }).getByRole('button', { name: /^(Collapse|Expand) Home base/ })).toHaveCount(0);
 });
 
-test('the Projects fold hides the project rows and the fold is remembered', async ({ page }) => {
-  await page.goto(base);
-  const fold = page.getByRole('button', { name: 'Projects', exact: true });
-  await expect(fold).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByRole('button', { name: /^Home base/ })).toBeVisible();
-  await fold.click();
-  await expect(fold).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByRole('button', { name: /^Home base/ })).toHaveCount(0);
-  await page.addInitScript(() => localStorage.removeItem('canopy.navProjects'));
-  await page.reload();
-  await expect(page.getByRole('button', { name: 'Projects', exact: true })).toHaveAttribute('aria-expanded', 'false');
-  await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  await expect(page.getByRole('button', { name: /^Home base/ })).toBeVisible();
+test('a topic project needs only a name and collects chats about it from any folder', async ({ page }) => {
+  const elsewhere = (name) => { fs.mkdirSync(path.join(dir, name), { recursive: true }); return path.join(dir, name).split(path.sep).join('/'); };
+  await hook('UserPromptSubmit', { session_id: 'zd-1', cwd: elsewhere('repo-one'), prompt: 'Draft the Zendesk macro for refunds' });
+  await hook('UserPromptSubmit', { session_id: 'zd-2', cwd: elsewhere('repo-two'), prompt: 'Why does this zendesk ticket bounce?' });
+  await hook('UserPromptSubmit', { session_id: 'zd-no', cwd: elsewhere('repo-two'), prompt: 'Tune the zendesky thing' });
+  await openSheet(page);
+  await page.getByRole('button', { name: 'New project' }).click();
+  const form = page.getByRole('dialog', { name: 'New project' });
+  await form.getByLabel('Project name').fill('Zendesk Self-Service');
+  await expect(form.getByLabel('Chats about')).toHaveValue('zendesk');
+  await form.getByRole('button', { name: 'Create project' }).click();
+  await expect(form).toBeHidden();
+  const list = page.getByTestId('project-page').getByRole('list', { name: 'Zendesk Self-Service chats' });
+  await expect(list.getByText('Draft the Zendesk macro for refunds')).toBeVisible();
+  await expect(list.getByText('Why does this zendesk ticket bounce?')).toBeVisible();
+  await expect(list.getByText('Tune the zendesky thing')).toHaveCount(0);
+  const saved = await (await fetch(`${base}/api/projects`)).json();
+  expect(saved.projects.find((p) => p.name === 'Zendesk Self-Service')).toMatchObject({ folder: null, topic: { keywords: ['zendesk'] } });
 });
 
-test('the New project row in the Projects fold creates a project; bad folders show the server message', async ({ page }) => {
+test('the Projects item opens a searchable sheet that Escape closes and returns focus from', async ({ page }) => {
+  await page.goto(base);
+  const item = page.getByRole('button', { name: 'Projects', exact: true });
+  await expect(item).toHaveAttribute('aria-haspopup', 'dialog');
+  await expect(item).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('button', { name: /^Home base/ })).toHaveCount(0);
+  await item.click();
+  await expect(item).toHaveAttribute('aria-expanded', 'true');
+  const search = page.getByLabel('Search projects');
+  await expect(search).toBeFocused();
+  await expect(page.getByRole('button', { name: /^Home base/ })).toBeVisible();
+  // Stream-PC is gone by now (the delete test); the topic test made Zendesk Self-Service.
+  await search.fill('zendesk');
+  await expect(page.getByRole('button', { name: /^Home base/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Zendesk Self-Service/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Projects' })).toHaveCount(0);
+  await expect(item).toBeFocused();
+  await item.click();
+  await page.mouse.click(900, 500);
+  await expect(page.getByRole('dialog', { name: 'Projects' })).toHaveCount(0);
+});
+
+test('the New project action in the Projects sheet creates a project; bad folders show the server message', async ({ page }) => {
   const made = path.join(dir, 'Side quest');
   fs.mkdirSync(made);
-  await page.goto(base);
+  await openSheet(page);
   const plus = page.getByRole('button', { name: 'New project' });
   await expect(plus).toContainText('New project');
   await plus.focus();
@@ -191,18 +229,20 @@ test('the New project row in the Projects fold creates a project; bad folders sh
   await form.getByPlaceholder(LOCAL_PATH_HINT).fill(made.split(path.sep).join('/'));
   await form.getByRole('button', { name: 'Create project' }).click();
   await expect(form).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Projects', exact: true })).toHaveAttribute('aria-current', 'page');
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
   const row = page.getByRole('button', { name: /^Side quest/ });
   await expect(row).toBeVisible();
   await expect(row).toHaveAttribute('aria-current', 'page');
   await shot(page, 'projects-after-create');
   const saved = await (await fetch(`${base}/api/projects`)).json();
   expect(saved.projects.find((p) => p.name === 'Side quest')).toMatchObject({ host: localName(), color: 'coral', folder: made.split(path.sep).join('/') });
-  await page.reload();
+  await openSheet(page, page.url());
   await expect(page.getByRole('button', { name: /^Side quest/ })).toBeVisible();
 });
 
 test('a remote project takes a typed path and rejects shell characters; Escape closes the form', async ({ page }) => {
-  await page.goto(base);
+  await openSheet(page);
   await page.getByRole('button', { name: 'New project' }).click();
   const form = page.getByRole('dialog', { name: 'New project' });
   await form.getByLabel('Project name').fill('Stage');
@@ -212,6 +252,8 @@ test('a remote project takes a typed path and rejects shell characters; Escape c
   await expect(form.getByRole('alert')).toContainText('characters a remote path cannot use');
   await form.getByPlaceholder('Absolute path on that machine').fill('C:/work/stage');
   await form.getByRole('button', { name: 'Create project' }).click();
+  await expect(form).toBeHidden();
+  await openSheet(page, page.url());
   await expect(page.getByRole('button', { name: /^Stage/ })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).click();
   await page.keyboard.press('Escape');
@@ -220,7 +262,7 @@ test('a remote project takes a typed path and rejects shell characters; Escape c
 
 test('a click inside the in-app folder browser keeps the New project form open', async ({ page }) => {
   await page.route('**/api/fs/pick', (route) => route.fulfill({ status: 500, body: '{}' }));
-  await page.goto(base);
+  await openSheet(page);
   await page.getByRole('button', { name: 'New project' }).click();
   const form = page.getByRole('dialog', { name: 'New project' });
   await form.getByRole('button', { name: 'Choose a folder' }).click();

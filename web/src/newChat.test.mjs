@@ -30,21 +30,21 @@ test('a Full access default in Settings applies to a new chat; a remembered Full
 test('a model from the installed CLI list survives as the remembered and the default model', () => {
   assert.equal(newChatChoices(loadFrom({ [REMEMBERED.model]: 'gpt-6.1-sol-mini' }), defaults).model, 'gpt-6.1-sol-mini');
   assert.equal(newChatChoices(loadFrom({}), { ...defaults, model: 'composer-3' }).model, 'composer-3');
-  assert.equal(newChatChoices(loadFrom({ [REMEMBERED.model]: 'claude-retired-1' }), defaults).model, 'claude-opus-5-5');
+  assert.equal(newChatChoices(loadFrom({ [REMEMBERED.model]: 'claude-retired-1' }), defaults).model, 'opus');
   store.set('canopy.settings', JSON.stringify({ sessions: { model: 'gpt-6.1-sol-mini' } }));
   assert.equal(readSettings().sessions.model, 'gpt-6.1-sol-mini');
   store.set('canopy.settings', JSON.stringify({ sessions: { model: 'claude-retired-1' } }));
-  assert.equal(readSettings().sessions.model, 'claude-opus-5-5');
+  assert.equal(readSettings().sessions.model, 'opus');
   store.clear();
 });
 
 test('changing a new chat default in Settings forgets the last chat choice for that default only', () => {
   const removed = [];
-  forgetChangedDefaults(defaults, { ...defaults, model: 'claude-sonnet-5-5', cwd: 'D:/other' }, (k) => removed.push(k));
+  forgetChangedDefaults(defaults, { ...defaults, model: 'sonnet', cwd: 'D:/other' }, (k) => removed.push(k));
   assert.deepEqual(removed.sort(), [REMEMBERED.cwd, REMEMBERED.model].sort());
-  const saved = { [REMEMBERED.cwd]: 'C:/last', [REMEMBERED.model]: 'claude-haiku-5-5' };
+  const saved = { [REMEMBERED.cwd]: 'C:/last', [REMEMBERED.model]: 'haiku' };
   for (const k of removed) delete saved[k];
-  assert.deepEqual(newChatChoices(loadFrom(saved), { ...defaults, model: 'claude-sonnet-5-5', cwd: 'D:/other' }), { cwd: 'D:/other', model: 'claude-sonnet-5-5', mode: 'acceptEdits' });
+  assert.deepEqual(newChatChoices(loadFrom(saved), { ...defaults, model: 'sonnet', cwd: 'D:/other' }), { cwd: 'D:/other', model: 'sonnet', mode: 'acceptEdits' });
 });
 
 test('the model picker marks models only another PC has as not usable here', () => {

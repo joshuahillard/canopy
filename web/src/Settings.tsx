@@ -61,7 +61,7 @@ export interface AppSettings {
 export const SETTINGS_KEY = 'canopy.settings';
 // Falls back to the agentwatch.settings key that old installs wrote.
 export const readSettingsRaw = (): string | null => localStorage.getItem(SETTINGS_KEY) ?? localStorage.getItem('agentwatch.settings');
-export const DEFAULT_SETTINGS: AppSettings = { textSize: 'default', sound: true, bindings: {}, sessions: { model: 'claude-opus-5-5', permissionMode: 'acceptEdits', cwd: '' }, theme: 'system' };
+export const DEFAULT_SETTINGS: AppSettings = { textSize: 'default', sound: true, bindings: {}, sessions: { model: 'opus', permissionMode: 'acceptEdits', cwd: '' }, theme: 'system' };
 
 /* fill carries white text at 4.5:1 or more; text is the accent as text on the black, textLight on the paper (4.5:1 on every surface, hover included). */
 const ACCENTS = [

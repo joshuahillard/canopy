@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { platform } from "./platform.mjs";
-import { readJson } from "./jsonFile.mjs";
+import { readJson, writeAtomic } from "./jsonFile.mjs";
 import { createInfraActions, fakeRunner, JOB_LABEL } from "./infraActions.mjs";
 
 const TTL = { dashboards: 600_000 };
@@ -10,6 +10,7 @@ const DEFAULT_TTL = 30_000;
 const NAMES = ["launchd", "dashboards", "lake", "datasets", "cloud"];
 const HISTORY_KINDS = new Set(["job", "lake"]);
 const MAX_RUNS = 14;
+const HISTORY_CAP = 50;
 
 // Each reader gets the deps it names plus its piece of the runtime config; readCloud shares the server's cloud agents cache.
 const PIECE = { launchd: (c) => ({ windowsTasks: c.windowsTasks }), dashboards: (c) => ({ config: c.dashboards }), datasets: (c) => ({ config: c.datasets }), lake: (c) => ({ file: c.lakeFile }) };
@@ -58,6 +59,13 @@ export function createInfraRoutes({ cloudAgents, sources = {}, now = Date.now, h
         if (e?.id) (history.get(e.id) ?? history.set(e.id, []).get(e.id)).push({ at: e.at, status: e.status });
       } catch { /* skip a torn line */ }
     }
+    // Compact: keep the newest HISTORY_CAP runs per item, in memory and on disk.
+    let trimmed = false;
+    for (const list of history.values()) if (list.length > HISTORY_CAP) { list.splice(0, list.length - HISTORY_CAP); trimmed = true; }
+    if (trimmed) {
+      const out = [...history].flatMap(([id, list]) => list.map((r) => JSON.stringify({ id, at: r.at, status: r.status })));
+      try { writeAtomic(historyFile, out.join("\n") + "\n"); } catch { /* the next start retries */ }
+    }
   })();
 
   async function noteHistory(cards) {
@@ -69,6 +77,7 @@ export function createInfraRoutes({ cloudAgents, sources = {}, now = Date.now, h
       const last = list.at(-1);
       if (last && last.at === c.lastRunAt && last.status === c.status) continue;
       list.push({ at: c.lastRunAt, status: c.status });
+      if (list.length > HISTORY_CAP) list.shift();
       lines.push(JSON.stringify({ id: c.id, at: c.lastRunAt, status: c.status }));
     }
     if (lines.length && historyFile) {

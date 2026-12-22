@@ -38,3 +38,21 @@ test('a project with no folder matches whole folder names, not part of one', () 
   assert.equal(inProject(at('/home/j/src', 'Dev'), dev), true);
   assert.equal(inProject(at('C:/Users/joshb/Documents/Library Nook'), { id: 'n', name: 'Library Nook' }), true);
 });
+
+test('a folderless topic project holds the chats filed under its name, on any machine', () => {
+  const topic = { id: 't', name: 'Zendesk Self-Service', host: 'MAIN-PC', sp: { folder: null, topic: { keywords: ['zendesk'] } } };
+  assert.equal(inProject({ ...row('/a', null), project: 'zendesk self-service' }, topic), true);
+  assert.equal(inProject({ ...row('/a', null), host: 'STREAM-PC', project: 'Zendesk Self-Service' }, topic), true);
+  assert.equal(inProject(row('/a', null), topic), false);
+});
+test('a chat filed under a topic project shows only there and the topic project is a move choice', async () => {
+  const { inOwnProject, projectChoices } = await import('./projectMatch.ts');
+  const vault = { id: 'v', name: 'Vault', host: 'MAC', sp: { folder: '/Users/j/Work/Vault' } };
+  const zen = { id: 'z', name: 'Zendesk Self-Service', host: 'MAC', sp: { folder: null, topic: { keywords: ['zendesk'] } } };
+  const all = [vault, zen];
+  const r = { host: 'MAC', project: 'Zendesk Self-Service', cwd: '/Users/j/Work/Vault', root: '/Users/j/Work/Vault' };
+  assert.equal(inOwnProject(r, zen, all), true);
+  assert.equal(inOwnProject(r, vault, all), false);
+  assert.equal(inOwnProject({ ...r, project: 'Vault' }, vault, all), true);
+  assert.deepEqual(projectChoices(all, 'MAC'), [{ name: 'Vault', folder: '/Users/j/Work/Vault' }, { name: 'Zendesk Self-Service', folder: null }]);
+});

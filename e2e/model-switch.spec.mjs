@@ -36,11 +36,11 @@ test('picking another Claude model in an open chat keeps the same chat', async (
   await page.getByRole('button', { name: /^Model: / }).click();
   const [patch] = await Promise.all([
     page.waitForRequest((r) => r.method() === 'PATCH' && r.url().includes('/api/sessions/')),
-    page.getByRole('dialog', { name: 'Choose a model' }).getByRole('option', { name: /Sonnet 5\.5/ }).click(),
+    page.getByRole('dialog', { name: 'Choose a model' }).getByRole('option', { name: /^Sonnet/ }).click(),
   ]);
-  expect(patch.postDataJSON()).toEqual({ model: 'claude-sonnet-5-5' });
+  expect(patch.postDataJSON()).toEqual({ model: 'sonnet' });
   await expect(page.getByRole('heading', { name: 'Switch and continue in a new chat?' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Model: Sonnet 5.5' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Model: Sonnet/ })).toBeVisible();
   expect(page.url()).toBe(chatUrl);
   expect(server.sessions.list()).toHaveLength(1);
 });

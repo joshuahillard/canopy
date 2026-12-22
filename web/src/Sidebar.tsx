@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { CheckCheck, Cloud, ChevronRight, Folder, Inbox, KanbanSquare, LayoutDashboard, LayoutGrid, LogOut, MessageSquare, MessagesSquare, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pin, Plus, RefreshCw, Search, Server, Settings, ShieldCheck, Trees, Users, Wind, type LucideIcon } from 'lucide-react';
+import { CheckCheck, Cloud, Folder, Inbox, KanbanSquare, LayoutDashboard, LogOut, MessageSquare, MessagesSquare, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pin, Plus, RefreshCw, Search, Server, Settings, ShieldCheck, Trees, Users, Wind, type LucideIcon } from 'lucide-react';
 import { TEAM, openAudit, signOut, useTeamMe } from './team';
 import { Button, IconButton } from './ui';
 import { useAutomations } from './automations/api';
@@ -35,11 +35,11 @@ import { openCustomers } from './customers/route';
 import { useAccountCount, useAccountOf } from './customers/accounts';
 import { useLoginTag } from './loginTag';
 import { seasonsNeedLook, useAttention } from './attention';
-import { useFold } from './canopies/CanopiesSection';
 import { hostColor, hostLabel, hostNames, localHost } from './machines';
 import { useMachines } from './useMachines';
-import { useProjects } from './projects/projects';
-import { ProjectRow } from './projects/ProjectRow';
+import { topicKey, useProjects } from './projects/projects';
+import { ProjectSheet } from './ProjectSheet';
+import { NavFooter } from './NavFooter';
 import { NewProject } from './projects/NewProject';
 import { MarkBadges, TagEditor } from './qol/MarkUI';
 import { allTags, markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
@@ -47,10 +47,10 @@ import { BulkBar, useChatSelection } from './qol/BulkBar';
 import { Toast, type ToastMessage } from './Toast';
 import { WindowedRows } from './WindowedRows';
 import { byLast } from './chatOrder';
-import { ChatFilterMenu, filterByLogin, loginChoices, NO_FILTER, type ChatFilter } from './ChatFilterMenu';
+import { ChatFilterMenu, filterByLogin, fromHere, loginChoices, NO_FILTER, type ChatFilter } from './ChatFilterMenu';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
-import { baseName, CHAT_FILTER_KEY, FILTER_KEY, inProject, isListed, machineReachLabel, mergeLive, projectChoices, projectTip, type Project, type Row, statusColor, statusLabel, useWorkspaceFolders, workingChats } from './sidebarRows';
-import { navCls, DeleteConfirm, HandoffConfirm, Menu, arrowNav } from './sidebarMenus';
+import { baseName, CHAT_FILTER_KEY, FILTER_KEY, inOwnProject, isListed, machineReachLabel, mergeLive, projectChoices, projectTip, type Project, type Row, statusColor, statusLabel, useWorkspaceFolders, workingChats } from './sidebarRows';
+import { DeleteConfirm, HandoffConfirm, Menu, arrowNav } from './sidebarMenus';
 
 const NO_AUTOMATIONS: Automation[] = [];
 export { isListed, workingChats, mergeLive, modelLabel } from './sidebarRows';
@@ -65,12 +65,13 @@ const APPS: { id: PageId; label: string; icon: LucideIcon; open: () => void }[] 
 ];
 
 /** One 32 px row of the flat column. In the icon rail it is an icon with an aria-label and a pip for its badge or dot. */
-function NavItem(p: { id: string; icon: LucideIcon; label: string; current: boolean; compact: boolean; onClick: () => void; badge?: number; dot?: boolean }) {
+function NavItem(p: { id: string; icon: LucideIcon; label: string; current: boolean; compact: boolean; onClick: () => void; badge?: number; dot?: boolean; dialog?: boolean; expanded?: boolean }) {
   const Icon = p.icon;
   const count = p.badge && p.badge > 0 ? p.badge : 0;
   return (
     <button type="button" data-nav data-nav-id={p.id} aria-current={p.current ? 'page' : undefined} title={p.label}
       aria-label={p.compact ? `${p.label}${count ? `, ${count}` : ''}${p.dot ? ', needs a look' : ''}` : undefined}
+      aria-haspopup={p.dialog ? 'dialog' : undefined} aria-expanded={p.dialog ? !!p.expanded : undefined}
       onClick={p.onClick} className={`aw-nav-row${p.compact ? ' aw-nav-icon' : ''}`}>
       <Icon size={16} aria-hidden />
       {p.compact ? (count > 0 || p.dot) && <span aria-hidden className={`aw-nav-pip${p.dot ? ' is-alert' : ''}`} /> : <>
@@ -78,17 +79,6 @@ function NavItem(p: { id: string; icon: LucideIcon; label: string; current: bool
         {count > 0 && <span className="aw-nav-badge" data-nav-badge={p.id}>{count}</span>}
         {p.dot && <span className="aw-nav-dot" data-nav-dot={p.id} role="img" aria-label="Needs a look" />}
       </>}
-    </button>
-  );
-}
-
-function FoldRow(p: { id: string; icon: LucideIcon; label: string; open: boolean; onToggle: () => void }) {
-  const Icon = p.icon;
-  return (
-    <button type="button" data-nav data-nav-fold={p.id} aria-expanded={p.open} onClick={p.onToggle} className="aw-nav-row">
-      <Icon size={16} aria-hidden />
-      <span className="aw-nav-label">{p.label}</span>
-      <span className="aw-nav-chev"><ChevronRight size={14} aria-hidden /></span>
     </button>
   );
 }
@@ -159,8 +149,7 @@ export function Sidebar(p: {
   // Roving tabindex: the chat list is one Tab stop, on the row last focused.
   const [rovingKey, setRovingKey] = useState<string | null>(null);
   const pendingFocus = useRef<string | null>(null);
-  const [projectsOpen, toggleProjects] = useFold('canopy.navProjects', true);
-  const [appsOpen, toggleApps] = useFold('canopy.navApps', true);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const automations = useAutomations()?.automations ?? NO_AUTOMATIONS;
   // A Canopy chat is keyed live:<id> until its first hook arrives; carry marks over to the hook key.
   useEffect(() => {
@@ -199,13 +188,16 @@ export function Sidebar(p: {
     .filter((r) => !deletedKeys[r.key] && (isListed(r, p.activeKey, listCtx) || !!marks[r.key]?.pinned))
     .map((r) => ({ ...r, ...projectOf[r.key], archived: mergeArchived(r.key, r.archived, archivedKeys) })), [merged, archivedKeys, deletedKeys, p.activeKey, marks, projectOf, listCtx]);
   // Headless runs are not chats: they never reach the list or the counts.
-  const rows = useMemo(() => all.filter((r) => !r.archived && !r.headless), [all]);
+  // A project holds all of its chats, wherever they started; Recents lists only Canopy's unless the filter says Everywhere.
+  const projectRows = useMemo(() => all.filter((r) => !r.archived && !r.headless), [all]);
+  const keep = (key: string) => key === p.activeKey || !!marks[key]?.pinned;
+  const rows = useMemo(() => projectRows.filter((r) => fromHere(r, chatFilter, keep)), [projectRows, chatFilter, p.activeKey, marks]);
   useEffect(() => {
     const markAll = () => markAllSeen(Object.fromEntries(all.map((r) => [r.key, r.last])));
     window.addEventListener(MARK_ALL_EVENT, markAll);
     return () => window.removeEventListener(MARK_ALL_EVENT, markAll);
   }, [all]);
-  const archived = useMemo(() => all.filter((r) => r.archived && !r.headless), [all]);
+  const archived = useMemo(() => all.filter((r) => r.archived && !r.headless && fromHere(r, chatFilter, keep)), [all, chatFilter, p.activeKey, marks]);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   // A file link in a chat that could not open says why here (markdown.tsx).
   useEffect(() => {
@@ -242,6 +234,8 @@ export function Sidebar(p: {
     return sps.filter((sp) => !sp.archived).map((sp) => ({ id: sp.id, name: sp.name, host: h, sp }));
   }).sort((a, b) => Number(!!b.sp?.pinned) - Number(!!a.sp?.pinned)) : [];
   const localFolder = (x: Project) => x.sp?.folders?.[localHost()] ?? (x.sp?.isLocal ? x.sp.folder : null) ?? null;
+  // A topic project has no folder; its page is keyed by its id.
+  const pageKey = (x: Project) => localFolder(x) ?? (x.sp?.topic ? topicKey(x.id) : null);
   // A project whose folder is a registered Foreman workspace is covered by Customers.
   const isWorkspace = useWorkspaceFolders(machineProjects.flatMap((x) => localFolder(x) ?? []));
   const navProjects = machineProjects.filter((x) => !isWorkspace(localFolder(x)));
@@ -272,18 +266,22 @@ export function Sidebar(p: {
   // One item is current at a time, and only when no Settings sheet covers the page.
   const cur = p.settingsOpen ? null : p.page;
   const pageFolder = useProjectRoute();
-  const pageOwner = pageFolder ? machineProjects.find((x) => localFolder(x) === pageFolder) : undefined;
+  const pageOwner = pageFolder ? machineProjects.find((x) => pageKey(x) === pageFolder) : undefined;
   const slash = (f: string) => f.split(String.fromCharCode(92)).join('/').replace(/\/+$/, '');
   // Automations run on this machine, so each sits under the project with the deepest local folder holding its cwd.
   const autosOf = (x: Project) => automations.filter((a) =>
     machineProjects.filter((q) => localFolder(q) && inFolder(a.cwd, localFolder(q))).sort((q, r) => localFolder(r)!.length - localFolder(q)!.length)[0] === x);
   useEffect(() => {
-    publishProjectPage(pageOwner ? { folder: pageFolder!, name: pageOwner.name, rows: rows.filter((r) => inProject(r, pageOwner)), automations: autosOf(pageOwner),
+    publishProjectPage(pageOwner ? { folder: pageFolder!, name: pageOwner.name, rows: projectRows.filter((r) => inOwnProject(r, pageOwner, machineProjects)), automations: autosOf(pageOwner),
       nested: machineProjects.flatMap((y) => { const f = localFolder(y); return f && y !== pageOwner && inFolder(f, pageFolder!) ? [slash(f).slice(slash(pageFolder!).length + 1)].filter(Boolean) : []; }) } : null);
   });
 
   // Folding the nav closes the New project form: the nav goes inert, but the portaled form would not.
-  useEffect(() => { if (p.navOpen === false) setNewProject(false); }, [p.navOpen]);
+  useEffect(() => { if (p.navOpen === false) { setNewProject(false); setSheetOpen(false); } }, [p.navOpen]);
+  const closeSheet = (refocus: boolean) => {
+    setSheetOpen(false);
+    if (refocus) requestAnimationFrame(() => navRef.current?.querySelector<HTMLElement>('[data-nav-id="projects"]')?.focus());
+  };
   const closeMenu = (refocus = true) => {
     const key = menuKey;
     setMenuKey(null);
@@ -379,9 +377,11 @@ export function Sidebar(p: {
     const isWorkingRow = heldKeys.has(r.key);
     const unread = !active && isUnread(seen, r.key, r.last, r.status);
     const step = isWorkingRow ? trayStep(r.tool, sessionsByKey.get(r.key)) : '';
-    const tip = [r.title, step, projectTip(r)].filter(Boolean).join('\n');
     const account = accountOf(r.cwd);
     const login = loginTag(r.account);
+    // Account, login and tags are metadata: they live in the hover tip, not on the row.
+    const meta = [account?.key, login && `#${login}`, ...(marks[r.key]?.tags ?? []).map((t) => `#${t}`)].filter(Boolean).join('  ');
+    const tip = [r.title, step, projectTip(r), meta].filter(Boolean).join('\n');
     return (
       <motion.div key={r.key} data-row={r.key} variants={rowVariants} initial="hidden" animate="shown" exit="exit" className="group relative"
           onFocus={() => setRovingKey(r.key)}
@@ -447,10 +447,6 @@ export function Sidebar(p: {
             </span>
             {(isWorkingRow || r.status === 'waiting' || r.status === 'stale') && <span className="sr-only">{statusLabel(isWorkingRow ? 'working' : r.status)}</span>}
             <MarkBadges chatKey={r.key} />
-            {(account || login) && <span className="aw-chat-chips">
-              {account && <span className="aw-chip" data-account-chip={account.key} title={account.key}>{account.key}</span>}
-              {login && <span className="aw-chip" data-login-tag={login}>#{login}</span>}
-            </span>}
           </button>
         )}
         {!TEAM && renaming !== r.key && (
@@ -563,32 +559,11 @@ export function Sidebar(p: {
               {item('inbox', Inbox, 'Inbox', () => openInbox(), { badge: attention.total })}
               {item('automations', RefreshCw, 'Seasons', openAutomations, { dot: seasonsNeedLook(automations) })}
               {accountCount !== null && item('customers', Users, 'Customers', () => openCustomers(), { badge: accountCount })}
-              {!navCompact && <>
-                <FoldRow id="projects" icon={Folder} label="Projects" open={projectsOpen} onToggle={toggleProjects} />
-                {projectsOpen && ready && (
-                  <div className="aw-nav-nest" data-nav-group="projects">
-                    {navProjects.map((x) => {
-                      const mine = rows.filter((r) => inProject(r, x));
-                      const f = localFolder(x);
-                      return x.sp && <ProjectRow key={x.id} project={x.sp} selected={cur === 'project' && !!f && f === pageFolder} folded={p.navOpen === false} online={online(x.host!)} editor={serverProjects.editor}
-                        fallbackColor={hostColor(x.host!)} count={mine.length} busy={mine.filter((r) => workingKeys.has(r.key)).length} className={navCls} onSelect={() => { if (f) openProjectPage(f); }} />;
-                    })}
-                    {serverProjects.available && <>
-                      <button type="button" data-nav data-nav-id="new-project" aria-haspopup="dialog" aria-expanded={newProject} onClick={() => setNewProject((o) => !o)} className="aw-nav-row">
-                        <Plus size={16} aria-hidden /><span className="aw-nav-label">New project</span>
-                      </button>
-                      {newProject && <NewProject onClose={() => setNewProject(false)} onCreated={(sp) => { const f = sp.folders?.[localHost()] ?? sp.folder; if (f) openProjectPage(f); }} />}
-                    </>}
-                  </div>
-                )}
-                <FoldRow id="apps" icon={LayoutGrid} label="Apps" open={appsOpen} onToggle={toggleApps} />
-              </>}
-              {(navCompact || appsOpen) && (
-                <div className={navCompact ? 'aw-nav-stack' : 'aw-nav-nest'} data-nav-group="apps">
-                  {item('dashboard', LayoutDashboard, 'Dashboard', p.onDashboard)}
-                  {APPS.map((a) => item(a.id, a.icon, a.label, a.open, a.id === 'infra' ? { badge: infraAttention.systems } : a.id === 'cloud' ? { badge: cloudAttention } : undefined))}
-                </div>
-              )}
+              {!navCompact && <NavItem id="projects" icon={Folder} label="Projects" current={cur === 'project'} compact={false} dialog expanded={sheetOpen} onClick={() => setSheetOpen((o) => !o)} />}
+              <div className="aw-nav-stack" data-nav-group="apps">
+                {item('dashboard', LayoutDashboard, 'Dashboard', p.onDashboard)}
+                {APPS.map((a) => item(a.id, a.icon, a.label, a.open, a.id === 'infra' ? { badge: infraAttention.systems } : a.id === 'cloud' ? { badge: cloudAttention } : undefined))}
+              </div>
             </>}
             {navCompact && activeRow && cur === 'chat' && (
               <button type="button" data-nav data-rail-chat={activeRow.key} aria-current="page" aria-label={`Current chat: ${activeRow.title}`} title={activeRow.title} onClick={() => p.onOpen(activeRow.key)} className="aw-nav-row aw-nav-icon">
@@ -598,7 +573,7 @@ export function Sidebar(p: {
           </div>
 
           {ready && !navCompact && (
-            <div className="px-3" data-nav-recents role="group" aria-label={heading}>
+            <div className={`px-3${sheetOpen ? ' invisible' : ''}`} data-nav-recents role="group" aria-label={heading}>
               <div className="aw-nav-recents">
                 <span>{heading}</span>
                 <span className="aw-nav-section-actions">
@@ -617,6 +592,18 @@ export function Sidebar(p: {
           )}
         </div>
 
+        {sheetOpen && ready && !navCompact && (
+          <ProjectSheet nav={navRef} editor={serverProjects.editor} onClose={closeSheet} newOpen={newProject}
+            onNew={serverProjects.available ? () => { setSheetOpen(false); setNewProject(true); } : undefined}
+            items={navProjects.flatMap((x) => {
+              const mine = projectRows.filter((r) => inOwnProject(r, x, machineProjects));
+              const f = pageKey(x);
+              return x.sp ? [{ project: x.sp, selected: cur === 'project' && !!f && f === pageFolder, online: online(x.host!), fallbackColor: hostColor(x.host!),
+                count: mine.length, busy: mine.filter((r) => workingKeys.has(r.key)).length, onSelect: () => { setSheetOpen(false); if (f) openProjectPage(f); } }] : [];
+            })} />
+        )}
+        {newProject && <NewProject anchor={() => navRef.current?.querySelector('[data-nav-id="projects"]') ?? null} onClose={(byKey) => { setNewProject(false); if (byKey) navRef.current?.querySelector<HTMLElement>('[data-nav-id="projects"]')?.focus(); }}
+          onCreated={(sp) => { const f = sp.folders?.[localHost()] ?? sp.folder ?? (sp.topic ? topicKey(sp.id) : null); if (f) openProjectPage(f); }} />}
         <BulkBar keys={bulk.selected} lastOf={(k) => all.find((r) => r.key === k)?.last ?? Date.now()} onClear={bulk.clear}
           onArchive={(keys) => {
             const hit = all.filter((r) => keys.includes(r.key));
@@ -624,21 +611,12 @@ export function Sidebar(p: {
             notify(hit.length === 1 ? 'Chat archived' : `${hit.length} chats archived`, () => { for (const r of hit) setArchived(r, false, true); });
           }} />
         {toast && <Toast toast={toast} onClose={() => setToast((t) => (t?.id === toast.id ? null : t))} />}
-        <div className={`mt-auto py-2 ${navCompact ? 'flex flex-col items-center gap-1 px-1' : 'px-3'}`}>
+        <div data-nav-footer className={`mt-auto py-2 ${navCompact ? 'flex flex-col items-center gap-1 px-1' : 'px-3'}`}>
           {navCompact ? (
             TEAM ? <IconButton icon={LogOut} label="Sign out" onClick={() => void signOut()} />
               : <IconButton icon={Settings} label="Settings" data-nav-id="settings" aria-current={p.settingsOpen ? 'page' : undefined} onClick={p.onSettings} />
           ) : (
-            <div className="aw-nav-profile" data-nav-profile>
-              <span className="aw-nav-avatar text-[length:var(--fs-chip)]" aria-hidden>{(me?.name || me?.email || 'Canopy').charAt(0).toUpperCase()}</span>
-              <span className="aw-nav-label min-w-0 leading-tight">
-                <span className="block truncate">{me?.name || me?.email || 'Canopy'}</span>
-                {TEAM && <span className="block text-[length:var(--fs-meta)] capitalize text-text-2">{me?.role ?? ''}</span>}
-              </span>
-              {!TEAM && p.footer}
-              {TEAM ? <IconButton icon={LogOut} label="Sign out" onClick={() => void signOut()} />
-                : <IconButton icon={Settings} label="Settings" data-nav-id="settings" aria-current={p.settingsOpen ? 'page' : undefined} onClick={p.onSettings} />}
-            </div>
+            <NavFooter settingsOpen={!!p.settingsOpen} onSettings={p.onSettings} status={p.footer} />
           )}
         </div>
     </nav>

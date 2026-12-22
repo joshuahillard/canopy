@@ -175,3 +175,19 @@ test("Codex with no ChatGPT sign-in is unavailable without a failed run", async 
   assert.deepEqual(card.runs, []);
   assert.equal(card.detail, `Cloud task status unavailable: ${diagnostic}`);
 });
+
+test("retry re-reads one source and swaps its result into the listing", async () => {
+  let fail = true;
+  const calls = [];
+  const gh = async (args) => { calls.push(args[0]); if (fail && args[0] === "run") throw new Error("gh: HTTP 502"); return args[0] === "api" ? commitsOut : ghOut; };
+  const a = make({ run: fake({ gh }).run });
+  const first = await a.list();
+  assert.equal(first.sources.find((s) => s.source === "github").reachable, false);
+  fail = false;
+  assert.deepEqual(await a.retry("github"), { ok: true, note: null });
+  const after = await a.list();
+  assert.equal(after.sources.find((s) => s.source === "github").reachable, true);
+  assert.ok(after.runs.some((r) => r.source === "github"));
+  assert.equal(after.sources.find((s) => s.source === "codex").reachable, true, "other sources are not re-read");
+  assert.deepEqual(await a.retry("nope"), { ok: false, note: "unknown source" });
+});

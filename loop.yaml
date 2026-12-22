@@ -3,4 +3,4 @@
 name: canopy
 gate:
   kind: command
-  run: "npm test && npm run test:web && npm run test:py && npm --prefix web run typecheck && npm --prefix web run check:tokens"
+  run: "npm test && npm run test:web && npm run test:py && npm --prefix web run typecheck && npm --prefix web run check:tokens && npm --prefix web run build && npm --prefix web run check:glass"

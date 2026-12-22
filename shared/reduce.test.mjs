@@ -549,7 +549,7 @@ test("workers stop for good: same-millisecond SubagentStop, the chat's SessionEn
 });
 
 test("live events keep a headless value the server corrected", () => {
-  const served = run([ev("UserPromptSubmit", { ts: at(0), prompt: "---\ntitle: note\n---" })]);
+  const served = run([ev("UserPromptSubmit", { ts: at(0), prompt: "---\nnode_id: n1\n---" })]);
   assert.equal(served.sessions["H:w"].headless, true);
   served.sessions["H:w"].headless = false;
   assert.equal(reduce(served, ev("PreToolUse", { ts: at(1), tool_name: "Read" })).sessions["H:w"].headless, false);
@@ -559,11 +559,29 @@ test("live events keep a headless value the server corrected", () => {
   assert.equal(run([ev("UserPromptSubmit", { ts: at(2), prompt: "/loop again" })], served).sessions["H:w"].headless, false);
 });
 
-test("macOS and bare Windows temp folders count as background runs", () => {
+test("macOS and bare Windows temp folders back up other evidence of a background run", () => {
   for (const cwd of ["/private/var/folders/ab/T/x", "/var/folders/ab/T", "C:\\Users\\j\\AppData\\Local\\Temp", "/tmp", "/private/tmp/x"]) {
-    assert.equal(run([ev("UserPromptSubmit", { cwd, prompt: "hi" })]).sessions["H:w"].headless, true, cwd);
+    assert.equal(run([ev("SessionStart", { cwd, source: "startup" }), ev("UserPromptSubmit", { cwd, prompt: "hi" })]).sessions["H:w"].headless, true, cwd);
+    assert.equal(run([ev("SessionStart", { cwd, source: "startup", model: "m" })]).sessions["H:w"].headless, true, `${cwd} before anyone types`);
+    assert.equal(run([ev("SessionStart", { cwd, source: "startup", model: "m" }), ev("UserPromptSubmit", { cwd, prompt: "hi" })]).sessions["H:w"].headless, false, `${cwd} typed chat`);
   }
   assert.equal(run([ev("UserPromptSubmit", { cwd: "/Users/j/Temporary", prompt: "hi" })]).sessions["H:w"].headless, false);
+});
+
+test("a late older event does not overwrite a newer model", () => {
+  const ses = run([ev("SessionStart", { ts: at(5), source: "startup", model: "new" }), ev("AssistantText", { ts: at(1), model: "old", text: "x" })]).sessions["H:w"];
+  assert.equal(ses.model, "new");
+  assert.equal(run([ev("AssistantText", { ts: at(1), model: "old", text: "x" }), ev("AssistantText", { ts: at(2), model: "newer", text: "y" })]).sessions["H:w"].model, "newer");
+});
+
+test("a resumed interactive terminal chat clears print once its entrypoint is cli; claude -p stays headless", () => {
+  const events = (entrypoint) => [ev("SessionStart", { ts: at(0), source: "startup", transcript_path: "/u/.claude/projects/-u/w.jsonl" }), ev("UserPromptSubmit", { ts: at(1), prompt: "carry on" }), ev("AssistantText", { ts: at(2), text: "ok", entrypoint })];
+  assert.equal(run(events("cli")).sessions["H:w"].headless, false);
+  assert.equal(run(events("sdk-cli")).sessions["H:w"].headless, true);
+});
+
+test("a prompt that opens with ordinary frontmatter is a chat", () => {
+  assert.equal(run([ev("UserPromptSubmit", { prompt: "---\ntitle: my note\n---\nsummarise this" })]).sessions["H:w"].headless, false);
 });
 
 test("a prompt in the same millisecond as SessionStart starts the turn; SessionEnd and waits at the latest time count", () => {

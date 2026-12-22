@@ -22,16 +22,30 @@ function scratchPath(p, scratchDirs) {
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+const countWord = (text, w) => text.match(new RegExp(`(?<![\\w])${escapeRe(w)}(?![\\w])`, "gi"))?.length ?? 0;
+
 function matchKnown(text, known) {
   let best = null;
   let bestN = 0;
   for (const k of known) {
     let n = 0;
-    for (const w of k.words) {
-      const hits = text.match(new RegExp(`(?<![\\w])${escapeRe(w)}(?![\\w])`, "gi"));
-      n += hits?.length ?? 0;
-    }
+    for (const w of k.words) n += countWord(text, w);
     if (n > bestN) { best = k; bestN = n; }
+  }
+  return best;
+}
+
+/** The topic project whose keywords appear most often as whole words in the text; `word` is its first matching keyword. */
+function matchTopic(text, known) {
+  let best = null;
+  for (const k of known) {
+    let n = 0;
+    let word = null;
+    for (const w of k.keywords ?? []) {
+      const c = countWord(text, w);
+      if (c) { n += c; word ??= w; }
+    }
+    if (n > (best?.n ?? 0)) best = { name: k.name, word, n };
   }
   return best;
 }
@@ -56,6 +70,10 @@ export function detectProject(s, ctx = {}) {
   // 1 override
   const ov = ctx.overrides?.[s.key];
   if (ov?.name) return { name: ov.name, root: ov.root ?? null, why: "moved by you", drop: false, feature };
+
+  // 1b topic projects: the chat's title, first ask or topic text names one of their keywords
+  const topic = matchTopic(`${s.title ?? ""}\n${(s.ask ?? "").trim().slice(0, 300)}\n${feature ?? ""}`, known);
+  if (topic) return { name: topic.name, root: null, why: `about ${topic.word}`, drop: false, feature };
 
   // 2 drop
   const cwd = s.cwd ? fwd(s.cwd) : "";
@@ -147,7 +165,7 @@ let memo = null;
 
 /** Projects a chat can be about: sidebar projects plus vault hub notes and project memory notes. Cached for 60 s. */
 export function knownProjects({ projects = [], vaultRoot = null, names = {}, now = Date.now(), home, scratch } = {}) {
-  const sig = JSON.stringify([projects.map((p) => [p.name, p.folder, p.host]), vaultRoot]);
+  const sig = JSON.stringify([projects.map((p) => [p.name, p.folder, p.host, p.topic?.keywords]), vaultRoot]);
   if (memo && memo.sig === sig && now - memo.at < 60_000) return memo.value;
   const byName = new Map();
   const add = (name, root, words) => {
@@ -159,6 +177,10 @@ export function knownProjects({ projects = [], vaultRoot = null, names = {}, now
     byName.set(id, e);
   };
   for (const p of projects) {
+    if (p.topic?.keywords?.length) {
+      add(p.name, null, []);
+      byName.get(p.name.toLowerCase()).keywords = p.topic.keywords;
+    }
     if (!p.folder) { add(p.name, null, []); continue; }
     const folder = fwd(p.folder);
     const root = repoRoot(folder) ?? folder;
@@ -195,7 +217,7 @@ export function knownProjects({ projects = [], vaultRoot = null, names = {}, now
       }
     } catch {}
   }
-  const value = [...byName.values()].map((e) => ({ name: e.name, root: e.root, words: [...e.words] }));
+  const value = [...byName.values()].map((e) => ({ name: e.name, root: e.root, words: [...e.words], ...(e.keywords && { keywords: e.keywords }) }));
   memo = { sig, at: now, value };
   return value;
 }

@@ -96,6 +96,16 @@ test("history survives a new instance reading the file", async () => {
   assert.equal(out.cards[0].runs.length, 1);
 });
 
+test("history is compacted on load to the newest 50 runs per item", async () => {
+  const r = rig({ sources: { launchd: async () => [job({ lastRunAt: 1000, status: "ok" })] } });
+  const id = job().id;
+  fs.writeFileSync(r.historyFile, Array.from({ length: 200 }, (_, i) => JSON.stringify({ id, at: i, status: "ok" })).join("\n") + "\n");
+  await r.get();
+  const lines = fs.readFileSync(r.historyFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  assert.equal(lines.filter((l) => l.id === id).length, 51, "50 kept plus the new run");
+  assert.equal(lines[0].at, 150);
+});
+
 test("POST gets 405", async () => {
   const r = rig();
   assert.equal((await r.get("POST")).code, 405);

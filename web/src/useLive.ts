@@ -237,7 +237,7 @@ export function useLive() {
   const state = useMemo(
     () => (scrubT !== null && replay.current ? replay.current.at(scrubT) : liveState),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [scrubT, liveState, loaded],
+    [scrubT, liveState, loaded, evVer],
   );
 
   return { state, ready, connected, live: scrubT === null, range, t: scrubT ?? range[1], setT, goLive, events, fetchEvents: loadEvents };

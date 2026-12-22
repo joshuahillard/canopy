@@ -11,9 +11,10 @@ import { stripCardLinks } from '../board/cardText';
 import { ago, statusColor, statusLabel } from '../sidebarRows';
 import { ownChats, useProjectPageData } from './pageData';
 import { ProjectAutomations } from './ProjectAutomations';
+import { isTopicKey } from './projects';
 
 type Tab = 'overview' | 'board' | 'files';
-const TABS: { id: Tab; label: string }[] = [{ id: 'overview', label: 'Overview' }, { id: 'board', label: 'Board' }, { id: 'files', label: 'Files' }];
+const ALL_TABS: { id: Tab; label: string }[] = [{ id: 'overview', label: 'Overview' }, { id: 'board', label: 'Board' }, { id: 'files', label: 'Files' }];
 const norm = (s: string) => s.toLowerCase().replace(/[\s_-]+/g, '');
 const baseOf = (p: string) => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? p;
 
@@ -32,6 +33,9 @@ function useRunIds() {
 /** One sidebar project's page. Mounted with key=folder, so the draft, tab and scroll of a previous project never carry over. */
 export function ProjectPage({ folder, onOpenChat }: { folder: string; onOpenChat: (key: string, justCreated?: boolean) => void }) {
   const data = useProjectPageData(folder);
+  // A topic project has no folder: no files tab, no folder in the header, and chats start from the main composer.
+  const topic = isTopicKey(folder);
+  const TABS = topic ? ALL_TABS.slice(0, 2) : ALL_TABS;
   const runIds = useRunIds();
   const [tab, setTab] = useState<Tab>('overview');
   const [text, setText] = useState('');
@@ -61,10 +65,10 @@ export function ProjectPage({ folder, onOpenChat }: { folder: string; onOpenChat
     <div className="cn-view relative flex min-h-0 min-w-0 flex-1 text-text" data-testid="project-page">
       <div className="dg-field-pin !absolute inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
       <div className="cn-main">
-        <div className="cn-bar"><h1 className="cn-title">{data.name}</h1><span className="cn-meta truncate" title={folder}>{folder}</span></div>
+        <div className="cn-bar"><h1 className="cn-title">{data.name}</h1>{!topic && <span className="cn-meta truncate" title={folder}>{folder}</span>}</div>
         <div className="cn-scroll">
           <ul className="cn-msgs" aria-label={`${data.name} chats`}>
-            {chats.length === 0 && <li className="cn-meta">No chats in this project yet. Type below to start one.</li>}
+            {chats.length === 0 && <li className="cn-meta">{topic ? 'No chats about this topic yet.' : 'No chats in this project yet. Type below to start one.'}</li>}
             {chats.map((r) => (
               <li key={r.key}><button type="button" className="cn-item" onClick={() => onOpenChat(r.key)}>
                 <span className="cn-item-top"><span className="truncate cn-text">{r.title}</span><span className="cn-meta">{ago(r.last, Date.now())}</span></span>
@@ -74,11 +78,11 @@ export function ProjectPage({ folder, onOpenChat }: { folder: string; onOpenChat
           </ul>
         </div>
         {error && <p role="alert" className="cn-error">{error}</p>}
-        <form className="cg-glass cn-composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+        {!topic && <form className="cg-glass cn-composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
           <textarea rows={1} value={text} placeholder={`New chat in ${data.name}`} aria-label={`New chat in ${data.name}`} onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !composing(e.nativeEvent)) { e.preventDefault(); void send(); } }} />
           <IconButton type="submit" icon={Send} label="Start chat" disabled={sending || !text.trim()} />
-        </form>
+        </form>}
       </div>
       <aside className="cn-aside" style={{ width: 360 }} aria-label={`${data.name} details`}>
         <div className="cn-panel">

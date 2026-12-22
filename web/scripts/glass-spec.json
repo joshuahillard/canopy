@@ -1,0 +1,14 @@
+{
+  "maxFillAlpha": 0.82,
+  "minBlurPx": 16,
+  "surfaces": [
+    { "selector": ".aw-nav", "maxFill": 0.40, "required": true },
+    { "selector": ".aw-list", "maxFill": 0.40 },
+    { "selector": ".aw-agents", "maxFill": 0.40, "required": true },
+    { "selector": ".aw-chat-head", "maxFill": 0.52, "required": true },
+    { "selector": ".aw-composer, .cg-composer", "maxFill": 0.50, "required": true },
+    { "selector": ".aw-proj-sheet", "maxFill": 0.82, "required": true },
+    { "selector": ".nk-panel", "maxFill": 0.50 },
+    { "selector": ".hm-tile", "maxFill": 0.50 }
+  ]
+}

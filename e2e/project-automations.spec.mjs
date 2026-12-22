@@ -45,10 +45,11 @@ test.afterAll(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-// The A1 sidebar starts with the Projects fold closed; a project row opens the project page.
-const seed = (page) => page.addInitScript(() => { localStorage.setItem('canopy.seeded', '1'); localStorage.setItem('canopy.navProjects', '1'); });
+// A project row in the Projects sheet opens the project page.
+const seed = (page) => page.addInitScript(() => { localStorage.setItem('canopy.seeded', '1'); });
 const openPage = async (page) => {
   await page.goto(base);
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
   await page.locator(`button[data-project="${localName()}"]`).click();
   const pp = page.getByTestId('project-page');
   await expect(pp).toBeVisible();

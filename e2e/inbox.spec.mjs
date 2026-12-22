@@ -10,6 +10,7 @@ import { createServer } from '../server/server.mjs';
 let dir, server, base;
 test.use({ viewport: { width: 1712, height: 1000 }, colorScheme: 'dark' });
 
+import { mockNotify, CLOUD_LIST } from './fixtures-notify.mjs';
 import { mockInbox, GITHUB_ITEMS, LINEAR_ITEMS, DETAILS, connector, status, at } from './fixtures-inbox.mjs';
 
 test.beforeAll(async () => {
@@ -152,4 +153,20 @@ test('Google shows today\'s meetings beside the mail, and the calendar switches 
   await expect(page.getByRole('article').getByRole('heading', { name: 'Customer call' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('radio', { name: 'Timeline' })).toBeChecked();
+});
+
+test('cloud approvals show in the Inbox default view and the sidebar badge equals its row count', async ({ page }) => {
+  await mockInbox(page);
+  await mockNotify(page, [], CLOUD_LIST);
+  await page.goto(`${base}/?view=inbox`);
+  const rows = page.getByLabel('Attention items').locator('[data-notif-row]');
+  await expect(rows).toHaveCount(3);
+  await expect(page.locator('[data-nav-badge="inbox"]')).toHaveText('3');
+  await expect(rows.first()).toContainText('Board hygiene audit');
+  await expect(rows.first()).toContainText('Approval waiting on Board hygiene audit');
+  await expect(page.getByLabel('Attention items').getByText('Usage at 62 percent')).toHaveCount(0);
+  await expect(page.getByRole('article').getByRole('button', { name: 'Open report' })).toBeVisible();
+  await page.getByRole('button', { name: 'Show FYI (1)' }).click();
+  await expect(rows).toHaveCount(4);
+  await expect(page.locator('[data-nav-badge="inbox"]')).toHaveText('3');
 });

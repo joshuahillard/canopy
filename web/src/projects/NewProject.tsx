@@ -6,18 +6,23 @@ import { OPEN_TRIGGER, usePlaced } from './ProjectRow';
 import { FolderPickButton } from '../FolderBrowser';
 import { isMac } from '../TitleBar';
 import { hostLabel, hostNames, localHost } from '../machines';
+import { nameKeywords, newProjectBody } from './projectForm';
 
-/** The form behind the + on the Projects heading: name, machine, folder and color. */
+/** The form behind the + on the Projects heading: name, chats about, machine, optional folder and color. */
 export function NewProject({ onClose, onCreated, anchor }: { onClose: (byKey?: boolean) => void; onCreated: (p: ServerProject) => void; anchor?: () => Element | null }) {
   const ref = useRef<HTMLFormElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const hostRef = useRef<HTMLSelectElement>(null);
   const folderRef = useRef<HTMLInputElement>(null);
+  const topicRef = useRef<HTMLInputElement>(null);
   usePlaced(ref, 12, anchor, undefined, !!anchor);
   const hosts = hostNames();
   const [name, setName] = useState('');
   const [host, setHost] = useState(localHost() || hosts[0] || '');
   const [folder, setFolder] = useState('');
+  // Follows the name's words until the field is typed in; a project with a folder matches by folder, so it starts blank.
+  const [about, setAbout] = useState<string | null>(null);
+  const chatsAbout = about ?? (folder.trim() ? '' : nameKeywords(name).join(', '));
   const [color, setColor] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [errorField, setErrorField] = useState<ProjectField | null>(null);
@@ -32,7 +37,7 @@ export function NewProject({ onClose, onCreated, anchor }: { onClose: (byKey?: b
 
   useEffect(() => {
     if (!error) return;
-    const target = { name: nameRef, host: hostRef, folder: folderRef, color: nameRef }[errorField ?? 'name'];
+    const target = { name: nameRef, host: hostRef, folder: folderRef, color: nameRef, topic: topicRef }[errorField ?? 'name'];
     target.current?.focus();
   }, [error, errorField]);
 
@@ -50,7 +55,7 @@ export function NewProject({ onClose, onCreated, anchor }: { onClose: (byKey?: b
     setBusy(true);
     setError('');
     setErrorField(null);
-    createProject({ name: name.trim(), host, folder: folder.trim(), color }).then(
+    createProject(newProjectBody({ name, host, folder, color, chatsAbout })).then(
       (p) => { onCreated(p); onClose(!!ref.current?.contains(document.activeElement)); },
       (err: unknown) => {
         if (err instanceof CreateProjectError) { setErrorField(err.field); setError(err.message); }
@@ -60,21 +65,25 @@ export function NewProject({ onClose, onCreated, anchor }: { onClose: (byKey?: b
     );
   };
   return (
-    <form ref={ref} role="dialog" aria-label="New project" onSubmit={submit} className="glass aw-proj-menu aw-proj-new">
+    <form ref={ref} role="dialog" aria-label="New project" onSubmit={submit} className="glass aw-proj-menu aw-proj-form">
       <label>Project name
         <input ref={nameRef} type="text" value={name} maxLength={60} required onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label>Chats about
+        <input ref={topicRef} type="text" value={chatsAbout} spellCheck={false} placeholder="zendesk, macros" onChange={(e) => setAbout(e.target.value)} />
+        <small>Comma-separated words. A chat that mentions one lands in this project.</small>
       </label>
       <label>Machine
         <select ref={hostRef} value={host} onChange={(e) => setHost(e.target.value)}>
           {hosts.map((h) => <option key={h} value={h}>{hostLabel(h)}{h === localHost() ? ' (this PC)' : ''}</option>)}
         </select>
       </label>
-      <label>Folder
+      <label>Folder (optional)
         <span className="flex items-center gap-1">
-          <input ref={folderRef} type="text" value={folder} required spellCheck={false} placeholder={local ? (isMac() ? '/Users/you/Developer/project' : 'C:/Users/you/project') : 'Absolute path on that machine'} onChange={(e) => setFolder(e.target.value)} />
+          <input ref={folderRef} type="text" value={folder} spellCheck={false} placeholder={local ? (isMac() ? '/Users/you/Developer/project' : 'C:/Users/you/project') : 'Absolute path on that machine'} onChange={(e) => setFolder(e.target.value)} />
           {local && <FolderPickButton start={folder} onChoose={setFolder} />}
         </span>
-        <small>{local ? 'Must be an existing folder on this PC.' : 'Typed as an absolute path; it is not checked until a chat runs there.'}</small>
+        <small>{local ? 'Leave blank for a topic project. A folder must exist on this PC.' : 'Typed as an absolute path; it is not checked until a chat runs there.'}</small>
       </label>
       <div className="aw-proj-sec">
         Color
@@ -88,7 +97,7 @@ export function NewProject({ onClose, onCreated, anchor }: { onClose: (byKey?: b
       {error && <p role="alert" className="aw-proj-error">{error}</p>}
       <div className="aw-proj-actions justify-end">
         <button type="button" className="aw-proj-small" onClick={() => onClose(true)}>Cancel</button>
-        <button type="submit" className="aw-proj-small aw-proj-primary" disabled={busy || !name.trim() || !folder.trim()}>Create project</button>
+        <button type="submit" className="aw-proj-small aw-proj-primary" disabled={busy || !name.trim()}>Create project</button>
       </div>
     </form>
   );

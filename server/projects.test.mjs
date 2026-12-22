@@ -446,3 +446,26 @@ test("foreman-accounts answers only for a registered workspace root and lists fo
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("POST makes a folderless topic project from a name alone, keeps it across reload, and checks keywords", async () => {
+  const r = await rig();
+  const v = await (await post(r, { name: "Zendesk Self-Service", host: "MAIN-PC" })).json();
+  const made = v.projects.find((p) => p.name === "Zendesk Self-Service");
+  assert.deepEqual([made.folder, made.color, made.topic], [null, null, { keywords: ["zendesk", "self", "service"] }]);
+  const own = await (await post(r, { name: "Tickets", host: "MAIN-PC", topic: { keywords: [" Zendesk ", "zendesk", "ZD"] } })).json();
+  assert.deepEqual(own.projects.find((p) => p.name === "Tickets").topic, { keywords: ["Zendesk", "ZD"] });
+  const again = createProjects({ file: path.join(r.dir, "projects.json"), setup: { get: () => ({ machines }) } }).view();
+  assert.deepEqual(again.projects.find((p) => p.name === "Tickets").topic.keywords, ["Zendesk", "ZD"]);
+  for (const topic of [{ keywords: "zendesk" }, { keywords: [3] }, { keywords: ["x".repeat(41)] }, []]) assert.equal((await post(r, { name: "Bad", host: "MAIN-PC", topic })).status, 400);
+  const nofolder = await post(r, { name: "No", host: "MAIN-PC", folder: "relative" });
+  assert.match((await nofolder.json()).error, /^folder /);
+  r.close();
+});
+
+test("an old projects.json entry with no topic loads unchanged", async () => {
+  const r = await rig();
+  fs.writeFileSync(path.join(r.dir, "projects.json"), JSON.stringify({ version: 1, projects: [{ id: "p-old", host: "MAIN-PC", name: "Old", folder: null, color: null, logo: null, logoRev: 0, pinned: false, archived: false, deleted: false }] }));
+  const v = createProjects({ file: path.join(r.dir, "projects.json"), setup: { get: () => ({ machines }) } }).view();
+  assert.equal(v.projects.find((p) => p.id === "p-old").topic, undefined);
+  r.close();
+});

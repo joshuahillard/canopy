@@ -39,5 +39,9 @@ export function cloudFixture() {
     { agent: 'fde-digest', at: Date.now() - 5 * DAY, kind: 'gap', line: 'gap on Monday, found by cloud-health-check' },
   ];
   const outputs = [{ path: '20 Outputs/Daily Agenda/Daily-Agenda.md', agent: 'morning-agenda', at: today(12, 45) }];
-  return { generatedAt: Date.now(), vault: '/tmp/vault', ok: true, crews, agents, needs, runs, problems, outputs };
+  const handled = [
+    { key: 'source:codex', label: 'Codex cloud tasks', state: 'fixed', at: today(12, 50), line: 'Retried 2 times, fixed' },
+    { key: 'source:cursor', label: 'Cursor cloud agents', state: 'needs-josh', at: today(12, 40), line: 'Needs you: Needs a sign-in, key or permission from you' },
+  ];
+  return { generatedAt: Date.now(), vault: '/tmp/vault', ok: true, crews, agents, needs, runs, problems, outputs, handled };
 }

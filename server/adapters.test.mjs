@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildCodexArgs, codexConfig, createCodexParser, cliCommand } from "./codexAdapter.mjs";
-import { userMessage } from "./claudeAdapter.mjs";
+import { parseLine, userMessage } from "./claudeAdapter.mjs";
 import { buildCursorArgs, createCursorParser } from "./cursorAdapter.mjs";
 import { engineOf, validModel, buildSpawnArgs, SESSION_MODES } from "./claudeAdapter.mjs";
 import { createSessionManager } from "./sessions.mjs";
@@ -24,6 +24,15 @@ test("engineOf routes by prefix", () => {
 test("validModel accepts discovered ids and rejects bad ones", () => {
   for (const ok of ["gpt-7", "o3", "composer-3", "grok-5-fast", "claude-opus-9[1m]"]) assert.equal(validModel(ok), true, ok);
   for (const bad of ["", 5, null, undefined, "gpt 6", "gpt-6;rm", "gpt-6/x", "llama-3", "claude-$x"]) assert.equal(validModel(bad), false, String(bad));
+});
+
+test("Claude family aliases are valid and an answering turn reports its model", () => {
+  for (const m of ["opus", "fable", "sonnet", "haiku", "opus[1m]"]) assert.ok(validModel(m), m);
+  assert.ok(!validModel("Opus"));
+  const line = (rec) => parseLine(JSON.stringify(rec)).filter((e) => e.type === "model");
+  assert.deepEqual(line({ type: "assistant", message: { model: "claude-opus-5-6", content: [] } }), [{ type: "model", model: "claude-opus-5-6" }]);
+  assert.deepEqual(line({ type: "assistant", parent_tool_use_id: "t1", message: { model: "claude-haiku-5-5", content: [] } }), []);
+  assert.deepEqual(line({ type: "assistant", message: { model: "<synthetic>", content: [] } }), []);
 });
 
 test("codex args include image flags", () => {

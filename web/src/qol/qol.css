@@ -7,13 +7,7 @@
   100% { box-shadow: 0 0 0 0 transparent; background-color: transparent; }
 }
 .aw-jump-flash { animation: aw-jump-flash 2.4s ease-out 1; border-radius: var(--radius-m); }
-.aw-tag { --tag-h: 205; display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 999px; font-size: var(--fs-meta); line-height: 1; white-space: nowrap;
-  color: oklch(0.82 0.09 var(--tag-h)); background: oklch(0.82 0.09 var(--tag-h) / 0.12); box-shadow: inset 0 0 0 1px oklch(0.82 0.09 var(--tag-h) / 0.22); }
-button.aw-tag { cursor: pointer; transition: background-color var(--ease), box-shadow var(--ease); }
-button.aw-tag:hover { background: oklch(0.82 0.09 var(--tag-h) / 0.2); }
-button.aw-tag[data-pressed] { background: oklch(0.82 0.09 var(--tag-h) / 0.28); box-shadow: inset 0 0 0 1px oklch(0.82 0.09 var(--tag-h) / 0.6); }
 .aw-tag-dot { --tag-h: 205; width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; background: oklch(0.75 0.12 var(--tag-h)); }
-:root[data-theme="light"] .aw-tag { color: oklch(0.45 0.12 var(--tag-h)); background: oklch(0.6 0.12 var(--tag-h) / 0.12); }
 .nk-icon-btn.aw-starred { color: var(--waiting); }
 .nk-icon-btn.aw-starred svg { fill: currentColor; }
 /* Tailwind does not emit bg-[var(--bg)], so the chat list drawer at tablet width was see-through. */
@@ -72,6 +66,12 @@ fieldset:disabled .st-sw { filter: grayscale(1); opacity: 0.55; }
 /* Chat header: Files and Share keep their words while the header has room, then fall back to the icon (the name stays on the button). */
 .aw-chat-head { container-type: inline-size; }
 @container (max-width: 600px) { .aw-chat-head .aw-hdr-label { display: none; } }
+/* Chips drop from the right as the bar narrows; the title truncates first. */
+@container (max-width: 940px) { .aw-chat-head .aw-chip-state { display: none; } }
+@container (max-width: 840px) { .aw-chat-head .aw-chip-model { display: none; } }
+@container (max-width: 740px) { .aw-chat-head .aw-chip-account { display: none; } }
+@container (max-width: 640px) { .aw-chat-head .aw-chip-branch { display: none; } }
+@container (max-width: 540px) { .aw-chat-head .aw-chip-folder { display: none; } }
 /* Chat header facts: a dot in the gap between two facts; a dot that would start a wrapped line is clipped. */
 .aw-facts { overflow-x: clip; }
 .aw-facts > * + *::before { content: "·" / ""; display: inline-block; width: 12px; margin-left: -12px; text-align: center; color: var(--text-3); }
@@ -81,5 +81,5 @@ fieldset:disabled .st-sw { filter: grayscale(1); opacity: 0.55; }
 .nk-overlay.aw-prompts-dialog { width: min(640px, calc(100vw - 24px)); }
 @media (prefers-reduced-motion: reduce) {
   .aw-toast, .aw-reconnect, .aw-tour, .aw-findbar, .aw-away, .aw-bulkbar, .aw-jump-flash { animation: none; }
-  .aw-tour-ring, button.aw-tag { transition: none; }
+  .aw-tour-ring { transition: none; }
 }

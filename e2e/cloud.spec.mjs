@@ -61,7 +61,9 @@ test('kpis, charts, latest run, queue, crews, fleet and bottom row render from t
   await expect(page.locator('.cl-fleet tbody tr')).toHaveCount(f.agents.length);
   await expect(page.locator('.cl-fleet tbody tr').first()).toContainText('Needs you');
   await expect(page.locator('.cl-fleet .cl-spark-sm')).toHaveCount(f.agents.length);
-  await expect(page.locator('.cl-bottom .cl-prob')).toHaveCount(f.problems.length);
+  await expect(page.locator('.cl-bottom .cl-prob')).toHaveCount(f.problems.length + f.handled.length);
+  await expect(page.locator('.cl-bottom [data-handled="fixed"]')).toContainText('Retried 2 times, fixed');
+  await expect(page.locator('.cl-bottom [data-handled="needs-josh"]')).toContainText('Needs you');
   await expect(page.locator('.cl-bottom .cl-chip')).toContainText('Board hygiene audit · 1 retry');
   await expect(page.locator('.cl-tree-f').first()).toContainText('20 Outputs/Cloud');
   await checks(page);
@@ -105,7 +107,6 @@ test('opening Cloud agents from Customers leaves Customers', async ({ page }) =>
   await page.route('**/api/cloud-fleet', (route) => route.fulfill({ json: cloudFixture() }));
   await page.goto(`${base}/?view=customers`);
   const cloud = page.locator('[data-nav-id="cloud"]');
-  if (!(await cloud.isVisible())) await page.getByRole('button', { name: 'Apps' }).click();
   await cloud.click();
   await expect(page.getByRole('heading', { name: 'Cloud agents', level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/view=cloud/);

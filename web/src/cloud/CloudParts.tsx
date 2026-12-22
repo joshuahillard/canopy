@@ -160,7 +160,13 @@ export function Bottom({ fleet, now }: { fleet: CloudFleet; now: number }) {
           <div><div className="cl-t">Problems and retries</div><div className="cl-s">{probs.length} {probs.length === 1 ? 'problem' : 'problems'} · {retries.reduce((n, a) => n + a.retries, 0)} retries in 7 days</div></div>
           {probs.length > 8 && <Button onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${probs.length}`}</Button>}
         </div>
-        {!probs.length && <p className="cl-s">No problems logged.</p>}
+        {(fleet.handled ?? []).map((h) => (
+          <div className="cl-prob" key={h.key} data-handled={h.state}>
+            <span className="cl-prob-a">{h.label}</span><span className="cl-prob-t">{ago(h.at, now)}</span>
+            <span className={`cl-kind ${h.state}`}>{h.state === 'fixed' ? 'Fixed' : h.state === 'trying' ? 'Retrying' : 'Needs you'}</span><span className="cl-prob-l" title={h.line}>{h.line}</span>
+          </div>
+        ))}
+        {!probs.length && !fleet.handled?.length && <p className="cl-s">No problems logged.</p>}
         {(all ? probs : probs.slice(0, 8)).map((p, i) => (
           <div className="cl-prob" key={i}>
             <span className="cl-prob-a">{name(p.agent)}</span><span className="cl-prob-t">{ago(p.at, now)}</span>

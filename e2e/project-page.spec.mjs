@@ -71,11 +71,11 @@ test.afterAll(async () => {
 });
 
 const openProject = async (page, name) => {
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
   await page.locator(`button[title^="${name}:"]`).click();
   await expect(page.getByTestId('project-page').getByRole('heading', { name })).toBeVisible();
 };
-// The A1 sidebar starts with the Projects fold closed, so the project rows need it open.
-const start = async (page) => { await page.addInitScript(() => { localStorage.setItem('canopy.seeded', '1'); localStorage.setItem('canopy.navProjects', '1'); }); await page.goto(base); };
+const start = async (page) => { await page.addInitScript(() => { localStorage.setItem('canopy.seeded', '1'); }); await page.goto(base); };
 const tab = (page, name) => page.getByTestId('project-page').getByRole('tab', { name }).click();
 
 test('each project page lists its own chats (a parent includes nested projects), newest first, and not automation run chats', async ({ page }) => {

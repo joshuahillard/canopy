@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { AttachmentMeta, LiveSessionInfo, OutboundMessage, SessionEvent, SessionTokens } from './api';
+import type { AttachmentMeta, HandoffSide, LiveSessionInfo, OutboundMessage, SessionEvent, SessionTokens } from './api';
 import { answerPermission, listEvents, listSessions, listTitles, normalizeEvent, unwrapFrame, openSessionSocket, sendMessage, stopSession, sharedPollStore } from './api';
 import type { HookEvent, Session } from './shared';
 import { useChatMarks, withMarkTitles } from './qol/chatMarks';
@@ -71,7 +71,7 @@ export function useSessionHistory(session: Session | null, live: boolean): Sessi
       } catch (error) {
         if (controller.signal.aborted) return;
         failed = true;
-        setHistory(previous => ({ ...previous, error: errMsg(error) }));
+        setHistory(previous => ({ ...previous, loading: false, error: errMsg(error) }));
       } finally {
         pending = false;
         if ((liveRef.current || full || failed) && !controller.signal.aborted) timer = setTimeout(load, full ? 0 : 10_000);
@@ -93,7 +93,8 @@ export type ChatItem =
   | { kind: 'assistant'; key: string; ts: string; text: string; streaming: boolean }
   | { kind: 'tool'; key: string; ts: string; id: string; name: string; input: unknown; result: { content: string; isError: boolean } | null; permission?: ToolPermission }
   | { kind: 'result'; key: string; ts: string; isError: boolean; text?: string; costUsd?: number; durationMs?: number; tokens?: SessionTokens; model?: string; contextTokens?: number; contextWindow?: number }
-  | { kind: 'error'; key: string; ts: string; message: string };
+  | { kind: 'error'; key: string; ts: string; message: string }
+  | { kind: 'handoff'; key: string; ts: string; from: HandoffSide; to: HandoffSide; brief?: string };
 
 export type ToolPermission = { requestId: string; toolName: string; input: unknown; reason?: string; state: 'pending' | 'allowed' | 'denied' | 'cancelled' };
 
@@ -412,6 +413,9 @@ export function useSession(id: string | null): SessionHandle {
           st.pending = null;
           break;
         }
+        case 'handoff':
+          items.push({ kind: 'handoff', key: nextKey(), ts: ev.ts, from: ev.from, to: ev.to, brief: ev.brief });
+          break;
         case 'error':
           stopStreaming(items);
           items.push({ kind: 'error', key: nextKey(), ts: ev.ts, message: ev.message });
@@ -480,7 +484,7 @@ export function useSession(id: string | null): SessionHandle {
         let frame: unknown;
         try { frame = JSON.parse(String(m.data)); } catch { return; }
         const replay = (frame as { type?: string } | null)?.type === 'replay';
-        const rawEvents = unwrapFrame(frame);
+        const rawEvents = unwrapFrame(frame).filter((raw) => { const s = seqOf(raw); return replay || s === undefined || !received.has(s); });
         for (const raw of rawEvents) {
           const seq = seqOf(raw);
           if (seq === undefined) continue;

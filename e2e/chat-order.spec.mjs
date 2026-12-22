@@ -35,6 +35,9 @@ test.afterAll(async () => {
 
 const order = (page) => page.locator('[data-chat]').evaluateAll((els) => els.map((e) => e.getAttribute('data-chat').split(':').pop()));
 
+// These chats come in through hooks, as terminal chats do, so Recents shows them only with the Everywhere filter.
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('canopy.chatFilter', JSON.stringify({ everywhere: true }))));
+
 test('the list is newest first, and activity on an older chat moves it to the top', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(`${base}/?view=home`);
@@ -64,8 +67,8 @@ for (const [name, width, mac] of [['docked', 1600, false], ['docked on Mac', 160
     const menu = page.getByRole('menu', { name: 'Filter chats' });
     await expect(menu).toBeVisible();
     await menu.getByRole('menuitemcheckbox', { name: 'Idle' }).click();
-    await expect(filter).toHaveAttribute('aria-label', 'Filter chats, 1 on');
-    await expect(filter.getByText('1', { exact: true })).toBeVisible();
+    await expect(filter).toHaveAttribute('aria-label', 'Filter chats, 2 on'); // the stage just picked plus Everywhere
+    await expect(filter.getByText('2', { exact: true })).toBeVisible();
   });
 }
 

@@ -7,7 +7,8 @@ import { CanopyMark } from '../CanopyMark';
 import { ConnectorIcon } from '../connectors/ConnectorIcon';
 import { SignInPanel, useSignIn } from '../connectors/useSignIn';
 import { Markdown, markdownStyles } from '../markdown';
-import { firstLine, isNewer, nextAppUpdate, visibleHarness, whatsNew } from './logic';
+import { UPDATE_OPEN_EVENT, useAppUpdate } from './useAppUpdate';
+import { firstLine, nextAppUpdate, visibleHarness, whatsNew } from './logic';
 import type { AppUpdateState } from './logic';
 
 declare global {
@@ -22,7 +23,6 @@ const OLD_KEYS = ['canopy.pendingUpdate', 'canopy.updatedTo', 'canopy.updatedFro
 const DISMISS_KEY = 'canopy.updateDismissed';
 const HARNESS_DISMISS_KEY = 'canopy.harnessDismissed';
 const readDismissed = (): string[] => { try { const v = JSON.parse(localStorage.getItem(HARNESS_DISMISS_KEY) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
-const CHECK_MS = 10 * 60 * 1000;
 const STALL_MS = 120_000;
 
 async function runHarnessUpdate(id: string): Promise<RowState> {
@@ -90,27 +90,10 @@ function HarnessCard() {
 }
 
 function AppUpdateCard({ current }: { current: string }) {
-  const [doc, setDoc] = useState<{ version: string; notes?: string } | null>(null);
+  const { doc, needsSignIn, recheck } = useAppUpdate(current);
   const [state, setState] = useState<AppUpdateState>({ status: 'idle' });
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const [needsSignIn, setNeedsSignIn] = useState(false);
-  const check = useRef<() => Promise<void>>(async () => undefined);
-  useEffect(() => {
-    let live = true;
-    check.current = async () => {
-      const d = await fetch('api/shell-update/latest.json').then(r => (r.status === 200 ? r.json() : null)).catch(() => null);
-      if (!live) return;
-      if (typeof d?.version === 'string' && isNewer(d.version, current)) { setDoc(d); setNeedsSignIn(false); return; }
-      const st = await fetch('api/shell-update/status').then(r => (r.ok ? r.json() : null)).catch(() => null);
-      if (live) setNeedsSignIn(st?.state === 'needs-sign-in');
-    };
-    const run = () => void check.current();
-    run();
-    const iv = setInterval(run, CHECK_MS);
-    window.addEventListener('focus', run);
-    return () => { live = false; clearInterval(iv); window.removeEventListener('focus', run); };
-  }, [current]);
-  const si = useSignIn('github', () => void check.current());
+  const si = useSignIn('github', recheck);
   useEffect(() => {
     // The shell reports a failed download or install right away instead of waiting for the stall timer.
     const failed = () => { clearTimeout(timer.current); setState(s => nextAppUpdate(s, 'timeout')); };
@@ -124,6 +107,11 @@ function AppUpdateCard({ current }: { current: string }) {
     window.location.assign('/__canopy/update');
   }, []);
   const [dismissed, setDismissed] = useState(() => { try { return sessionStorage.getItem(DISMISS_KEY) === '1'; } catch { return false; } });
+  useEffect(() => {
+    const reopen = () => { try { sessionStorage.removeItem(DISMISS_KEY); } catch { /* storage blocked */ } setDismissed(false); };
+    window.addEventListener(UPDATE_OPEN_EVENT, reopen);
+    return () => window.removeEventListener(UPDATE_OPEN_EVENT, reopen);
+  }, []);
   const dismissX = (
     <button type="button" className="up-x up-corner" aria-label="Dismiss update notification" onClick={() => { try { sessionStorage.setItem(DISMISS_KEY, '1'); } catch { /* storage blocked */ } setDismissed(true); }}><X size={14} /></button>
   );

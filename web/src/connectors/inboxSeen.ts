@@ -93,9 +93,6 @@ export const isInboxItemUnseen = (seen: InboxSeenState | null, item: Pick<InboxI
   return stamp == null || (Date.parse(item.updatedAt) || 0) > stamp;
 };
 
-export const unseenInboxItems = (seen: InboxSeenState | null, items: InboxItem[]) =>
-  items.filter((i) => isInboxItemUnseen(seen, i));
-
 export function useInboxSeen(): InboxSeenState | null {
   return useSyncExternalStore(
     (f) => { subs.add(f); void ensureLoaded(); return () => { subs.delete(f); }; },

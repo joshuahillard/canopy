@@ -45,6 +45,9 @@ test.beforeAll(async () => {
   await server.flush();
 });
 
+// A shell outlives its page, so each test starts with none.
+test.afterEach(() => { for (const t of [...server.terminals]) t.kill(); });
+
 test.afterAll(async () => {
   await server.flush();
   server.closeClients();
@@ -104,6 +107,82 @@ test('terminal runs a real shell command', async ({ page }) => {
   const rows = page.locator('.xterm-rows');
   // The typed command line and the echoed output both contain the marker.
   await expect.poll(async () => ((await rows.innerText()).match(/canopy-e2e-ok/g) || []).length, { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
+});
+
+const typed = async (page, text) => {
+  await page.getByTestId('terminal-view').click();
+  await page.keyboard.type(text);
+  await page.keyboard.press('Enter');
+};
+const screen = (page) => page.locator('.xterm-rows').innerText();
+
+test('an open-terminal request opens the panel in its folder and runs its command', async ({ page }) => {
+  await openChat(page);
+  await expect(page.getByTestId('terminal-panel')).toBeHidden();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'canopy-term-cwd-'));
+  await page.evaluate((cwd) => window.dispatchEvent(new CustomEvent('canopy:open-terminal', { detail: { cwd, command: 'echo ran-$((20+22)); pwd' } })), dir);
+  await expect(page.getByTestId('terminal-panel')).toBeVisible();
+  await expect.poll(async () => (await screen(page)).includes('ran-42'), { timeout: 15_000 }).toBe(true);
+  expect((await screen(page)).replace(/\s+/g, '')).toContain(dir.replace(/\s+/g, ''));
+  await expect(page.getByTestId('terminal-tab')).toHaveCount(1);
+  // The same folder without a command focuses the tab instead of adding one.
+  await page.evaluate((cwd) => window.dispatchEvent(new CustomEvent('canopy:open-terminal', { detail: { cwd } })), dir);
+  await expect(page.getByTestId('terminal-tab')).toHaveCount(1);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('the terminal takes focus when opened, and the shortcut toggles it', async ({ page }) => {
+  await openChat(page);
+  await page.keyboard.press('Meta+Alt+t');
+  await expect(page.getByTestId('terminal-panel')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest('.xterm') !== null), { timeout: 15_000 }).toBe(true);
+  await page.keyboard.press('Meta+Alt+t');
+  await expect(page.getByTestId('terminal-panel')).toBeHidden();
+});
+
+test('a reload keeps the shell and what it printed; hiding keeps it alive', async ({ page }) => {
+  test.skip(process.platform === 'win32', 'PowerShell has no export');
+  await openChat(page);
+  await openTerminal(page);
+  await expect.poll(() => server.terminals.size, { timeout: 15_000 }).toBe(1);
+  await typed(page, 'export KEPT=still-here; echo mark-$KEPT');
+  await expect.poll(async () => (await screen(page)).includes('mark-still-here'), { timeout: 15_000 }).toBe(true);
+  await page.getByLabel('Close terminal panel').click();
+  await expect(page.getByTestId('terminal-panel')).toBeHidden();
+  expect(server.terminals.size).toBe(1);
+  await page.reload();
+  await expect(page.getByTestId('status-bar')).toBeVisible();
+  await openTerminal(page);
+  await expect.poll(async () => (await screen(page)).includes('mark-still-here'), { timeout: 15_000 }).toBe(true);
+  await typed(page, 'echo back-$KEPT');
+  await expect.poll(async () => (await screen(page)).includes('back-still-here'), { timeout: 15_000 }).toBe(true);
+  expect(server.terminals.size).toBe(1);
+});
+
+test('Ctrl-C stops a running command, and exit shows the status', async ({ page }) => {
+  await openChat(page);
+  await openTerminal(page);
+  await expect.poll(() => server.terminals.size, { timeout: 15_000 }).toBe(1);
+  await typed(page, 'sleep 60');
+  await wait(500);
+  await page.keyboard.press('Control+c');
+  await typed(page, 'echo alive-after-c');
+  await expect.poll(async () => ((await screen(page)).match(/alive-after-c/g) || []).length, { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
+  await typed(page, 'exit 7');
+  await expect.poll(async () => (await screen(page)).includes('process exited with code 7'), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => server.terminals.size, { timeout: 15_000 }).toBe(0);
+});
+
+test('terminal fits the panel at 2560x1440 and resizes the shell with it', async ({ page }) => {
+  test.skip(process.platform === 'win32', 'PowerShell has no stty');
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await openChat(page);
+  await openTerminal(page);
+  await expect.poll(() => server.terminals.size, { timeout: 15_000 }).toBe(1);
+  await typed(page, 'stty size');
+  const box = await page.getByTestId('terminal-view').boundingBox();
+  expect(box.width).toBeGreaterThan(1800);
+  await expect.poll(async () => { const m = (await screen(page)).match(/^(\d+) (\d+)$/m); return m ? Number(m[2]) : 0; }, { timeout: 15_000 }).toBeGreaterThan(200);
 });
 
 test('add and close terminal tabs track server terminals', async ({ page }) => {

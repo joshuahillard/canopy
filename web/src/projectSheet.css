@@ -1,0 +1,7 @@
+/* projectSheet: owned by the liquid glass refresh build. The frosted material comes from the shared glass list. */
+.aw-proj-sheet { position: absolute; left: var(--space-2); right: var(--space-2); z-index: 30; min-height: var(--proj-sheet-min-h); display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); border-radius: var(--r-card); }
+.aw-proj-sheet-search { display: flex; align-items: center; gap: var(--space-2); height: var(--control-h-lg); padding: 0 var(--space-2); border: 1px solid var(--glass-edge); border-radius: var(--r-control); background: var(--glass-fill); color: var(--text-2); }
+.aw-proj-sheet-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--text-primary); font-size: var(--fs-body); }
+.aw-proj-sheet-search:focus-within { border-color: var(--accent-text); }
+.aw-proj-sheet-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--nav-gap); }
+.aw-proj-sheet-new { flex: none; }

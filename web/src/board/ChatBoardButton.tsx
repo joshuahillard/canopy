@@ -30,7 +30,7 @@ export function ChatBoardButton({ sessionKey, title }: { sessionKey: string; tit
   if (!vault.path || !vault.ok) return null;
   return (
     <span className="bd-chatbtn">
-      <IconButton icon={KanbanSquare} label="Add to board" disabled={busy} onClick={() => void add()} />
+      <IconButton icon={KanbanSquare} label="Add to board" data-ghost="board" disabled={busy} onClick={() => void add()} />
       {(done || error) && (
         <span className="bd-chatbtn-note glass" role="status">
           {done ? <>Added to <button type="button" className="bd-chatbtn-link" onClick={() => openBoard(done.path)}>{done.title}</button></> : error}
