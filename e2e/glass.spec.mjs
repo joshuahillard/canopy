@@ -57,3 +57,14 @@ test('the Settings sheet grows on a wide screen and the rail opens without a foc
   const outline = await page.getByRole('tab', { selected: true }).evaluate((el) => getComputedStyle(el).outlineStyle);
   expect(outline).toBe('none');
 });
+
+test('the Agents panel and chat bar get backdrop blur at default and none at Solid', async ({ page }) => {
+  await page.goto(`${base}/`);
+  await page.evaluate(() => {
+    for (const c of ['aw-agents', 'aw-chat-head']) { const el = document.createElement('div'); el.className = c; el.id = `probe-${c}`; document.body.append(el); }
+  });
+  const filters = () => page.evaluate(() => ['aw-agents', 'aw-chat-head'].map((c) => getComputedStyle(document.getElementById(`probe-${c}`)).backdropFilter));
+  for (const f of await filters()) expect(f).not.toBe('none');
+  await page.evaluate(() => document.documentElement.classList.add('cg-solid'));
+  for (const f of await filters()) expect(f).toBe('none');
+});

@@ -18,7 +18,7 @@ test('an admin starts a chat on a repo and sees it in the audit log', async ({ p
   await expect(page.getByText('Claude · https://github.com/acme/payments-api · Pod running')).toBeVisible();
   await expect(page.getByText('The session cookie was set without Secure. I fixed it and the auth tests pass.', { exact: true })).toBeVisible();
   await expect(page.getByText('Alice Admin')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Chat actions' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Chat actions', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Audit' }).click();
   await expect(page.getByText('session.start').first()).toBeVisible();
 });

@@ -84,8 +84,8 @@ for (const [width, height] of [[1712, 1000], [2560, 1440]]) {
     for (const group of ['Northwind', 'Globex', 'No Canopy']) await expect(list(page).getByRole('region', { name: group, exact: true })).toBeVisible();
     await expect(list(page).getByRole('region', { name: 'No Canopy' }).getByRole('button', { name: 'Open loose check' })).toBeVisible();
     await expect(page.getByText('Summarize Globex tickets each morning.')).toBeVisible();
-    await expect(page.getByText('Cloud agents')).toHaveCount(0);
-    await expect(page.getByText('Cloud agent')).toHaveCount(0);
+    await expect(page.locator('#main').getByText('Cloud agents')).toHaveCount(0);
+    await expect(page.locator('#main').getByText('Cloud agent')).toHaveCount(0);
   });
 
   test(`the canopy filter in the URL narrows the list at ${width}x${height}`, async ({ page }) => {

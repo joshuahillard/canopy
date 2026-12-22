@@ -1,11 +1,11 @@
 import { Shimmer } from './ui/Shimmer';
-import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { ArrowDown, FileDiff, Network, Pencil, Pin, Star, Users } from 'lucide-react';
+import { ArrowDown } from 'lucide-react';
 import type { Session, State } from './shared';
-import { Button, IconButton } from './ui';
+import { Button } from './ui';
 import { useReducedMotionLive } from './ui/motion';
-import { liveIdFromKey, liveKey, updateSession, type AttachmentMeta, type LiveSessionInfo, type LiveStatus } from './api';
+import { liveIdFromKey, liveKey, type AttachmentMeta, type LiveSessionInfo, type LiveStatus } from './api';
 import { UserAttachments } from './UserAttachments';
 import { ENGINES, engineOf } from './models';
 import { TEAM } from './team';
@@ -17,21 +17,21 @@ import { useLiveSessions, useSession, useSessionHistory, useTitles, type ChatIte
 import { Markdown, markdownStyles } from './markdown';
 import { openChatTitle } from './chatTitle';
 import { ChatActions } from './chatActions';
+import { ChatHeader, liveState } from './ChatHeader';
+import { resolveStatusModel } from './statusbar/resolveSession';
 import { ChatLinearButton } from './connectors/ChatLinearButton';
 import { RecapCard } from './canopy/ChatRecap';
 import { LeafDrift, usePageVisible } from './LeafDrift';
 import { chatTotals } from './numbers';
 import { useMessageJump } from './qol/useJump';
 import { messageLink } from './qol/search';
-import { setMark, useChatMarks } from './qol/chatMarks';
 import { markSeen } from './qol/unread';
 import { loadDraft, saveDraft } from './qol/drafts';
-import { ExportMenu } from './qol/ExportMenu';
 import { FilesPanel } from './qol/FilesPanel';
 import { sessionHasFileEdits } from './qol/fileChanges';
 import { FindBar } from './qol/FindBar';
 import { stepTurn } from './qol/turns';
-import type { ExportMeta, ExportRow } from './qol/exportChat';
+import type { ExportRow } from './qol/exportChat';
 import { localHost } from './machines';
 
 import { conversationRows, placeRuns, stepLabel, type Row, type ToolRow } from './chatRows';
@@ -39,9 +39,8 @@ import { liftLiveRuns, type Block } from './liveRun';
 import { workingWorkerIds } from './FlowPanel';
 import { HandoffRow } from './HandoffRow';
 import { Grow, PendingAsks, Settle, ToolRun, WorkingLeaves } from './ChatSteps';
-import { useAccountOf } from './customers/accounts';
 import { AccountStrip } from './customers/AccountStrip';
-import { Composer, errorText } from './Composer';
+import { Composer } from './Composer';
 
 export { stepLabel };
 
@@ -74,64 +73,6 @@ const teamMeta = (info: LiveSessionInfo) => [
   ENGINES.find((e) => e.id === engineOf(info.model))?.label, (info.cwd.length > 60 ? `${info.cwd.slice(0, 57)}...` : info.cwd) || 'No repository', POD[info.status] ?? 'Pod running',
   `Started ${new Date(info.created).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`,
 ].filter(Boolean).join(' · ');
-
-// Header buttons draw their own focus ring so it shows on the glass pill, the Files, Share and Canopy buttons included.
-const HEADER_FOCUS = '.aw-chat-head .nk-btn:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); border-radius: var(--radius-s); } .aw-chat-head .nk-btn:focus-visible::before { outline: none; }';
-
-function Header({ cwd, title, loading, liveId, chatKey, canopyOpen, onToggleCanopy, onUpdated, exportData, onFiles, extra, meta }: {
-  extra?: ReactNode; meta?: string; cwd?: string | null;
-  title: string; loading: boolean; liveId: string | null; chatKey?: string; canopyOpen?: boolean; onToggleCanopy?: () => void; onUpdated: () => void;
-  exportData: () => { meta: ExportMeta; rows: ExportRow[] }; onFiles?: () => void;
-}) {
-  const account = useAccountOf()(cwd);
-  const mark = useChatMarks()[chatKey ?? ''] ?? {};
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(title);
-  const [savedTitle, setSavedTitle] = useState(title);
-  const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
-  useEffect(() => { setSavedTitle(title); }, [title]);
-  const head = useRef<HTMLElement>(null);
-  const wasEditing = useRef(false);
-  // Closing the editor (Esc, Cancel or Save) returns focus to Rename instead of dropping it to the page.
-  useEffect(() => {
-    if (wasEditing.current && !editing) head.current?.querySelector<HTMLElement>('[aria-label="Rename chat"]')?.focus();
-    wasEditing.current = editing;
-  }, [editing]);
-  const rename = async () => {
-    if ((!liveId && !chatKey) || !draft.trim() || saving) return;
-    setSaving(true); setError('');
-    try {
-      if (liveId) { await updateSession(liveId, { title: draft.trim() }); if (chatKey) setMark(chatKey, { title: undefined }); onUpdated(); } else setMark(chatKey!, { title: draft.trim() });
-      setSavedTitle(draft.trim()); setEditing(false);
-    }
-    catch (e) { setError(`Could not rename chat: ${errorText(e)}`); }
-    finally { setSaving(false); }
-  };
-  return <header ref={head} className="aw-chat-head @container relative z-20 shrink-0 px-6 pb-3 pt-5">
-    <style>{HEADER_FOCUS}</style>
-    <div className="flex flex-nowrap items-center gap-2 [&>*]:shrink-0">
-      {editing ? <form className="!shrink flex min-w-0 flex-1 items-center gap-2" onSubmit={(e) => { e.preventDefault(); void rename(); }}>
-        <input aria-label="Chat title" autoFocus value={draft} disabled={saving} onChange={(e) => setDraft(e.target.value)} maxLength={120} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setEditing(false); } }} className="min-w-0 flex-1 rounded border border-border bg-raised px-2 py-1 text-base text-text" />
-        <Button type="submit" disabled={saving || !draft.trim()}>Save</Button><Button disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
-      </form> : <h1 title={savedTitle} className="!shrink min-w-0 truncate text-[length:var(--fs-title)] font-semibold leading-6 text-text">{savedTitle}</h1>}
-      {account && !editing && <span title={`Account ${account.key}`} className="inline-flex h-6 items-center gap-1 rounded-[var(--r-chip)] border border-border px-2 text-[length:var(--fs-meta)] text-text"><Users size={16} aria-hidden />{account.key}</span>}
-      <div className="ml-auto flex items-center gap-1">
-        {!TEAM && (liveId || chatKey) && !editing && <IconButton className="@max-[34rem]:!hidden" icon={Pencil} label="Rename chat" onClick={() => { setDraft(savedTitle); setEditing(true); }} />}
-        {!TEAM && chatKey && !editing && <IconButton icon={Star} label={mark.starred ? 'Remove star' : 'Star chat'} active={!!mark.starred} className={`@max-[34rem]:!hidden${mark.starred ? ' aw-starred' : ''}`} onClick={() => setMark(chatKey, { starred: !mark.starred })} />}
-        {!TEAM && chatKey && !editing && <IconButton className="@max-[34rem]:!hidden" icon={Pin} label={mark.pinned ? 'Unpin chat' : 'Pin chat to top'} active={!!mark.pinned} onClick={() => setMark(chatKey, { pinned: !mark.pinned })} />}
-        {!editing && onFiles && <IconButton icon={FileDiff} label="Files changed" onClick={onFiles} />}
-        {/* Kept mounted while loading or renaming so palette export commands always have a listener. */}
-        <ExportMenu data={exportData} hidden={editing} waiting={loading} />
-        {!editing && extra}
-        {onToggleCanopy && <IconButton icon={Network} label="Canopy" className="aw-canopy-opener" aria-expanded={!!canopyOpen} aria-controls="aw-canopy-panel"
-          title={canopyOpen ? 'Hide Canopy panel' : 'Show Canopy panel'} onClick={onToggleCanopy} />}
-      </div>
-    </div>
-    {meta && <p title={meta} className="mt-0.5 truncate text-[length:var(--fs-meta)] text-text-2">{meta}</p>}
-    {error && <p role="alert" className="mt-2 text-[length:var(--fs-body)] text-stale">{error}</p>}
-  </header>;
-}
 
 /** While Find is open, page in earlier history of a live chat once, so every turn is searchable. A failed load waits for Load earlier or the next Find. */
 function LoadAll({ load }: { load: () => Promise<void> }) {
@@ -293,7 +234,8 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
     <div className="dg-field-pin !absolute inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
     <style>{markdownStyles}</style>
-    <Header cwd={info?.cwd ?? session?.cwd} title={title} loading={loading} liveId={liveId} chatKey={chatKey} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} onUpdated={refresh}
+    <ChatHeader cwd={info?.cwd ?? session?.cwd} branch={session?.git_branch} model={resolveStatusModel(lives, sessionKey, session)}
+      status={busy ? (handle.pending ? 'waiting' : 'working') : liveState(session?.status ?? info?.status)} title={title} loading={loading} liveId={liveId} chatKey={chatKey} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} onUpdated={refresh}
       onFiles={!TEAM && showFiles ? () => setFilesOpen(true) : undefined}
       meta={TEAM && info ? teamMeta(info) : undefined}
       exportData={() => ({ rows: rows.filter((row): row is ExportRowOf => row.kind !== 'stopped' && row.kind !== 'handoff'), meta: { title, host: info?.host ?? session?.host ?? localHost(), cwd: info?.cwd ?? session?.cwd, branch: session?.git_branch, model: info?.model ?? session?.model,

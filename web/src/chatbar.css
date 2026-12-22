@@ -1,0 +1,13 @@
+/* chatbar: owned by the liquid glass refresh build. One normal-flow row above the transcript; the glass comes from the shared glass list. */
+.aw-chat-head { display: flex; flex: none; align-items: center; gap: var(--space-3); box-sizing: border-box; height: var(--chat-bar-h); padding-inline: var(--chat-bar-pad); }
+.aw-chat-head > * { flex-shrink: 0; }
+.aw-chat-head .aw-chat-title { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-title); font-weight: 600; line-height: var(--chat-chip-h); color: var(--text-primary); }
+.aw-chips { display: flex; flex: 0 0 auto; align-items: center; gap: var(--space-2); }
+.aw-chip { display: inline-flex; align-items: center; gap: var(--chat-chip-gap); max-width: 14rem; height: var(--chat-chip-h); padding-inline: var(--chat-chip-pad); border: 1px solid var(--hairline); border-radius: var(--r-control); font-size: var(--fs-meta); line-height: 1; white-space: nowrap; color: var(--text-primary); }
+.aw-chip-meta { max-width: 40rem; border-color: transparent; padding-inline: 0; }
+.aw-chip-state { border-color: transparent; padding-inline: var(--chat-chip-pad-s); }
+.aw-chat-actions { display: flex; align-items: center; gap: var(--chat-act-gap); margin-left: auto; }
+[data-ghost] { display: none !important; }
+.aw-chat-head .nk-btn:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); border-radius: var(--radius-s); }
+.aw-chat-head .nk-btn:focus-visible::before { outline: none; }
+.aw-chip-state > span { color: var(--text-primary) !important; }
