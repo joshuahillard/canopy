@@ -160,7 +160,9 @@ test('star, pin and tag a chat, then see it under Starred chats and with its tag
   await expect(starred).toHaveCount(1);
   await expect(starred).toContainText(/login/i);
   await page.goto(`${base}/?view=home`);
-  await expect(page.locator(`[data-chat="${B}"]`)).toContainText('#flaky');
+  // Tags are metadata: they ride in the row's tooltip, not its text.
+  await expect(page.locator(`[data-chat="${B}"]`)).toHaveAttribute('title', /#flaky/);
+  await expect(page.locator(`[data-chat="${B}"]`)).not.toContainText('#flaky');
 });
 
 test('slash inserts a saved prompt in the New chat box', async ({ page }) => {
@@ -276,6 +278,7 @@ test('a chat that starts waiting raises one desktop notification', async ({ brow
   const context = await browser.newContext();
   await context.addInitScript(() => {
     localStorage.setItem('canopy.notify', JSON.stringify({ desktop: true, onlyHidden: false }));
+    localStorage.setItem('canopy.chatFilter', JSON.stringify({ everywhere: true }));
     window.__notes = [];
     window.Notification = class { static permission = 'granted'; static requestPermission = async () => 'granted'; constructor(t, o) { window.__notes.push([t, o?.body]); } close() {} };
   });
