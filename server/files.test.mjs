@@ -36,3 +36,13 @@ test("other git failures list nothing instead of walking past .gitignore", async
   assert.deepEqual(await list("C:/x"), []);
   assert.equal(walked, false);
 });
+
+test("the folder cache stays bounded", async () => {
+  let runs = 0;
+  const list = createFileLister({ run: async (cwd) => { runs++; return [cwd]; }, now: () => 0 });
+  for (let i = 0; i < 30; i++) await list(`/r${i}`);
+  await list("/r29");
+  assert.equal(runs, 30, "a recent folder stays cached");
+  await list("/r0");
+  assert.equal(runs, 31, "the oldest folder was evicted");
+});

@@ -4,6 +4,7 @@ import { execFile } from "node:child_process";
 
 const CACHE_MS = 30_000;
 const MAX_FILES = 20_000;
+const MAX_FOLDERS = 20;
 const WALK_ENTRIES = 50_000;
 const WALK_MS = 1500;
 const SKIP = new Set(["node_modules", ".git", "dist", "build", ".next", "__pycache__", ".venv", "venv", "coverage"]);
@@ -22,7 +23,11 @@ export function createFileLister({ run = gitFiles, walk = walkFiles, now = Date.
     let list = await run(cwd).catch((err) => (noRepo(err) ? null : []));
     if (!list) list = await walk(cwd);
     const entry = { at: now(), files: list.slice(0, MAX_FILES) };
+    // Drop expired folders, then the oldest, so the cache holds at most MAX_FOLDERS lists.
+    for (const [k, v] of cache) if (now() - v.at >= CACHE_MS) cache.delete(k);
+    cache.delete(cwd);
     cache.set(cwd, entry);
+    while (cache.size > MAX_FOLDERS) cache.delete(cache.keys().next().value);
     return entry.files;
   };
 }
