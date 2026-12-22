@@ -71,7 +71,7 @@ export function useSessionHistory(session: Session | null, live: boolean): Sessi
       } catch (error) {
         if (controller.signal.aborted) return;
         failed = true;
-        setHistory(previous => ({ ...previous, error: errMsg(error) }));
+        setHistory(previous => ({ ...previous, loading: false, error: errMsg(error) }));
       } finally {
         pending = false;
         if ((liveRef.current || full || failed) && !controller.signal.aborted) timer = setTimeout(load, full ? 0 : 10_000);
@@ -480,7 +480,7 @@ export function useSession(id: string | null): SessionHandle {
         let frame: unknown;
         try { frame = JSON.parse(String(m.data)); } catch { return; }
         const replay = (frame as { type?: string } | null)?.type === 'replay';
-        const rawEvents = unwrapFrame(frame);
+        const rawEvents = unwrapFrame(frame).filter((raw) => { const s = seqOf(raw); return replay || s === undefined || !received.has(s); });
         for (const raw of rawEvents) {
           const seq = seqOf(raw);
           if (seq === undefined) continue;

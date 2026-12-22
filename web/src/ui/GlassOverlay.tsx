@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { composing } from '../shortcuts';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 
 export interface GlassOverlayProps {
@@ -47,7 +48,7 @@ export function GlassOverlay({ open, onClose, className = '', children, labelled
     const raf = requestAnimationFrame(() => { const d = dialog.current; if (d && !d.contains(document.activeElement)) d.querySelector<HTMLElement>(FOCUSABLE)?.focus(); });
     const h = (e: KeyboardEvent) => {
       if (stack.at(-1) !== me) return;
-      if (e.key === 'Escape') { close.current(); return; }
+      if (e.key === 'Escape') { if (!composing(e)) close.current(); return; }
       if (dialog.current) trapTab(e, dialog.current);
     };
     window.addEventListener('keydown', h);

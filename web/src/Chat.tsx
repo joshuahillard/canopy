@@ -182,6 +182,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
   const scroller = useRef<HTMLDivElement>(null);
   const prepend = useRef<{ height: number; top: number } | null>(null);
   const pinned = useRef(true);
+  const jumping = useRef(false);
   const [away, setAway] = useState(false);
   const draftKey = liveId ? liveKey(liveId) : undefined;
   const [draft, setDraft] = useState(() => loadDraft(draftKey));
@@ -256,7 +257,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
     if (el.firstElementChild) observer.observe(el.firstElementChild);
     return () => observer.disconnect();
   }, []);
-  const jump = () => { pinned.current = true; scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: reduced ? 'auto' : 'smooth' }); };
+  const jump = () => { pinned.current = true; jumping.current = true; scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: reduced ? 'auto' : 'smooth' }); };
   useEffect(() => {
     if (!active) return;
     const onCommand = (event: Event) => {
@@ -304,13 +305,13 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
       {findOpen && liveId && handle.hasEarlier && <LoadAll load={handle.loadEarlier} />}
       {findOpen && <FindBar scroller={scroller} version={findVersion} reduced={reduced} onClose={() => { setFindOpen(false); textarea.current?.focus(); }} />}
       <LeafDrift busy={!!busy} active={active} />
-    <div ref={scroller} onScroll={() => { const el = scroller.current!; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; setAway(!pinned.current); }} role="log" aria-busy={loading} aria-live="off" aria-relevant="additions" aria-label="Conversation" className="relative z-10 h-full overflow-y-auto scroll-pb-24 px-6 pb-24">
+    <div ref={scroller} onScroll={() => { const el = scroller.current!; const near = el.scrollHeight - el.scrollTop - el.clientHeight < 48; if (near) jumping.current = false; pinned.current = near || jumping.current; setAway(!pinned.current); }} role="log" aria-busy={loading} aria-live="off" aria-relevant="additions" aria-label="Conversation" className="relative z-10 h-full overflow-y-auto scroll-pb-24 px-6 pb-24">
       <div className="mx-auto max-w-[var(--chat-col)] text-[length:var(--text-body)] leading-[var(--leading-body)] [font-optical-sizing:auto]">
         <AccountStrip cwd={info?.cwd ?? session?.cwd} />
-        {loading && (history.error && !liveId ? <p role="status" className="py-8 text-[length:var(--fs-body)] text-text-2">History could not load. Retrying…</p>
-          : <div role="status" className="flex flex-col gap-2.5 py-6"><span className="sr-only">Loading history…</span>
+        {history.error && !liveId && <p role="status" className="py-8 text-[length:var(--fs-body)] text-text-2">History could not load. Retrying…</p>}
+        {loading && (<div role="status" className="flex flex-col gap-2.5 py-6"><span className="sr-only">Loading history…</span>
             <span aria-hidden className="aw-sk aw-boot-bubble" /><span aria-hidden className="aw-sk" style={{ width: '92%' }} /><span aria-hidden className="aw-sk" style={{ width: '84%' }} /><span aria-hidden className="aw-sk" style={{ width: '60%' }} /></div>)}
-        {!loading && !rows.length && <p className="py-8 text-[length:var(--fs-body)] text-text">No messages yet.</p>}
+        {!loading && !rows.length && !(history.error && !liveId) && <p className="py-8 text-[length:var(--fs-body)] text-text">No messages yet.</p>}
         {!loading && (firstVisible > 0 || handle.hasEarlier) && <Button disabled={handle.loadingEarlier} className="my-4" onClick={() => {
           const el = scroller.current;
           if (el) prepend.current = { height: el.scrollHeight, top: el.scrollTop };
@@ -353,7 +354,7 @@ export function Chat({ session, state, live, onOpenTree, canopyOpen, onToggleCan
   const match = sessions.find((s) => s.claudeSessionId === selected?.session_id && s.host === selected?.host);
   const liveId = liveIdFromKey(sessionKey) ?? match?.id ?? null;
   const info = sessions.find((s) => s.id === liveId) ?? null;
-  const current = selected ?? (info?.claudeSessionId ? Object.values(state.sessions).find((s) => s.session_id === info.claudeSessionId) ?? null : null);
+  const current = selected ?? (info?.claudeSessionId ? Object.values(state.sessions).find((s) => s.session_id === info.claudeSessionId && s.host === info.host) ?? null : null);
   if (!liveId && !current) return <div className="flex h-full items-center justify-center text-sm text-text-2">Choose a chat from the sidebar.</div>;
   return <ChatPane key={liveId ?? current?.key} session={current} info={info} liveId={liveId} live={live} onOpenTree={onOpenTree} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} active={active} refresh={refresh} mascot={mascot}
     sessionKey={sessionKey} state={state} lives={sessions} />;
