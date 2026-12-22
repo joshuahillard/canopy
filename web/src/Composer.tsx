@@ -133,7 +133,7 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
         {slash.menu}{mentions.menu}
         {duckEl}
         <ComposerAttachments placement="inside" items={att.items} alert={att.alert} onRemove={att.remove} onRetry={att.retry} cursorImageWarning={engineOf(model) === 'cursor' && att.items.some((i) => i.kind === 'image' && i.state === 'ready')} />
-        <input ref={fileRef} type="file" className="sr-only" multiple onChange={(e) => { if (e.target.files?.length) void att.addFiles(e.target.files); e.target.value = ''; }} />
+        <input ref={fileRef} type="file" hidden multiple onChange={(e) => { if (e.target.files?.length) void att.addFiles(e.target.files); e.target.value = ''; }} />
         <textarea ref={textarea} data-composer {...mentions.props} {...mentions.aria} rows={2} value={text} onChange={(e) => setText(e.target.value)} onPaste={att.onPaste} aria-label="Message Canopy" disabled={ended} placeholder={ended ? 'This chat has ended.' : 'Message Canopy. / prompts, @ files'} {...slash.aria}
           onKeyDown={(e) => {
             if (composing(e.nativeEvent) || slash.onKeyDown(e) || mentions.onKeyDown(e)) return;

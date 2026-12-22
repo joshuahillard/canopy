@@ -6,6 +6,7 @@
     "build": "npm run typecheck && npm run check:tokens && node build.mjs",
     "typecheck": "tsc --noEmit",
     "check:tokens": "node scripts/check-tokens.mjs",
+    "check:glass": "node scripts/check-glass.mjs",
     "watch": "node build.mjs --watch"
   },
   "dependencies": {

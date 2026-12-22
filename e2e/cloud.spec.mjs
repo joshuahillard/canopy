@@ -107,7 +107,6 @@ test('opening Cloud agents from Customers leaves Customers', async ({ page }) =>
   await page.route('**/api/cloud-fleet', (route) => route.fulfill({ json: cloudFixture() }));
   await page.goto(`${base}/?view=customers`);
   const cloud = page.locator('[data-nav-id="cloud"]');
-  if (!(await cloud.isVisible())) await page.getByRole('button', { name: 'Apps' }).click();
   await cloud.click();
   await expect(page.getByRole('heading', { name: 'Cloud agents', level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/view=cloud/);

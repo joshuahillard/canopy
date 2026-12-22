@@ -66,6 +66,12 @@ fieldset:disabled .st-sw { filter: grayscale(1); opacity: 0.55; }
 /* Chat header: Files and Share keep their words while the header has room, then fall back to the icon (the name stays on the button). */
 .aw-chat-head { container-type: inline-size; }
 @container (max-width: 600px) { .aw-chat-head .aw-hdr-label { display: none; } }
+/* Chips drop from the right as the bar narrows; the title truncates first. */
+@container (max-width: 940px) { .aw-chat-head .aw-chip-state { display: none; } }
+@container (max-width: 840px) { .aw-chat-head .aw-chip-model { display: none; } }
+@container (max-width: 740px) { .aw-chat-head .aw-chip-account { display: none; } }
+@container (max-width: 640px) { .aw-chat-head .aw-chip-branch { display: none; } }
+@container (max-width: 540px) { .aw-chat-head .aw-chip-folder { display: none; } }
 /* Chat header facts: a dot in the gap between two facts; a dot that would start a wrapped line is clipped. */
 .aw-facts { overflow-x: clip; }
 .aw-facts > * + *::before { content: "·" / ""; display: inline-block; width: 12px; margin-left: -12px; text-align: center; color: var(--text-3); }

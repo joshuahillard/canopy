@@ -108,7 +108,7 @@ export function RightPanel({ session, open, modal, follow, onClose }: { session:
       else trapTab(e, e.currentTarget);
     },
   } : {};
-  return <aside ref={rootRef} tabIndex={-1} aria-label="Canopy panel" {...sheet} className="outline-none flex h-full min-h-0 min-w-0 shrink-0 flex-col border-l border-border bg-surface" style={{ width: 'min(var(--panel-w, 300px), 100vw)' }}>
+  return <aside ref={rootRef} tabIndex={-1} aria-label="Canopy panel" {...sheet} className="aw-agents outline-none flex h-full min-h-0 min-w-0 shrink-0 flex-col" style={{ width: 'min(var(--panel-w, 300px), 100vw)' }}>
     {current && account && <div className="shrink-0 p-2"><Segmented label="Panel" value={tab} onChange={setTab} options={[{ value: 'workers', label: 'Workers' }, { value: 'account', label: 'Account' }]} /></div>}
     {current && account && tab === 'account' ? <div className="min-h-0 flex-1 overflow-y-auto"><AccountContext folder={account.folder} /></div>
       : current ? <><div className="min-h-0 flex-1"><FlowPanel key={current.key} session={current} load={load} follow={follow} onClose={onClose} /></div><PrStrip key={current.key} branch={current.git_branch} cwd={current.cwd} />{current.cwd && <Explorer cwd={current.cwd} />}</>

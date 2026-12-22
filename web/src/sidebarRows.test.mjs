@@ -71,7 +71,7 @@ test('the project row has settings, a count that is not gated on busy, and marks
 test('a project row opens only the project page and counts chats in nested projects', async () => {
   const { readFileSync } = await import('node:fs');
   const side = readFileSync(new URL('./Sidebar.tsx', import.meta.url), 'utf8');
-  assert.match(side, /onSelect=\{\(\) => \{ if \(f\) openProjectPage\(f\); \}\}/);
+  assert.match(side, /onSelect: \(\) => \{ setSheetOpen\(false\); if \(f\) openProjectPage\(f\); \}/);
   assert.match(side, /projectRows\.filter\(\(r\) => inOwnProject\(r, x, machineProjects\)\)/);
   assert.doesNotMatch(side, /inClosestProject/);
 });

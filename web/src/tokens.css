@@ -115,7 +115,7 @@
 :root { --pal-list-max: min(60vh, calc(88vh - 9rem)); }
 
 /* nav lane */
-:root { --nav-gap: 2px; --nav-dot: 8px; --nav-profile-h: 44px; --nav-avatar: 28px; --nav-nest-indent: 18px; }
+:root { --nav-gap: 2px; --nav-dot: 8px; }
 
 /* visual lane: B2 board */
 :root { --board-pop-reserve: 220px; }
@@ -127,3 +127,11 @@
 :root[data-theme="light"] { --cell-empty: color-mix(in srgb, var(--text-3) 32%, transparent); }
 /* visual lane: B4 settings, vault, themes, updates */
 :root { --settings-w: clamp(1040px, 50vw, 1320px); --settings-h: clamp(880px, 66vh, 1100px); --settings-min-h: 640px; --st-fade: 12px; --pv-meter-w: 12.5rem; --st-label-w: 11rem; --st-indent: 56px; --st-list-max: 18rem; }
+/* Chat bar: 52 px row, its padding and the context chips. */
+:root { --chat-bar-h: 52px; --chat-bar-pad: 24px; --chat-chip-h: 24px; --chat-chip-pad: 8px; --chat-chip-pad-s: 4px; --chat-chip-gap: 6px; --chat-act-gap: 4px; }
+/* Projects sheet: shortest it may get. */
+:root { --proj-sheet-min-h: 240px; }
+/* Nav footer cluster: the update dot. */
+:root { --nav-footer-dot: 8px; }
+/* Smallest blur any glass may use (DESIGN.md); the nav footer labels use it. The glass recipe and its tokens live in ui/tokens.css. */
+:root { --glass-blur-floor: 16px; }

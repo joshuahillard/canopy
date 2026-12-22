@@ -57,7 +57,6 @@ test.afterAll(async () => {
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('canopy.seeded', '1');
-    localStorage.setItem('canopy.navProjects', '1'); // the A1 sidebar starts with the Projects fold closed
     localStorage.setItem('canopy.settings', JSON.stringify({ theme: 'dark', followWorkers: false }));
   });
 });
@@ -129,6 +128,7 @@ test('Settings', async ({ page }) => {
 test('popovers: New project and Project settings', async ({ page }) => {
   await page.goto(`${base}/?chat=${encodeURIComponent(WORKING)}`);
   await expect(page.locator(`[data-chat="${WORKING}"]`)).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
   const add = page.getByRole('button', { name: 'New project' });
   test.skip(!(await add.count()), 'New project button not shown (server projects unavailable)');
   await add.click();
@@ -138,6 +138,7 @@ test('popovers: New project and Project settings', async ({ page }) => {
   // Popovers float over the sidebar rows by design; the Working card they once avoided is gone.
   expect.soft(await noClipping(page, form), 'New project popover clipping').toEqual([]);
   await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
   const proj = page.locator('button[data-project]').first();
   test.skip(!(await proj.count()), 'no custom project exists to open Project settings');
   await proj.click({ button: 'right' });

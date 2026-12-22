@@ -181,11 +181,8 @@ export const OPEN_TRIGGER = '[aria-haspopup="dialog"][aria-expanded="true"]';
 export function ProjectRow(p: {
   project: ServerProject; selected: boolean; online: boolean; editor: string | null; fallbackColor: string;
   count: number; busy: number; className: string; onSelect: () => void;
-  /** The nav is folded and inert; the portaled settings menu closes with it. */
-  folded?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  useEffect(() => { if (p.folded) setOpen(false); }, [p.folded]);
   const rowRef = useRef<HTMLDivElement>(null);
   const x = p.project;
   const close = () => { setOpen(false); rowRef.current?.querySelector<HTMLElement>('[aria-haspopup="dialog"]')?.focus(); };

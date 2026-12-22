@@ -85,7 +85,6 @@ async function deleteByMenu(page, label) {
 
 test('board page opens from the sidebar and shows the vault board', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
-  await page.locator('[data-nav-fold="apps"]').click();
   await page.locator('[data-nav-id="board"]').click();
   await expect(page).toHaveURL(/view=board/);
   await expect(page.getByRole('heading', { name: 'E2E Board' })).toBeVisible();
@@ -368,7 +367,8 @@ test('chat header shows mentions and saves the chat to a note', async ({ page })
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto(`${base}/?chat=${encodeURIComponent(KEY)}`);
   await expect(page.getByRole('button', { name: /1 vault note mentions this chat/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Save to vault' }).click();
+  await page.getByRole('button', { name: 'More chat actions' }).click();
+  await page.getByRole('menuitem', { name: 'Save to vault' }).click();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect.poll(() => fs.readdirSync(path.join(dir, 'vault', 'Canopy', 'Chats')).length).toBe(1);
 });
@@ -376,7 +376,9 @@ test('chat header shows mentions and saves the chat to a note', async ({ page })
 test('with no vault linked, the chat header shows no vault or board button at all', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto(`${base}/?chat=${encodeURIComponent(KEY)}`);
-  await expect(page.getByRole('button', { name: 'Add to board' })).toBeEnabled();
+  await page.getByRole('button', { name: 'More chat actions' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Open board card' })).toBeEnabled();
+  await page.keyboard.press('Escape');
   const r = await fetch(`${base}/api/vault`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: null }) });
   expect(r.ok).toBe(true);
   try {
@@ -385,6 +387,9 @@ test('with no vault linked, the chat header shows no vault or board button at al
     await vaultRead;
     await expect(page.getByRole('log', { name: 'Conversation' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Add to board|Link a vault|Save to vault/ })).toHaveCount(0);
+    await page.getByRole('button', { name: 'More chat actions' }).click();
+    await expect(page.getByRole('menuitem', { name: /Open board card|Link a vault|Save to vault/ })).toHaveCount(0);
+    await page.keyboard.press('Escape');
   } finally {
     await relinkVault();
     await server.flush();

@@ -47,7 +47,7 @@ function SaveNote({ session, sessionKey, title, messages }: { session: Session |
 
   return (
     <>
-      <IconButton icon={BookmarkPlus} label="Save to vault" onClick={show} />
+      <IconButton icon={BookmarkPlus} label="Save to vault" data-ghost="vault" onClick={show} />
       <GlassOverlay open={open} onClose={() => setOpen(false)} labelledBy={headId} className="vt-dialog">
         <h2 id={headId} className="text-[14px] font-semibold text-text">Save chat to {vault.name}</h2>
         <label className="flex flex-col gap-1 text-[12px] text-text-2">

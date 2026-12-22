@@ -22,10 +22,13 @@
 .aw-att-card-preview { background: color-mix(in srgb, var(--glass-fill) 45%, transparent); }
 
 /* A chat changing models: a hairline rule with a branch icon, the brief folded away. */
-.aw-handoff { margin: var(--space-r-4) 0; color: var(--text-3); font-size: var(--fs-meta); }
-.aw-handoff-line { display: flex; align-items: center; gap: var(--space-2); }
-.aw-handoff-line::before, .aw-handoff-line::after { content: ''; height: 1px; flex: 1; background: var(--border); }
-.aw-handoff-line svg { flex-shrink: 0; }
-.aw-handoff-brief { margin-top: var(--space-2); text-align: center; }
-.aw-handoff-brief summary { cursor: pointer; display: inline-block; }
-.aw-handoff-brief pre { margin-top: var(--space-2); max-height: 16rem; overflow: auto; text-align: left; white-space: pre-wrap; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-s); font-size: var(--fs-quiet); color: var(--text-2); }
+.aw-handoff { margin: var(--space-r-4) 0; color: var(--text-primary); font-size: var(--fs-meta); text-align: center; }
+.aw-handoff-line { display: flex; align-items: center; gap: var(--space-3); }
+.aw-handoff-line::before, .aw-handoff-line::after { content: ''; height: 1px; flex: 1; }
+.aw-handoff-line::before { background: linear-gradient(to right, transparent, var(--glass-edge)); }
+.aw-handoff-line::after { background: linear-gradient(to left, transparent, var(--glass-edge)); }
+.aw-handoff-line svg { flex-shrink: 0; color: var(--text-3); }
+.aw-handoff-brief { margin-top: var(--space-2); }
+.aw-handoff-brief summary { cursor: pointer; display: inline-block; color: var(--text-primary); text-decoration: none; border-radius: var(--radius-s); }
+.aw-handoff-brief summary:hover { text-decoration: underline; }
+.aw-handoff-brief pre { margin-top: var(--space-2); max-height: 16rem; overflow: auto; text-align: left; white-space: pre-wrap; padding: var(--space-3); border: 1px solid var(--glass-edge); border-radius: var(--radius-s); font-size: var(--fs-quiet); color: var(--text-2); }
