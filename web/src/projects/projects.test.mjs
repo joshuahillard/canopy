@@ -41,3 +41,9 @@ test('the project page lists own chats newest first', () => {
   const src = readFileSync(new URL('./pageData.ts', import.meta.url), 'utf8');
   assert.match(src, /\.sort\(\(a, b\) => b\.last - a\.last\)/);
 });
+
+test('the new project form never shares the class sidebar.css hides for the row "+" button', () => {
+  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  assert.doesNotMatch(read('./NewProject.tsx'), /aw-proj-new/);
+  assert.match(read('../sidebar.css'), /\.aw-nav \.aw-proj-new \{[^}]*opacity: 0/);
+});

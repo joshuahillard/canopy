@@ -72,7 +72,7 @@ test('a project row opens only the project page and counts chats in nested proje
   const { readFileSync } = await import('node:fs');
   const side = readFileSync(new URL('./Sidebar.tsx', import.meta.url), 'utf8');
   assert.match(side, /onSelect=\{\(\) => \{ if \(f\) openProjectPage\(f\); \}\}/);
-  assert.match(side, /rows\.filter\(\(r\) => inProject\(r, x\)\)/);
+  assert.match(side, /projectRows\.filter\(\(r\) => inProject\(r, x\)\)/);
   assert.doesNotMatch(side, /inClosestProject/);
 });
 

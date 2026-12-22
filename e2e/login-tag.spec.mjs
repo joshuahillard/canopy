@@ -1,4 +1,4 @@
-// Login tags: a chat from each Claude login shows its tag in the sidebar Recents, and the chat filter lists both tags.
+// Login tags: terminal chats show in Recents only with the Everywhere filter; each row keeps its login as hover metadata, and the filter lists both logins.
 //   npm --prefix web run build, then: web/node_modules/.bin/playwright test --config playwright.config.mjs e2e/login-tag.spec.mjs
 // Two synthetic terminal chats whose transcripts sit under two config folders; the server maps each folder to its account.
 import { test, expect as baseExpect } from '../web/node_modules/@playwright/test/index.mjs';
@@ -56,18 +56,19 @@ test('the server puts each terminal chat on the account that holds its transcrip
   expect(byId['login-b']).toBe(extraId);
 });
 
-test('each chat shows its login tag in Recents, and the filter lists both tags', async ({ page }) => {
+test('terminal chats join Recents with the Everywhere filter, keep their login as hover metadata, and filter by login', async ({ page }) => {
   await page.goto(base);
-  await expect(row(page, 'Northwind login chat')).toBeVisible();
-  await expect(row(page, 'Northwind login chat').locator('[data-login-tag="work"]')).toHaveText('#work');
-  await expect(row(page, 'Globex login chat').locator('[data-login-tag="account-2"]')).toHaveText('#account-2');
-
+  await expect(row(page, 'Northwind login chat')).toHaveCount(0);
   await page.getByRole('button', { name: /^Filter chats/ }).first().click();
   const menu = page.getByRole('menu', { name: 'Filter chats' });
+  await menu.getByRole('menuitemcheckbox', { name: /^Everywhere/ }).click();
+  await expect(row(page, 'Northwind login chat')).toBeVisible();
+  await expect(row(page, 'Northwind login chat')).toHaveAttribute('title', /#work/);
+  await expect(row(page, 'Globex login chat')).toHaveAttribute('title', /#account-2/);
+  await expect(row(page, 'Northwind login chat').locator('.aw-chip')).toHaveCount(0);
+
   await expect(menu.getByText('Login', { exact: true })).toBeVisible();
   await expect(menu.getByRole('menuitemcheckbox', { name: /^#work/ })).toBeVisible();
-  await expect(menu.getByRole('menuitemcheckbox', { name: /^#account-2/ })).toBeVisible();
-
   await menu.getByRole('menuitemcheckbox', { name: /^#account-2/ }).click();
   await page.keyboard.press('Escape');
   await expect(row(page, 'Globex login chat')).toBeVisible();

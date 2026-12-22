@@ -4,8 +4,9 @@ import type { SessionStatus } from '../../shared/types';
 import { BodyPortal } from './ui';
 
 export type Show = 'active' | 'archived' | 'both';
-export interface ChatFilter { stages: SessionStatus[]; show: Show; tags: string[]; logins: string[] }
-export const NO_FILTER: ChatFilter = { stages: [], show: 'active', tags: [], logins: [] };
+/** everywhere: also list chats Canopy did not start (terminal, jobs, cloud); off by default. */
+export interface ChatFilter { stages: SessionStatus[]; show: Show; tags: string[]; logins: string[]; everywhere: boolean }
+export const NO_FILTER: ChatFilter = { stages: [], show: 'active', tags: [], logins: [], everywhere: false };
 
 const STAGES: { id: SessionStatus; label: string; color: string }[] = [
   { id: 'working', label: 'Working', color: 'var(--working)' },
@@ -20,7 +21,10 @@ const SHOWS: { id: Show; label: string }[] = [
   { id: 'both', label: 'Both' },
 ];
 
-export const filterCount = (f: ChatFilter) => f.stages.length + f.tags.length + f.logins.length + (f.show === 'active' ? 0 : 1);
+export const filterCount = (f: ChatFilter) => f.stages.length + f.tags.length + f.logins.length + (f.show === 'active' ? 0 : 1) + (f.everywhere ? 1 : 0);
+
+/** Recents lists chats Canopy started; chats from the terminal, jobs or cloud join only with the Everywhere filter, when pinned, or when open. */
+export const fromHere = (r: { live?: unknown; key: string }, f: ChatFilter, keep: (key: string) => boolean) => f.everywhere || !!r.live || keep(r.key);
 
 /** Tags on chats today plus any saved selection, so a stale tag can still be cleared. */
 export function filterTagChoices(tags: { tag: string; count: number }[], selected: string[]) {
@@ -66,7 +70,15 @@ export function ChatFilterMenu({ value, onChange, tags = [], logins = [] }: { va
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => { const t = e.target as Node; if (!root.current?.contains(t) && !menu.current?.contains(t)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    menu.current?.querySelector<HTMLElement>('[role^=menuitem]')?.focus();
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setOpen(false); root.current?.querySelector('button')?.focus(); return; }
+      const items = [...(menu.current?.querySelectorAll<HTMLElement>('button') ?? [])];
+      const at = items.indexOf(document.activeElement as HTMLElement);
+      if (at < 0 || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+      e.preventDefault();
+      items[e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+    };
     document.addEventListener('mousedown', away);
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
@@ -98,6 +110,10 @@ export function ChatFilterMenu({ value, onChange, tags = [], logins = [] }: { va
         <p className="px-2 pb-1 text-[length:var(--fs-meta)] font-medium text-text-2">Login</p>
         {loginRows.map(({ tag, count }) => <Item key={tag} on={value.logins.includes(tag)} onClick={() => toggleLogin(tag)} data-login-filter={tag}>#{tag}<span className="ml-auto tabular-nums text-text-3">{count}</span></Item>)}
       </>}
+      <div className="my-1.5 border-t border-border" />
+      <p className="px-2 pb-1 text-[length:var(--fs-meta)] font-medium text-text-2">From</p>
+      <Item on={!value.everywhere} onClick={() => onChange({ ...value, everywhere: false })}>Canopy</Item>
+      <Item on={value.everywhere} onClick={() => onChange({ ...value, everywhere: true })}>Everywhere<span className="ml-auto text-text-3">terminal, jobs, cloud</span></Item>
       <div className="my-1.5 border-t border-border" />
       <p className="px-2 pb-1 text-[12px] font-medium text-text-2">Show</p>
       {SHOWS.map((s) => <Item key={s.id} on={value.show === s.id} onClick={() => onChange({ ...value, show: s.id })}>{s.label}</Item>)}

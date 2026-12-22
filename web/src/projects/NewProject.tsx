@@ -60,7 +60,7 @@ export function NewProject({ onClose, onCreated, anchor }: { onClose: (byKey?: b
     );
   };
   return (
-    <form ref={ref} role="dialog" aria-label="New project" onSubmit={submit} className="glass aw-proj-menu aw-proj-new">
+    <form ref={ref} role="dialog" aria-label="New project" onSubmit={submit} className="glass aw-proj-menu aw-proj-form">
       <label>Project name
         <input ref={nameRef} type="text" value={name} maxLength={60} required onChange={(e) => setName(e.target.value)} />
       </label>

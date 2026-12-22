@@ -47,7 +47,7 @@ import { BulkBar, useChatSelection } from './qol/BulkBar';
 import { Toast, type ToastMessage } from './Toast';
 import { WindowedRows } from './WindowedRows';
 import { byLast } from './chatOrder';
-import { ChatFilterMenu, filterByLogin, loginChoices, NO_FILTER, type ChatFilter } from './ChatFilterMenu';
+import { ChatFilterMenu, filterByLogin, fromHere, loginChoices, NO_FILTER, type ChatFilter } from './ChatFilterMenu';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
 import { baseName, CHAT_FILTER_KEY, FILTER_KEY, inProject, isListed, machineReachLabel, mergeLive, projectChoices, projectTip, type Project, type Row, statusColor, statusLabel, useWorkspaceFolders, workingChats } from './sidebarRows';
 import { navCls, DeleteConfirm, HandoffConfirm, Menu, arrowNav } from './sidebarMenus';
@@ -199,13 +199,16 @@ export function Sidebar(p: {
     .filter((r) => !deletedKeys[r.key] && (isListed(r, p.activeKey, listCtx) || !!marks[r.key]?.pinned))
     .map((r) => ({ ...r, ...projectOf[r.key], archived: mergeArchived(r.key, r.archived, archivedKeys) })), [merged, archivedKeys, deletedKeys, p.activeKey, marks, projectOf, listCtx]);
   // Headless runs are not chats: they never reach the list or the counts.
-  const rows = useMemo(() => all.filter((r) => !r.archived && !r.headless), [all]);
+  // A project holds all of its chats, wherever they started; Recents lists only Canopy's unless the filter says Everywhere.
+  const projectRows = useMemo(() => all.filter((r) => !r.archived && !r.headless), [all]);
+  const keep = (key: string) => key === p.activeKey || !!marks[key]?.pinned;
+  const rows = useMemo(() => projectRows.filter((r) => fromHere(r, chatFilter, keep)), [projectRows, chatFilter, p.activeKey, marks]);
   useEffect(() => {
     const markAll = () => markAllSeen(Object.fromEntries(all.map((r) => [r.key, r.last])));
     window.addEventListener(MARK_ALL_EVENT, markAll);
     return () => window.removeEventListener(MARK_ALL_EVENT, markAll);
   }, [all]);
-  const archived = useMemo(() => all.filter((r) => r.archived && !r.headless), [all]);
+  const archived = useMemo(() => all.filter((r) => r.archived && !r.headless && fromHere(r, chatFilter, keep)), [all, chatFilter, p.activeKey, marks]);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   // A file link in a chat that could not open says why here (markdown.tsx).
   useEffect(() => {
@@ -278,7 +281,7 @@ export function Sidebar(p: {
   const autosOf = (x: Project) => automations.filter((a) =>
     machineProjects.filter((q) => localFolder(q) && inFolder(a.cwd, localFolder(q))).sort((q, r) => localFolder(r)!.length - localFolder(q)!.length)[0] === x);
   useEffect(() => {
-    publishProjectPage(pageOwner ? { folder: pageFolder!, name: pageOwner.name, rows: rows.filter((r) => inProject(r, pageOwner)), automations: autosOf(pageOwner),
+    publishProjectPage(pageOwner ? { folder: pageFolder!, name: pageOwner.name, rows: projectRows.filter((r) => inProject(r, pageOwner)), automations: autosOf(pageOwner),
       nested: machineProjects.flatMap((y) => { const f = localFolder(y); return f && y !== pageOwner && inFolder(f, pageFolder!) ? [slash(f).slice(slash(pageFolder!).length + 1)].filter(Boolean) : []; }) } : null);
   });
 
@@ -379,9 +382,11 @@ export function Sidebar(p: {
     const isWorkingRow = heldKeys.has(r.key);
     const unread = !active && isUnread(seen, r.key, r.last, r.status);
     const step = isWorkingRow ? trayStep(r.tool, sessionsByKey.get(r.key)) : '';
-    const tip = [r.title, step, projectTip(r)].filter(Boolean).join('\n');
     const account = accountOf(r.cwd);
     const login = loginTag(r.account);
+    // Account, login and tags are metadata: they live in the hover tip, not on the row.
+    const meta = [account?.key, login && `#${login}`, ...(marks[r.key]?.tags ?? []).map((t) => `#${t}`)].filter(Boolean).join('  ');
+    const tip = [r.title, step, projectTip(r), meta].filter(Boolean).join('\n');
     return (
       <motion.div key={r.key} data-row={r.key} variants={rowVariants} initial="hidden" animate="shown" exit="exit" className="group relative"
           onFocus={() => setRovingKey(r.key)}
@@ -447,10 +452,6 @@ export function Sidebar(p: {
             </span>
             {(isWorkingRow || r.status === 'waiting' || r.status === 'stale') && <span className="sr-only">{statusLabel(isWorkingRow ? 'working' : r.status)}</span>}
             <MarkBadges chatKey={r.key} />
-            {(account || login) && <span className="aw-chat-chips">
-              {account && <span className="aw-chip" data-account-chip={account.key} title={account.key}>{account.key}</span>}
-              {login && <span className="aw-chip" data-login-tag={login}>#{login}</span>}
-            </span>}
           </button>
         )}
         {!TEAM && renaming !== r.key && (
@@ -568,7 +569,7 @@ export function Sidebar(p: {
                 {projectsOpen && ready && (
                   <div className="aw-nav-nest" data-nav-group="projects">
                     {navProjects.map((x) => {
-                      const mine = rows.filter((r) => inProject(r, x));
+                      const mine = projectRows.filter((r) => inProject(r, x));
                       const f = localFolder(x);
                       return x.sp && <ProjectRow key={x.id} project={x.sp} selected={cur === 'project' && !!f && f === pageFolder} folded={p.navOpen === false} online={online(x.host!)} editor={serverProjects.editor}
                         fallbackColor={hostColor(x.host!)} count={mine.length} busy={mine.filter((r) => workingKeys.has(r.key)).length} className={navCls} onSelect={() => { if (f) openProjectPage(f); }} />;

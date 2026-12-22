@@ -49,9 +49,6 @@
 .aw-chat-btn.is-on { box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-highlight); }
 .aw-chat-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-body); font-weight: var(--fw-regular); }
 .aw-chat-title.is-unread { font-weight: var(--fw-semibold); }
-.aw-chat-chips { display: flex; flex: none; align-items: center; gap: var(--space-1); }
-.aw-chip { max-width: var(--nav-chip-max); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-chip); line-height: 1.5; color: var(--text-2); border: 1px solid var(--glass-edge); border-radius: var(--r-chip); padding: 0 var(--space-half); }
-.group:hover .aw-chat-chips, .group:focus-within .aw-chat-chips { visibility: hidden; }
 .aw-chat-btn .aw-unread-dot { margin-right: var(--space-1); }
 .cn-dot.is-none { background: transparent; }
 .aw-chat-title .shimmer-text { display: inline-block; max-width: 100%; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; }

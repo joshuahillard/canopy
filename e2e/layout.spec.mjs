@@ -75,6 +75,9 @@ async function commonChecks(page) {
   expect.soft(await primaryTextColor(page), 'primary text dimmer than #e0e0e0').toEqual([]);
 }
 
+// These chats come in through hooks, as terminal chats do, so Recents shows them only with the Everywhere filter.
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('canopy.chatFilter', JSON.stringify({ everywhere: true }))));
+
 test('Home', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
   await expect.poll(async () => page.locator('[data-chat]').first().isVisible(), { timeout: 45_000 }).toBe(true); // parallel suite cold start can exceed 20s on the first load

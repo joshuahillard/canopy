@@ -93,6 +93,9 @@ const showTree = async (page) => {
   return list;
 };
 
+// These chats come in through hooks, as terminal chats do, so Recents shows them only with the Everywhere filter.
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('canopy.chatFilter', JSON.stringify({ everywhere: true }))));
+
 test('home at 1600 shows its headline in one main without horizontal overflow', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

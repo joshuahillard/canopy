@@ -73,8 +73,9 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
   }
   for (const live of lives) {
     noteModel(live.ranModel);
-    if (live.canopy || (live as { unattended?: boolean }).unattended) continue; // a habit run shows under its Canopy, never as a chat row or in the counts
     const hookKey = live.claudeSessionId ? byClaudeId.get(`${live.host}:${live.claudeSessionId}`) : undefined;
+    // A habit run shows under its Canopy, never as a chat row or in the counts, and neither does its hook row.
+    if (live.canopy || (live as { unattended?: boolean }).unattended) { if (hookKey) rows.delete(hookKey); continue; }
     const hook = hookKey ? rows.get(hookKey) : undefined;
     const key = hook?.key ?? liveKey(live.id);
     rows.set(key, {
@@ -162,7 +163,7 @@ const asked = new Map<string, boolean>();
 export function useWorkspaceFolders(folders: string[]): (folder: string | null) => boolean {
   const [, tick] = useState(0);
   const mounted = useRef(true);
-  useEffect(() => () => { mounted.current = false; }, []);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const key = folders.join('\n');
   useEffect(() => {
     for (const f of key ? key.split('\n') : []) {

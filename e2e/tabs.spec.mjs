@@ -32,6 +32,9 @@ test.afterAll(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+// These chats come in through hooks, as terminal chats do, so Recents shows them only with the Everywhere filter.
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('canopy.chatFilter', JSON.stringify({ everywhere: true }))));
+
 test('there is no tab bar', async ({ page }) => {
   await page.goto(`${base}/?chat=${encodeURIComponent(`${HOST}:tab-a`)}`);
   await expect(page.locator('.aw-nav [data-chat]').first()).toBeVisible();
