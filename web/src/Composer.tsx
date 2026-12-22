@@ -16,13 +16,16 @@ import { contextWindowOf, engineOf } from './models';
 import { ContextMeter } from './ContextMeter';
 import { SendButton } from './SendButton';
 import { readSettings } from './Settings';
-import { hostLabel } from './machines';
+import { hostLabel, localHost } from './machines';
+import { openTerminal, resumeCommand } from './terminal/requests';
 import type { SessionHandle } from './useSession';
 
 export const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
 
-export function Composer({ liveId, cwd, host, info, handle, active, refresh, text, setText, textarea, mascot, busy }: {
+export function Composer({ liveId, cwd, host, info, handle, active, refresh, text, setText, textarea, mascot, busy, resume }: {
   cwd?: string; host?: string; mascot: boolean; busy: boolean;
+  /** The terminal chat's engine session, so it can be resumed in Canopy's terminal. */
+  resume?: { id: string; model: string | null };
   liveId: string | null; info: LiveSessionInfo | null; handle: SessionHandle; active: boolean; refresh: () => void;
   text: string; setText: (text: string) => void; textarea: RefObject<HTMLTextAreaElement | null>;
 }) {
@@ -107,7 +110,8 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
   if (!liveId) return <div className="pointer-events-none -mt-[120px] min-h-0 overflow-y-auto px-6 pb-4 pt-[132px]">
     <div className="cg-glass-sm pointer-events-auto relative mx-auto flex max-w-[var(--chat-col)] items-center gap-3 rounded-[var(--r-card)] px-3 py-2 text-[length:var(--fs-body)] text-text">
       {duckEl}
-      <p className="min-w-0 flex-1">Started in a terminal{host ? ` on ${hostLabel(host)}` : ''}, so Canopy can read this chat but not answer it. Answer it in that terminal, or continue in a new chat here.</p>
+      <p className="min-w-0 flex-1">Started in a terminal{host ? ` on ${hostLabel(host)}` : ''}, so Canopy can read this chat but not answer it. Resume it in Canopy's terminal, or continue in a new chat here.</p>
+      {resume && (!host || host === localHost()) && <Button onClick={() => openTerminal({ cwd, command: resumeCommand(resume) })}>Resume in terminal</Button>}
       <Button onClick={() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd } }))}>New chat here</Button>
     </div>
   </div>;

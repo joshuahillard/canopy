@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { routeRequest, termLink, urlRanges } from './requests.ts';
+import { resumeCommand, routeRequest, termLink, urlRanges } from './requests.ts';
 
 const src = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
@@ -69,4 +69,11 @@ test('every way to ask for a terminal goes to the built-in panel', () => {
   assert.match(src('../main.tsx'), /'app\.terminal': \(\) => \{ if \(!TEAM\) setTermOpen/);
   assert.match(src('../main.tsx'), /<TerminalHost open=\{termOpen\} onOpen=\{\(\) => setTermOpen\(true\)\}/);
   assert.match(src('../shortcuts.ts'), /id: 'app\.terminal', label: 'Toggle terminal'/);
+});
+
+test('a terminal chat resumes in Canopy\'s terminal with its own engine', () => {
+  assert.equal(resumeCommand({ id: 'abc', model: 'claude-opus-5-6' }), 'claude --resume abc');
+  assert.equal(resumeCommand({ id: 'abc', model: null }), 'claude --resume abc');
+  assert.equal(resumeCommand({ id: 'r1', model: 'gpt-6.1-sol' }), 'codex resume r1');
+  assert.match(src('../Composer.tsx'), /openTerminal\(\{ cwd, command: resumeCommand\(resume\) \}\)/);
 });

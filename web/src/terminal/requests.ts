@@ -1,3 +1,5 @@
+import { engineOf } from '../models.ts';
+
 export const OPEN_TERMINAL = 'canopy:open-terminal';
 
 /** Asks the built-in terminal for a shell in `cwd`. A `command` is typed into a fresh shell and runs when `run` is not false. */
@@ -33,3 +35,6 @@ const URL_RE = /https?:\/\/[^\s<>"'`]*[^\s<>"'`.,;:!?)\]}]/g;
 export function urlRanges(text: string): { start: number; end: number; url: string }[] {
   return [...text.matchAll(URL_RE)].map((m) => ({ start: m.index, end: m.index + m[0].length, url: m[0] }));
 }
+
+/** The shell command that reopens a terminal chat where it left off. */
+export const resumeCommand = (r: { id: string; model: string | null }) => engineOf(r.model) === 'codex' ? `codex resume ${r.id}` : `claude --resume ${r.id}`;
