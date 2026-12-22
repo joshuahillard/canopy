@@ -5,6 +5,8 @@ import type { Project, Row } from './sidebarRows';
 const segments = (path: string) => `/${path.toLowerCase().split(/[\\/]+/).filter(Boolean).join('/')}/`;
 
 export const inProject = (r: Row, p: Project) => {
+  // A topic project with no folder holds the chats the server filed under its name.
+  if (p.sp?.topic && !p.sp.folder) return r.project.toLowerCase() === p.name.toLowerCase();
   if (!p.host) {
     const name = segments(p.match ?? p.name);
     return name !== '//' && (segments(r.project).includes(name) || segments(r.cwd).includes(name));

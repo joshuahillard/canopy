@@ -188,3 +188,24 @@ test("createOverrides refuses to overwrite an unreadable file and recovers when 
   g.set({ key: "a", name: "Z" });
   assert.equal(g.get().a.name, "Z");
 });
+
+const topicKnown = (extra = []) => knownProjects({ projects: [{ name: "Main-pc", folder: canopy, host: "MAIN-PC" }, { name: "Zendesk Self-Service", folder: null, host: "MAIN-PC", topic: { keywords: ["zendesk"] } }, ...extra], vaultRoot: vault, names: {}, home, scratch: [`${root}/scratchy`] });
+
+test("a topic keyword puts the chat in the topic project, below moved by you and above repo and cwd", () => {
+  const c = ctx({ known: topicKnown() });
+  const hit = detectProject(chat({ title: "Zendesk ticket 4411", touch: { [`${canopy}/server`]: 5 } }), c);
+  assert.deepEqual([hit.name, hit.why, hit.root, hit.drop], ["Zendesk Self-Service", "about zendesk", null, false]);
+  assert.equal(detectProject(chat({ title: "x", ask: "fix the Zendesk macro", cwd: canopy }), c).name, "Zendesk Self-Service");
+  assert.equal(detectProject(chat({ title: "x", ask: "something about zendesk" + " ".repeat(300) + "zendesk", touch: { [`${canopy}/server`]: 5 } }), c).name, "Zendesk Self-Service");
+  assert.equal(detectProject(chat({ title: "Zendesk", ask: "ping", key: "k1" }), ctx({ known: topicKnown(), overrides: { k1: { name: "Ceal", root: null } } })).why, "moved by you");
+  const repo = detectProject(chat({ title: "other", ask: "edit server", touch: { [`${canopy}/server`]: 5 } }), c);
+  assert.equal(repo.why, "edits in canopy repo");
+});
+
+test("topic keywords match whole words and the first 300 chars of the ask", () => {
+  const c = ctx({ known: topicKnown() });
+  assert.equal(detectProject(chat({ title: "zendesky stuff", ask: "zendesky" }), c).name !== "Zendesk Self-Service", true);
+  assert.equal(detectProject(chat({ title: "Zendesk ticket" }), c).name, "Zendesk Self-Service");
+  assert.equal(detectProject(chat({ title: "t", ask: `${"a ".repeat(160)}zendesk` }), c).name !== "Zendesk Self-Service", true);
+  assert.equal(detectProject(chat({ title: "t", ask: "a", cwd: canopy }), ctx({ known: topicKnown(), cached: () => ({ feature: "Zendesk macros" }) })).name, "Zendesk Self-Service");
+});

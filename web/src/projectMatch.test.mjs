@@ -38,3 +38,10 @@ test('a project with no folder matches whole folder names, not part of one', () 
   assert.equal(inProject(at('/home/j/src', 'Dev'), dev), true);
   assert.equal(inProject(at('C:/Users/joshb/Documents/Library Nook'), { id: 'n', name: 'Library Nook' }), true);
 });
+
+test('a folderless topic project holds the chats filed under its name, on any machine', () => {
+  const topic = { id: 't', name: 'Zendesk Self-Service', host: 'MAIN-PC', sp: { folder: null, topic: { keywords: ['zendesk'] } } };
+  assert.equal(inProject({ ...row('/a', null), project: 'zendesk self-service' }, topic), true);
+  assert.equal(inProject({ ...row('/a', null), host: 'STREAM-PC', project: 'Zendesk Self-Service' }, topic), true);
+  assert.equal(inProject(row('/a', null), topic), false);
+});

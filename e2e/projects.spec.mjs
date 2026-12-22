@@ -155,6 +155,29 @@ test('a project row opens its page with only the chats inside its folder, and Re
   await expect(page.locator('.aw-proj', { hasText: 'Home base' }).getByRole('button', { name: /^(Collapse|Expand) Home base/ })).toHaveCount(0);
 });
 
+test('a topic project needs only a name and collects chats about it from any folder', async ({ page }) => {
+  const elsewhere = (name) => { fs.mkdirSync(path.join(dir, name), { recursive: true }); return path.join(dir, name).split(path.sep).join('/'); };
+  await hook('UserPromptSubmit', { session_id: 'zd-1', cwd: elsewhere('repo-one'), prompt: 'Draft the Zendesk macro for refunds' });
+  await hook('UserPromptSubmit', { session_id: 'zd-2', cwd: elsewhere('repo-two'), prompt: 'Why does this zendesk ticket bounce?' });
+  await hook('UserPromptSubmit', { session_id: 'zd-no', cwd: elsewhere('repo-two'), prompt: 'Tune the zendesky thing' });
+  await page.goto(base);
+  await page.getByRole('button', { name: 'New project' }).click();
+  const form = page.getByRole('dialog', { name: 'New project' });
+  await form.getByLabel('Project name').fill('Zendesk Self-Service');
+  await expect(form.getByLabel('Chats about')).toHaveValue('zendesk, self, service');
+  await form.getByLabel('Chats about').fill('zendesk');
+  await form.getByRole('button', { name: 'Create project' }).click();
+  await expect(form).toBeHidden();
+  const row = page.getByRole('button', { name: /^Zendesk Self-Service/ });
+  await expect(row).toHaveAttribute('aria-current', 'page');
+  const list = page.getByTestId('project-page').getByRole('list', { name: 'Zendesk Self-Service chats' });
+  await expect(list.getByText('Draft the Zendesk macro for refunds')).toBeVisible();
+  await expect(list.getByText('Why does this zendesk ticket bounce?')).toBeVisible();
+  await expect(list.getByText('Tune the zendesky thing')).toHaveCount(0);
+  const saved = await (await fetch(`${base}/api/projects`)).json();
+  expect(saved.projects.find((p) => p.name === 'Zendesk Self-Service')).toMatchObject({ folder: null, topic: { keywords: ['zendesk'] } });
+});
+
 test('the Projects fold hides the project rows and the fold is remembered', async ({ page }) => {
   await page.goto(base);
   const fold = page.getByRole('button', { name: 'Projects', exact: true });
