@@ -31,7 +31,6 @@ import { FilesPanel } from './qol/FilesPanel';
 import { sessionHasFileEdits } from './qol/fileChanges';
 import { FindBar } from './qol/FindBar';
 import { stepTurn } from './qol/turns';
-import type { ExportRow } from './qol/exportChat';
 import { localHost } from './machines';
 
 import { conversationRows, placeRuns, stepLabel, type Row, type ToolRow } from './chatRows';
