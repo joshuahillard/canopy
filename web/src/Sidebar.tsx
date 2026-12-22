@@ -573,7 +573,7 @@ export function Sidebar(p: {
           </div>
 
           {ready && !navCompact && (
-            <div className="px-3" data-nav-recents role="group" aria-label={heading}>
+            <div className={`px-3${sheetOpen ? ' invisible' : ''}`} data-nav-recents role="group" aria-label={heading}>
               <div className="aw-nav-recents">
                 <span>{heading}</span>
                 <span className="aw-nav-section-actions">
