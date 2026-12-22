@@ -94,7 +94,7 @@ test('rename and color from the right-click menu persist across reload', async (
   await page.getByRole('radio', { name: 'Teal' }).click();
   await expect(page.getByRole('radio', { name: 'Teal' })).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Escape');
-  await page.reload();
+  await openSheet(page, page.url());
   await expect(page.getByRole('button', { name: /^Home base/ })).toBeVisible();
   const saved = await (await fetch(`${base}/api/projects`)).json();
   expect(saved.projects.find((p) => p.isLocal)).toMatchObject({ name: 'Home base', color: 'teal' });
@@ -230,7 +230,7 @@ test('the New project action in the Projects sheet creates a project; bad folder
   await shot(page, 'projects-after-create');
   const saved = await (await fetch(`${base}/api/projects`)).json();
   expect(saved.projects.find((p) => p.name === 'Side quest')).toMatchObject({ host: localName(), color: 'coral', folder: made.split(path.sep).join('/') });
-  await page.reload();
+  await openSheet(page, page.url());
   await expect(page.getByRole('button', { name: /^Side quest/ })).toBeVisible();
 });
 
