@@ -652,7 +652,7 @@ function App() {
         </main>
         </TerminalHost>
         {phone ? (
-          <PhoneBar page={phonePage} chatsOpen={phoneNav} waiting={attention.total}
+          <PhoneBar page={phonePage} chatsOpen={phoneNav} waiting={attention.waiting}
             onNewChat={goHome}
             onDashboard={openDashboard}
             onChats={() => setPhoneNav((o) => !o)}

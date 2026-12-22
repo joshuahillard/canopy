@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { inboxKey, isInboxItemUnseen, unseenInboxItems, markInboxSeen, seedInboxSeen, setHiddenLinear, resetInboxSeen } from './connectors/inboxSeen.ts';
+import { inboxKey, isInboxItemUnseen, markInboxSeen, seedInboxSeen, setHiddenLinear, resetInboxSeen } from './connectors/inboxSeen.ts';
 
 const item = (id, updatedAt = '2026-11-04T10:00:00Z', provider = 'github') => ({ provider, id, updatedAt });
 const T = Date.parse('2026-11-04T10:00:00Z');
@@ -16,7 +16,7 @@ test('nothing is unseen before the store is seeded or while it is null', () => {
 test('unseen when missing or updated after the stored stamp', () => {
   const s = st({ items: { 'github:a': T, 'github:b': T } });
   const items = [item('a'), item('b', '2026-11-04T11:00:00Z'), item('c')];
-  assert.deepEqual(unseenInboxItems(s, items).map((i) => i.id), ['b', 'c']);
+  assert.deepEqual(items.filter((i) => isInboxItemUnseen(s, i)).map((i) => i.id), ['b', 'c']);
 });
 
 // A fake server that follows the same rules as the real seen store.

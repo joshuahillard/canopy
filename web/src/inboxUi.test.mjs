@@ -4,11 +4,11 @@ import { readFileSync } from 'node:fs';
 
 const src = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
-test('sidebar Inbox badge is the one attention number, built on useInboxUnread, and the nav opens the page', () => {
+test('sidebar Inbox badge is the one attention number, counts the rows the Inbox Attention tab lists, and the nav opens the page', () => {
   const s = src('./Sidebar.tsx');
   assert.match(s, /useAttention\(/);
   assert.match(s, /badge: attention\.total/);
-  assert.match(src('./attention.ts'), /useInboxUnread/);
+  assert.match(src('./attention.ts'), /attentionCount\(useNotifications\(\)\.list\)/);
   assert.doesNotMatch(s, /InboxBar|ConnectorInbox/);
 });
 

@@ -22,7 +22,8 @@ import { InboxProviderMark, PROVIDER_NAMES } from './InboxProviderMark';
 import { inboxAgentPrompt, inboxAskPrompt } from './model/inboxAsk';
 import type { InboxTab } from './route';
 import { useNotifications } from '../notify/api';
-import { AttentionTab, attentionCount } from '../notify/AttentionTab';
+import { AttentionTab } from '../notify/AttentionTab';
+import { attentionCount } from '../notify/attentionModel';
 import { BP_PHONE, useViewportWidth } from '../layout';
 
 // Below this viewport width the three day columns do not fit, so the single list shows.
