@@ -83,7 +83,7 @@ const MOCK = new URLSearchParams(location.search).get('mock') === '1';
 // ?setup=1 forces setup; e2e browsers skip it otherwise so scratch servers are not blocked.
 const FORCE_SETUP = new URLSearchParams(location.search).get('setup') === '1';
 
-const LOCAL_ONLY = new Set(['board', 'health', 'github', 'linear', 'automations', 'customers', 'dashboard', 'breeze', 'forest', 'infra', 'cloud', 'panel']);
+const LOCAL_ONLY = new Set(['board', 'health', 'github', 'linear', 'automations', 'customers', 'dashboard', 'breeze', 'forest', 'infra', 'cloud', 'panel', 'terminal']);
 
 function App() {
   useBuildReload();
@@ -412,6 +412,7 @@ function App() {
     'app.palette': () => { if (settingsRef.current) { closeSettings(); setPalette(true); } else setPalette((p) => !p); },
     'app.home': openDashboard,
     'app.toggleCanopy': togglePanel,
+    'app.terminal': () => { if (!TEAM) setTermOpen((o) => !o); },
     'session.new': goHome,
   }), [openSettings, closeSettings, openDashboard, goHome, togglePanel]);
   useShortcuts(handlers, settings.bindings);
@@ -491,6 +492,7 @@ function App() {
     ...(TEAM ? [] : (canopyList?.canopies ?? []).map((c) => ({ id: `canopy-${c.id}`, label: `Open ${c.name}`, run: () => openCanopy(c.id) }))),
     { id: 'settings', label: 'Settings', keys: formatKeys(keys['app.settings']), run: openSettings },
     { id: 'panel', label: panelLabel, keys: formatKeys(keys['app.toggleCanopy']), run: togglePanel },
+    { id: 'terminal', label: termOpen ? 'Hide terminal' : 'Open terminal', keys: formatKeys(keys['app.terminal']), run: () => setTermOpen((o) => !o) },
     { id: 'nav', label: navLabel, run: () => (phone ? setPhoneNav((o) => !o) : setLayout({ navOpen: !layout.navOpen, ...(layout.navOpen ? {} : { navPinned: vw < BP_NAV }) })) },
     ...(defaultModel ? [{ id: 'model-current', label: `Default model: ${defaultModel.label}`, status: true as const, run: () => {} }] : []),
     ...MODELS.filter((m) => m.id !== settings.sessions.model).map((m) => ({
@@ -585,7 +587,7 @@ function App() {
       )}
       <div className="aw-center">
         {!phone && <ReopenRail layout={layout} onChange={setLayout} />}
-        <TerminalHost open={termOpen} onClose={() => setTermOpen(false)} cwd={session?.cwd ?? undefined}>
+        <TerminalHost open={termOpen} onOpen={() => setTermOpen(true)} onClose={() => setTermOpen(false)} cwd={session?.cwd ?? undefined}>
         <main id="main" tabIndex={-1} className="flex h-full min-h-0 flex-col outline-none">
           {composer ? (
             <>

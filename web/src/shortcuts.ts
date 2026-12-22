@@ -1,5 +1,5 @@
 export type ActionId =
-  | 'app.settings' | 'app.palette' | 'app.home' | 'app.toggleCanopy' | 'app.help'
+  | 'app.settings' | 'app.palette' | 'app.home' | 'app.toggleCanopy' | 'app.terminal' | 'app.help'
   | 'nav.next' | 'nav.prev'
   | 'session.new' | 'session.send' | 'session.stop' | 'session.focusComposer' | 'session.jumpLatest' | 'session.find' | 'session.prevTurn' | 'session.nextTurn'
   // board lane
@@ -24,6 +24,7 @@ export const DEFAULT_BINDINGS: Binding[] = [
   { id: 'app.palette', label: 'Command palette', group: 'App', keys: 'Mod+K' },
   { id: 'app.home', label: 'Dashboard', group: 'App', keys: 'Mod+Shift+H' },
   { id: 'app.toggleCanopy', label: 'Toggle Canopy panel', group: 'App', keys: 'Mod+Alt+B' },
+  { id: 'app.terminal', label: 'Toggle terminal', group: 'App', keys: 'Mod+Alt+T' },
   { id: 'app.help', label: 'Keyboard shortcuts', group: 'App', keys: 'Shift+/' },
   { id: 'nav.next', label: 'Next chat in the list', group: 'Navigate', keys: 'J' },
   { id: 'nav.prev', label: 'Previous chat in the list', group: 'Navigate', keys: 'K' },

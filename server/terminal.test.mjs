@@ -7,7 +7,7 @@ import path from "node:path";
 import net from "node:net";
 import { createServer } from "./server.mjs";
 import { createAuth } from "./auth.mjs";
-import { isLoopback, terminalGuard, resolveCwd, attachTerminal } from "./terminal.mjs";
+import { isLoopback, terminalGuard, resolveCwd, attachTerminal, shellEnv, EXITED } from "./terminal.mjs";
 import { platform } from "./platform.mjs";
 
 const req = (addr, origin, host = "localhost:8790") => ({ socket: { remoteAddress: addr }, headers: { host, ...(origin ? { origin } : {}) } });
@@ -37,10 +37,10 @@ const fakePty = () => {
   const p = { writes: [], sizes: [], killed: 0, write: (d) => p.writes.push(d), resize: (c, r) => p.sizes.push([c, r]), kill: () => { p.killed++; }, onData: (f) => { p.data = f; }, onExit: (f) => { p.exit = f; } };
   return p;
 };
-const fakeWs = () => { const w = new EventEmitter(); w.sent = []; w.closed = 0; w.send = (t) => w.sent.push(t); w.close = () => { w.closed++; }; return w; };
+const fakeWs = () => { const w = new EventEmitter(); w.sent = []; w.closed = 0; w.codes = []; w.send = (t) => w.sent.push(t); w.close = (c) => { w.closed++; w.codes.push(c); }; return w; };
 const flush = () => new Promise((r) => setImmediate(r));
 
-test("attachTerminal pipes data, input, resize; kills on close", async () => {
+test("attachTerminal pipes data, input, resize; a closed socket leaves the shell running", async () => {
   const pty = fakePty(), ws = fakeWs(), terminals = new Set();
   let args;
   attachTerminal(ws, { cwd: os.tmpdir(), terminals, spawnPty: (...a) => { args = a; return pty; } });
@@ -55,8 +55,8 @@ test("attachTerminal pipes data, input, resize; kills on close", async () => {
   assert.deepEqual(pty.writes, ["ls\r"]);
   assert.deepEqual(pty.sizes, [[100, 30]]);
   ws.emit("close");
-  assert.equal(pty.killed, 1);
-  assert.equal(terminals.size, 0);
+  assert.equal(pty.killed, 0);
+  assert.equal(terminals.size, 1);
 });
 
 test("pty exit closes the socket; handle.kill kills the pty", async () => {
@@ -139,4 +139,87 @@ test("typing and a resize sent before the shell is up are applied once it starts
   await flush();
   assert.deepEqual(pty.sizes, [[120, 40]]);
   assert.deepEqual(pty.writes, ["ls"]);
+});
+
+const start = (opts = {}) => {
+  const pty = fakePty(), sessions = new Map(), terminals = new Set(), spawned = [];
+  const open = async (ws = fakeWs(), extra = {}) => {
+    attachTerminal(ws, { id: "tab-1", terminals, sessions, spawnPty: (...a) => { spawned.push(a); return pty; }, ...opts, ...extra });
+    await flush();
+    return ws;
+  };
+  return { pty, sessions, terminals, spawned, open };
+};
+
+test("a reload reattaches to the same shell and replays what it printed", async () => {
+  const t = start();
+  const first = await t.open();
+  t.pty.data("prompt$ ");
+  first.emit("close");
+  t.pty.data("build done\r\n");
+  const second = await t.open();
+  assert.equal(t.spawned.length, 1);
+  assert.deepEqual(second.sent, ["prompt$ build done\r\n"]);
+  t.pty.data("more");
+  assert.equal(second.sent.at(-1), "more");
+  assert.equal(t.pty.killed, 0);
+});
+
+test("a new socket for a live shell replaces the old one, and the old close does not detach it", async () => {
+  const t = start();
+  const old = await t.open();
+  const fresh = await t.open();
+  assert.equal(old.closed, 1);
+  old.emit("close");
+  t.pty.data("x");
+  assert.equal(fresh.sent.at(-1), "x");
+});
+
+test("the k message ends the shell and forgets the session", async () => {
+  const t = start();
+  const ws = await t.open();
+  ws.emit("message", JSON.stringify({ t: "k" }));
+  assert.equal(t.pty.killed, 1);
+  assert.equal(t.sessions.size, 0);
+  assert.equal(t.terminals.size, 0);
+  assert.equal(ws.closed, 1);
+});
+
+test("an exit shows its status and closes with the exited code", async () => {
+  const t = start();
+  const ws = await t.open();
+  t.pty.exit({ exitCode: 3 });
+  assert.match(ws.sent.at(-1), /process exited with code 3/);
+  assert.deepEqual(ws.codes, [EXITED]);
+  assert.equal(t.sessions.size, 0);
+});
+
+test("a shell that exits while the page is away reports it on the next attach", async () => {
+  const t = start();
+  const ws = await t.open();
+  ws.emit("close");
+  t.pty.data("bye");
+  t.pty.exit({ exitCode: 0, signal: 9 });
+  assert.equal(t.sessions.size, 1);
+  const back = await t.open();
+  assert.match(back.sent.join(""), /bye.*process exited with signal 9/s);
+  assert.deepEqual(back.codes, [EXITED]);
+  assert.equal(t.sessions.size, 0);
+});
+
+test("a shell nobody comes back to is ended after the idle time", async () => {
+  const t = start({ idleMs: 10 });
+  const ws = await t.open();
+  ws.emit("close");
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(t.pty.killed, 1);
+  assert.equal(t.sessions.size, 0);
+});
+
+test("shell env drops the app's data overrides and sets terminal basics", () => {
+  const env = shellEnv({ PATH: "/bin", CANOPY_DATA: "/x", CANOPY_SESSIONS: "/y", CANOPY_CONFIG: "/z", CANOPY_STANDALONE: "1", KEEP: "1", TERM: "dumb" }, false);
+  assert.deepEqual([env.CANOPY_DATA, env.CANOPY_SESSIONS, env.CANOPY_CONFIG, env.CANOPY_STANDALONE], [undefined, undefined, undefined, undefined]);
+  assert.deepEqual([env.PATH, env.KEEP, env.TERM, env.COLORTERM, env.LANG], ["/bin", "1", "xterm-256color", "truecolor", "en_US.UTF-8"]);
+  assert.equal(shellEnv({ LANG: "de_DE.UTF-8" }, false).LANG, "de_DE.UTF-8");
+  assert.equal(shellEnv({}, true).LANG, undefined);
 });

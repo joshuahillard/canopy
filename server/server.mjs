@@ -907,7 +907,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       socket.once("close", () => { phoneSockets.get(token)?.delete(socket); if (!phoneSockets.get(token)?.size) phoneSockets.delete(token); });
     }
     if (!allow(req.socket.remoteAddress ?? "")) return deny("403 Forbidden");
-    if (wsPath === "/ws/terminal") return upgradeTerminal(req, socket, { crossSite, terminals: server.terminals, spawnPty, isLocal, authed: tailnet || auth.hasAccess(req) });
+    if (wsPath === "/ws/terminal") return upgradeTerminal(req, socket, { crossSite, terminals: server.terminals, sessions: server.termSessions, spawnPty, isLocal, authed: tailnet || auth.hasAccess(req) });
     if (crossSite(req)) return deny("403 Forbidden");
     const m = /^\/ws\/sessions\/([^/]+)$/.exec(wsPath);
     let id = null;
@@ -937,6 +937,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   server.sessions = sessions;
   server.automations = automations;
   server.terminals = new Set();
+  server.termSessions = new Map();
   server.closeClients = () => {
     for (const c of clients) c.end();
     clients.clear();
