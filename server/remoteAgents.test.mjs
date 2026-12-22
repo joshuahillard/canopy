@@ -189,7 +189,7 @@ test("list reports account.signedIn as null before a check, then true or false",
   } finally { fs.rmSync(t.d, { recursive: true, force: true }); }
 });
 
-test("lastText reads the newest assistant text from a transcript", () => {
+test("lastText reads the newest assistant text from a transcript tail without blocking", async () => {
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "lt-")), "t.jsonl");
   fs.writeFileSync(f, [
     { type: "assistant", message: { content: [{ type: "text", text: "first" }] } },
@@ -197,8 +197,12 @@ test("lastText reads the newest assistant text from a transcript", () => {
     { type: "assistant", message: { content: [{ type: "tool_use" }] } },
     { type: "assistant", message: { content: [{ type: "text", text: "last" }] } },
   ].map((r) => JSON.stringify(r)).join("\n"));
-  assert.equal(lastText(f), "last");
-  assert.equal(lastText(f + ".missing"), "");
+  const p = lastText(f);
+  assert.ok(p instanceof Promise);
+  assert.equal(await p, "last");
+  assert.equal(await lastText(f + ".missing"), "");
+  fs.appendFileSync(f, "\n" + JSON.stringify({ type: "user", message: { content: "x".repeat(3 << 20) } }) + "\n" + JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "newest" }] } }));
+  assert.equal(await lastText(f), "newest", "a partial first line in the tail is skipped");
   fs.rmSync(path.dirname(f), { recursive: true, force: true });
 });
 

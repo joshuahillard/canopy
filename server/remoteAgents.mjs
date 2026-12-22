@@ -43,10 +43,22 @@ const defaultRun = (args, { env, cwd }) => new Promise((resolve, reject) => {
   });
 });
 
-/** Last assistant text in a Claude transcript file, or "" when there is none yet. */
-export function lastText(file) {
+const TAIL_BYTES = 2 << 20;
+
+/** Last assistant text in the tail of a Claude transcript file, or "" when there is none yet. Reads asynchronously and never more than TAIL_BYTES. */
+export async function lastText(file) {
   let lines = [];
-  try { lines = fs.readFileSync(file, "utf8").trim().split("\n"); } catch { return ""; }
+  try {
+    const fh = await fs.promises.open(file, "r");
+    try {
+      const { size } = await fh.stat();
+      const start = Math.max(0, size - TAIL_BYTES);
+      const buf = Buffer.alloc(size - start);
+      const { bytesRead } = await fh.read(buf, 0, buf.length, start);
+      lines = buf.toString("utf8", 0, bytesRead).trim().split("\n");
+      if (start > 0) lines.shift();
+    } finally { await fh.close(); }
+  } catch { return ""; }
   for (const line of lines.reverse()) {
     let rec;
     try { rec = JSON.parse(line); } catch { continue; }
@@ -200,7 +212,7 @@ export function createRemoteAgents({ file, overrides = () => ({}), dir = path.jo
     async poll(id) {
       await refresh();
       const r = find(id);
-      return { state: r.state, url: r.url, sessionId: r.sessionId, text: r.state === "done" && r.sessionId ? lastText(transcript(r)) : null };
+      return { state: r.state, url: r.url, sessionId: r.sessionId, text: r.state === "done" && r.sessionId ? await lastText(transcript(r)) : null };
     },
     /** Every run on record, newest last. */
     runs: () => cfg.runs.map((r) => ({ ...r })),
