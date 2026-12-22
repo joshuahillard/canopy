@@ -49,7 +49,7 @@ import { WindowedRows } from './WindowedRows';
 import { byLast } from './chatOrder';
 import { ChatFilterMenu, filterByLogin, fromHere, loginChoices, NO_FILTER, type ChatFilter } from './ChatFilterMenu';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
-import { baseName, CHAT_FILTER_KEY, FILTER_KEY, inProject, isListed, machineReachLabel, mergeLive, projectChoices, projectTip, type Project, type Row, statusColor, statusLabel, useWorkspaceFolders, workingChats } from './sidebarRows';
+import { baseName, CHAT_FILTER_KEY, FILTER_KEY, inOwnProject, isListed, machineReachLabel, mergeLive, projectChoices, projectTip, type Project, type Row, statusColor, statusLabel, useWorkspaceFolders, workingChats } from './sidebarRows';
 import { navCls, DeleteConfirm, HandoffConfirm, Menu, arrowNav } from './sidebarMenus';
 
 const NO_AUTOMATIONS: Automation[] = [];
@@ -283,7 +283,7 @@ export function Sidebar(p: {
   const autosOf = (x: Project) => automations.filter((a) =>
     machineProjects.filter((q) => localFolder(q) && inFolder(a.cwd, localFolder(q))).sort((q, r) => localFolder(r)!.length - localFolder(q)!.length)[0] === x);
   useEffect(() => {
-    publishProjectPage(pageOwner ? { folder: pageFolder!, name: pageOwner.name, rows: projectRows.filter((r) => inProject(r, pageOwner)), automations: autosOf(pageOwner),
+    publishProjectPage(pageOwner ? { folder: pageFolder!, name: pageOwner.name, rows: projectRows.filter((r) => inOwnProject(r, pageOwner, machineProjects)), automations: autosOf(pageOwner),
       nested: machineProjects.flatMap((y) => { const f = localFolder(y); return f && y !== pageOwner && inFolder(f, pageFolder!) ? [slash(f).slice(slash(pageFolder!).length + 1)].filter(Boolean) : []; }) } : null);
   });
 
@@ -571,7 +571,7 @@ export function Sidebar(p: {
                 {projectsOpen && ready && (
                   <div className="aw-nav-nest" data-nav-group="projects">
                     {navProjects.map((x) => {
-                      const mine = projectRows.filter((r) => inProject(r, x));
+                      const mine = projectRows.filter((r) => inOwnProject(r, x, machineProjects));
                       const f = pageKey(x);
                       return x.sp && <ProjectRow key={x.id} project={x.sp} selected={cur === 'project' && !!f && f === pageFolder} folded={p.navOpen === false} online={online(x.host!)} editor={serverProjects.editor}
                         fallbackColor={hostColor(x.host!)} count={mine.length} busy={mine.filter((r) => workingKeys.has(r.key)).length} className={navCls} onSelect={() => { if (f) openProjectPage(f); }} />;

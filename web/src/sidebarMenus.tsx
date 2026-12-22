@@ -116,7 +116,7 @@ export function HandoffConfirm(p: { folder: string; onMove: () => void; onCancel
 export function Menu(p: {
   live?: LiveSessionInfo; archived: boolean; onArchive: (archived: boolean) => void;
   onClose: (refocus?: boolean) => void; onRename: () => void; onRequestDelete: () => void;
-  chatKey: string; last: number; status: string; onTags: () => void; projects?: Array<{ name: string; folder: string }>;
+  chatKey: string; last: number; status: string; onTags: () => void; projects?: Array<{ name: string; folder: string | null }>;
   handoffTargets?: string[]; handoffErr?: string | null; handoffBusy?: boolean; onHandoff?: (to: string) => void;
   onProject: (name: string | null, root: string | null) => void;
 }) {
@@ -152,8 +152,8 @@ export function Menu(p: {
         <KitMenu
           label="Move to project"
           trigger={<><Folder size={14} aria-hidden />Move to project</>}
-          entries={[...p.projects.map((x) => ({ value: x.folder, label: x.name })), { value: '', label: 'Automatic' }]}
-          onSelect={(v) => { const x = p.projects?.find((y) => y.folder === v); setProject(x?.name ?? null, x?.folder ?? null); }}
+          entries={[...p.projects.map((x) => ({ value: x.name, label: x.name })), { value: '', label: 'Automatic' }]}
+          onSelect={(v) => { const x = p.projects?.find((y) => y.name === v); setProject(x?.name ?? null, x?.folder ?? null); }}
           className="!min-h-[var(--control-h-lg)] !w-full !border-0 !bg-transparent"
         />
       )}

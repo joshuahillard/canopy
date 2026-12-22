@@ -4,9 +4,11 @@ import type { Project, Row } from './sidebarRows';
 /** A path as whole lowercase segments wrapped in slashes, so a name matches a folder, never part of one. */
 const segments = (path: string) => `/${path.toLowerCase().split(/[\\/]+/).filter(Boolean).join('/')}/`;
 
+const isTopic = (p: Project) => !!p.sp?.topic && !p.sp.folder;
+
 export const inProject = (r: Row, p: Project) => {
   // A topic project with no folder holds the chats the server filed under its name.
-  if (p.sp?.topic && !p.sp.folder) return r.project.toLowerCase() === p.name.toLowerCase();
+  if (isTopic(p)) return r.project.toLowerCase() === p.name.toLowerCase();
   if (!p.host) {
     const name = segments(p.match ?? p.name);
     return name !== '//' && (segments(r.project).includes(name) || segments(r.cwd).includes(name));
@@ -30,8 +32,11 @@ export const inClosestProject = (r: Row, p: Project, peers: Project[]) => {
   const d = depth(r, p);
   return !peers.some((q) => q !== p && q.host && inProject(r, q) && depth(r, q) > d);
 };
-/** Sidebar projects a chat on this host can be moved into: name and the folder for that host. */
-export const projectChoices = (projects: Project[], host: string) => projects.flatMap((p) => {
+/** inProject, except a chat filed under a topic project shows only there. */
+export const inOwnProject = (r: Row, p: Project, peers: Project[]) => inProject(r, p) && (isTopic(p) || !peers.some((q) => isTopic(q) && inProject(r, q)));
+/** Sidebar projects a chat on this host can be moved into: name and the folder for that host, or no folder for a topic project. */
+export const projectChoices = (projects: Project[], host: string) => projects.flatMap((p): { name: string; folder: string | null }[] => {
+  if (isTopic(p)) return [{ name: p.name, folder: null }];
   const folder = p.sp?.folders?.[host] ?? (p.host === host ? p.sp?.folder : null);
   return folder ? [{ name: p.name, folder }] : [];
 });

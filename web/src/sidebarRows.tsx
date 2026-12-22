@@ -141,7 +141,7 @@ export const readJson = <T,>(key: string, fallback: T): T => {
 };
 export const FILTER_KEY = 'canopy.filter';
 export const CHAT_FILTER_KEY = 'canopy.chatFilter';
-export { inClosestProject, inProject, projectChoices, projectTip } from './projectMatch';
+export { inClosestProject, inOwnProject, inProject, projectChoices, projectTip } from './projectMatch';
 
 
 export const statusColor = (status: SessionStatus) => {

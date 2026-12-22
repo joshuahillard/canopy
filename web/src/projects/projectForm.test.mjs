@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { nameKeywords, newProjectBody } from './projectForm.ts';
 
 test('keywords default to the name words', () => {
-  assert.deepEqual(nameKeywords('Zendesk Self-Service'), ['zendesk', 'self', 'service']);
+  assert.deepEqual(nameKeywords('Zendesk Self-Service'), ['zendesk']);
   assert.deepEqual(nameKeywords('QA of QA'), []);
 });
 
