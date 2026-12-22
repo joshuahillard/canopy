@@ -142,12 +142,12 @@ function run([cmd, ...args], timeoutMs = 120_000) {
 }
 
 /** Normalize one machine's probe: arrays stay arrays, Cursor keeps only Composer and Grok. */
-// The Claude CLI has no model list command, so Canopy offers the current Claude lineup when the CLI is installed.
+// The Claude CLI has no model list command, so Canopy offers its family aliases, which always run the newest model.
 const CLAUDE_MODELS = [
-  { id: "claude-opus-5-5", label: "Opus 5.5" },
-  { id: "claude-fable-5-1", label: "Fable 5.1" },
-  { id: "claude-sonnet-5-5", label: "Sonnet 5.5" },
-  { id: "claude-haiku-5-5", label: "Haiku 5.5" },
+  { id: "opus", label: "Opus" },
+  { id: "fable", label: "Fable" },
+  { id: "sonnet", label: "Sonnet" },
+  { id: "haiku", label: "Haiku" },
 ];
 
 export function normalize(raw) {

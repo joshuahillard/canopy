@@ -513,7 +513,7 @@ test("create validates the same model and mode choices as PATCH", async () => {
   const call = t.api(t.port);
   try {
     for (const settings of [
-      ...["opus", "claude-opus-5-5 ", "", null, 42, [], {}].map((model) => ({ model })),
+      ...["Opus", "claude-opus-5-5 ", "", null, 42, [], {}].map((model) => ({ model })),
       ...["bypass", "Plan", "", null, 42, [], {}].map((mode) => ({ mode })),
     ]) {
       assert.equal((await call("POST", "/api/sessions", { cwd: t.cwd, prompt: "hello", ...settings })).status, 400, JSON.stringify(settings));
@@ -522,6 +522,7 @@ test("create validates the same model and mode choices as PATCH", async () => {
     assert.equal(fs.existsSync(t.argvFile), false);
     for (const [model, mode] of [
       [undefined, undefined],
+      ["opus", "acceptEdits"],
       ["claude-opus-5-5", "bypassPermissions"],
       ["claude-sonnet-5-5", "default"],
       ["claude-haiku-5-5", "plan"],
@@ -543,7 +544,7 @@ test("PATCH rejects invalid settings with 400 without partially changing the ses
     const before = await waitStatus(call, id, "idle");
     const saved = fs.readFileSync(path.join(t.sessionsDir, `${id}.json`), "utf8");
     const invalid = [
-      ...["opus", "claude-opus-5-5 ", "", null, 42, [], {}].map((model) => ({ model })),
+      ...["Opus", "claude-opus-5-5 ", "", null, 42, [], {}].map((model) => ({ model })),
       ...["bypass", "Plan", "", null, 42, [], {}].map((mode) => ({ mode })),
       { title: "changed", model: "claude-sonnet-5-5", mode: "bad" },
       { model: "claude-sonnet-5-5", title: "" },

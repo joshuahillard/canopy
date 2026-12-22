@@ -27,7 +27,7 @@ const row = (o = {}) => ({
 });
 
 test("model, mode, account, title", () => {
-  for (const [m, want] of [["claude:opus", "claude-opus-5-5"], ["claude:opus-5", "claude-opus-5-5"], ["claude:sonnet", "claude-sonnet-5-5"], ["claude:fable", "claude-fable-5-1"], ["claude:fable-5-1", "claude-fable-5-1"], ["codex:gpt-6-sol", "gpt-6-sol"], ["cursor:claude-opus-5-5", "composer-2.5"]]) {
+  for (const [m, want] of [["claude:opus", "opus"], ["claude:opus-5", "opus"], ["claude:sonnet", "sonnet"], ["claude:fable", "fable"], ["claude:fable-5-1", "claude-fable-5-1"], ["codex:gpt-6-sol", "gpt-6-sol"], ["cursor:claude-opus-5-5", "composer-2.5"]]) {
     const { meta } = convertSession(row({ model: m }), opts);
     assert.equal(meta.model, want);
     assert.ok(validModel(meta.model));
@@ -94,7 +94,7 @@ test("import is idempotent and leaves the source db untouched", () => {
 });
 
 test("Haiku, Sonnet and full Claude model ids keep their model", () => {
-  for (const [m, want] of [["claude:haiku", "claude-haiku-5-5"], ["claude:sonnet-5-5", "claude-sonnet-5-5"], ["claude:claude-sonnet-4-6", "claude-sonnet-4-6"], ["claude:", "claude-opus-5-5"]]) {
+  for (const [m, want] of [["claude:haiku", "haiku"], ["claude:sonnet-5-5", "claude-sonnet-5-5"], ["claude:claude-sonnet-4-6", "claude-sonnet-4-6"], ["claude:", "opus"]]) {
     const { meta } = convertSession(row({ model: m }), opts);
     assert.equal(meta.model, want, m);
     assert.ok(validModel(meta.model), m);

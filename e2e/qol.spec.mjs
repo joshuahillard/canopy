@@ -76,6 +76,9 @@ const openChat = async (page, key) => {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 };
 
+// These chats come in through hooks, as terminal chats do, so Recents shows them only with the Everywhere filter.
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('canopy.chatFilter', JSON.stringify({ everywhere: true }))));
+
 test('palette finds words inside messages and jumps to the reply', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
   await expect(page.locator(`[data-chat="${A}"]`)).toBeVisible();

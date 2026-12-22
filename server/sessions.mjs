@@ -142,6 +142,14 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     return !!s.child && s.child.exitCode === null && s.child.signalCode === null;
   }
 
+  // The model that actually answered, beside the one the chat asks for (an alias, a fallback or a switch can differ).
+  function noteRan(s, model) {
+    s.activeModel = model;
+    if (s.meta.ranModel === model) return;
+    s.meta.ranModel = model;
+    save(dir, s);
+  }
+
   function onLine(s, line) {
     for (const ev of parseLine(line)) {
       if (ev.type === "control_request") {
@@ -149,10 +157,11 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         continue;
       }
       if (ev.type === "context") { if (!ev.parentToolUseId) s.ctx = ev.tokens; continue; }
+      if (ev.type === "model") { noteRan(s, ev.model); continue; }
       if (ev.type === "result") { ev.model ??= s.activeModel; ev.contextTokens = s.ctx ?? null; }
       emit(s, ev);
       if (ev.type === "init") {
-        s.activeModel = ev.model ?? s.activeModel;
+        if (ev.model) noteRan(s, ev.model);
         if (ev.claudeSessionId) s.meta.claudeSessionId = ev.claudeSessionId;
         setStatus(s, s.busy ? "running" : "idle");
       } else if (ev.type === "message_start" && !s.busy && !s.stopping) {

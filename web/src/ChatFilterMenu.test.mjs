@@ -4,12 +4,12 @@ import { fileURLToPath } from 'node:url';
 import { build } from '../node_modules/esbuild/lib/main.js';
 
 const bundle = await build({
-  stdin: { contents: "export { filterCount, filterTagChoices, filterByLogin, loginChoices, NO_FILTER } from './ChatFilterMenu.tsx';", resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
+  stdin: { contents: "export { filterCount, filterTagChoices, filterByLogin, fromHere, loginChoices, NO_FILTER } from './ChatFilterMenu.tsx';", resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
   bundle: true, write: false, format: 'esm', platform: 'browser',
   define: { 'location.search': '""', 'process.env.NODE_ENV': '"production"' },
   loader: { '.css': 'empty' },
 });
-const { filterCount, filterTagChoices, filterByLogin, loginChoices, NO_FILTER } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+const { filterCount, filterTagChoices, filterByLogin, fromHere, loginChoices, NO_FILTER } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 
 test('filterTagChoices keeps a saved tag that no chat has anymore', () => {
   assert.deepEqual(filterTagChoices([{ tag: 'api', count: 2 }], ['api', 'stale']), [
@@ -48,4 +48,14 @@ test('the three menus render through BodyPortal and ProjectRow buttons are kit I
   const row = src('./projects/ProjectRow.tsx');
   assert.match(row, /<BodyPortal>/);
   for (const c of ['aw-proj-more', 'aw-proj-add']) assert.match(row, new RegExp(`<IconButton[^\n]*${c}`));
+});
+
+test('Recents lists Canopy chats; terminal, job and cloud chats need Everywhere, a pin, or being open', () => {
+  const keep = (k) => k === 'open' || k === 'pinned';
+  assert.equal(fromHere({ key: 'c', live: { id: 'x' } }, NO_FILTER, keep), true);
+  assert.equal(fromHere({ key: 'term' }, NO_FILTER, keep), false);
+  assert.equal(fromHere({ key: 'open' }, NO_FILTER, keep), true);
+  assert.equal(fromHere({ key: 'pinned' }, NO_FILTER, keep), true);
+  assert.equal(fromHere({ key: 'term' }, { ...NO_FILTER, everywhere: true }, keep), true);
+  assert.equal(filterCount({ ...NO_FILTER, everywhere: true }), 1);
 });

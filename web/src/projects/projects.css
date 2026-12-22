@@ -25,11 +25,12 @@
 .aw-proj-actions { display: flex; gap: 6px; align-items: center; }
 .aw-proj-small { height: 26px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border); font-size: 12px; color: var(--text-2); }
 .aw-proj-small:hover { background: var(--hover); color: var(--text); }
-.aw-proj-new { gap: 10px; }
-.aw-proj-new label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); }
-.aw-proj-new label small { font-size: 12px; color: var(--text-3); }
-.aw-proj-new input[type="text"], .aw-proj-new select { height: 30px; width: 100%; border-radius: 6px; border: 1px solid var(--border); background: transparent; padding: 0 8px; font-size: 13px; color: var(--text); }
-.aw-proj-new select option { background: var(--bg); color: var(--text); }
+/* The new-project form. Its own class: sidebar.css hides .aw-proj-new, the hover "+" on project rows. */
+.aw-proj-form { gap: var(--space-4); }
+.aw-proj-form label { display: flex; flex-direction: column; gap: var(--space-half); font-size: var(--fs-meta); color: var(--text-2); }
+.aw-proj-form label small { font-size: var(--fs-meta); color: var(--text-3); }
+.aw-proj-form input[type="text"], .aw-proj-form select { height: var(--control-h-lg); width: 100%; border-radius: var(--r-control); border: 1px solid var(--border); background: transparent; padding: 0 var(--space-r-2); font-size: var(--fs-body); color: var(--text); }
+.aw-proj-form select option { background: var(--bg); color: var(--text); }
 .aw-proj-error { font-size: 12px; color: var(--text); border-left: 2px solid var(--waiting); padding-left: 8px; }
 .aw-proj-primary { background: color-mix(in srgb, var(--accent-fill) 34%, var(--glass-fill)); border-color: color-mix(in srgb, var(--accent-fill) 70%, var(--glass-edge)); color: var(--text); }
 .aw-proj-primary:disabled { opacity: 1; color: var(--text-2); border-style: dashed; cursor: not-allowed; }

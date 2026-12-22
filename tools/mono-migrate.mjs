@@ -44,7 +44,7 @@ const agents = AGENTS.map(([soul, id, name, project]) => {
   const dir = path.join(agentsDir, id);
   fs.mkdirSync(dir, { recursive: true });
   fs.copyFileSync(path.join(mono, "monos", soul, "SOUL.md"), path.join(dir, "SOUL.md"));
-  return { id, name, soul: path.join(dir, "SOUL.md"), cwd: folderOf(project), model: "claude-opus-5-5", effort: "high" };
+  return { id, name, soul: path.join(dir, "SOUL.md"), cwd: folderOf(project), model: "opus", effort: "high" };
 });
 const agentsFile = path.join(canopy, "cloud-agents.json");
 write(agentsFile, {

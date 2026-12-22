@@ -30,22 +30,13 @@ export function MarkMenuItems({ chatKey, last, status, onClose, onTags }: { chat
   </>;
 }
 
-export function TagChip({ tag, onClick, pressed, count }: { tag: string; onClick?: () => void; pressed?: boolean; count?: number }) {
-  const style = { '--tag-h': tagHue(tag) } as React.CSSProperties;
-  const label = `Show chats tagged ${tag}${count ? ` (${count})` : ''}`;
-  return onClick
-    ? <button type="button" className="aw-tag" data-pressed={pressed || undefined} aria-pressed={pressed} aria-label={label} title={label} style={style} onClick={onClick}>#{tag}{count ? <span className="ml-1 opacity-70 tabular-nums">{count}</span> : null}</button>
-    : <span className="aw-tag" style={style}>#{tag}</span>;
-}
-
 /** Pin and star glyphs plus tag chips on a chat tile. */
-export function MarkBadges({ chatKey, tagsOnly = false }: { chatKey: string; tagsOnly?: boolean }) {
+export function MarkBadges({ chatKey }: { chatKey: string }) {
   const mark = useChatMarks()[chatKey];
-  if (!mark || ((tagsOnly || (!mark.pinned && !mark.starred)) && !mark.tags?.length)) return null;
-  return <span className="flex min-w-0 flex-wrap items-center gap-1">
-    {!tagsOnly && mark.pinned && <Pin size={11} className="shrink-0 text-text-3" aria-label="Pinned" role="img" />}
-    {!tagsOnly && mark.starred && <Star size={11} className="shrink-0 fill-current text-[var(--waiting)]" aria-label="Starred" role="img" />}
-    {mark.tags?.map((t) => <TagChip key={t} tag={t} />)}
+  if (!mark?.pinned && !mark?.starred) return null;
+  return <span className="flex shrink-0 items-center gap-1">
+    {mark.pinned && <Pin size={11} className="shrink-0 text-text-3" aria-label="Pinned" role="img" />}
+    {mark.starred && <Star size={11} className="shrink-0 fill-current text-[var(--waiting)]" aria-label="Starred" role="img" />}
   </span>;
 }
 
