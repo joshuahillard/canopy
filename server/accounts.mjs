@@ -77,10 +77,8 @@ function syncClaudeJson(home) {
   }
   const text = JSON.stringify(own, null, 2);
   if (text !== before) {
-    // The file holds sign-in tokens, so the temp copy is private before the rename.
-    const tmp = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, text, { mode: 0o600 });
-    try { fs.renameSync(tmp, file); } catch { fs.rmSync(tmp, { force: true }); fs.writeFileSync(file, text, { mode: 0o600 }); }
+    // The file holds sign-in tokens, so the temp copy is private. A failed replace keeps the old file; the next run retries.
+    try { writeAtomic(file, text, null, 0o600); } catch {}
   }
   const dirs = JSON.stringify(Object.keys(projects));
   if (dirs !== JSON.stringify(seen)) writeAtomic(seenFile, dirs);

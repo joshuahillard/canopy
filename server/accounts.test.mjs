@@ -238,3 +238,21 @@ test("accountOfTranscript maps a transcript to the account whose config folder h
     assert.equal(a.accountOfTranscript(undefined), null);
   } finally { t.done(); }
 });
+
+test("a failed atomic replace never truncates the live .claude.json", () => {
+  const t = scratch();
+  const real = fs.renameSync;
+  try {
+    fs.writeFileSync(path.join(t.base, ".claude.json"), JSON.stringify({ mcpServers: { a: {} } }));
+    const a = createAccounts({ file: path.join(t.root, "accounts.json") });
+    const acct = a.add("claude", "Rename");
+    const mine = path.join(a.env(acct.id).CLAUDE_CONFIG_DIR, ".claude.json");
+    const old = fs.readFileSync(mine, "utf8");
+    fs.writeFileSync(path.join(t.base, ".claude.json"), JSON.stringify({ mcpServers: { b: {} } }));
+    fs.renameSync = (from, to) => { if (path.resolve(String(to)) === path.resolve(mine)) throw Object.assign(new Error("busy"), { code: "EXDEV" }); return real(from, to); };
+    a.env(acct.id);
+    fs.renameSync = real;
+    assert.equal(fs.readFileSync(mine, "utf8"), old);
+    assert.deepEqual(fs.readdirSync(path.dirname(mine)).filter((f) => f.endsWith(".tmp")), []);
+  } finally { fs.renameSync = real; t.done(); }
+});
