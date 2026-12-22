@@ -5,9 +5,15 @@ export interface ServerProject {
   id: string; host: string; name: string; folder: string | null; color: string | null;
   logo: string | null; logoRev: number; pinned: boolean; archived: boolean; isLocal: boolean;
   folders?: Record<string, string>; monocode?: boolean;
+  /** A named topic: chats whose title, first ask or topic text has a keyword land here. */
+  topic?: { keywords: string[] };
 }
 export interface ProjectsView { local: string; imported: string | null; editor: 'code' | 'cursor' | null; projects: ServerProject[] }
 export interface ProjectsState extends ProjectsView { loaded: boolean; available: boolean }
+
+/** The page key of a project with no folder. */
+export const topicKey = (id: string) => `topic:${id}`;
+export const isTopicKey = (key: string) => key.startsWith('topic:');
 
 export const SWATCHES: Array<{ id: string; label: string; hex: string }> = [
   // Canopy's project palette, gray first, then around the color wheel.
@@ -58,7 +64,7 @@ const enc = encodeURIComponent;
 
 export const patchProject = (id: string, patch: Record<string, unknown>) =>
   send('api/projects', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, ...patch }) });
-export type ProjectField = 'name' | 'host' | 'folder' | 'color';
+export type ProjectField = 'name' | 'host' | 'folder' | 'color' | 'topic';
 
 export class CreateProjectError extends Error {
   field: ProjectField;
@@ -72,11 +78,12 @@ function projectFieldFromError(message: string): ProjectField {
   if (message.startsWith('host ')) return 'host';
   if (message.startsWith('folder ')) return 'folder';
   if (message.startsWith('color ')) return 'color';
+  if (message.startsWith('topic ')) return 'topic';
   return 'name';
 }
 
-/** Creates a project and returns it; the server checks the folder, so a bad path rejects with its message. */
-export async function createProject(body: { name: string; host: string; folder: string; color: string | null }): Promise<ServerProject> {
+/** Creates a project and returns it; the server checks the folder when one is given, so a bad path rejects with its message. */
+export async function createProject(body: { name: string; host: string; folder?: string; color: string | null; topic?: { keywords: string[] } }): Promise<ServerProject> {
   const r = await fetch('api/projects', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   if (!r.ok) {
     const message = ((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `Request failed: ${r.status}`;

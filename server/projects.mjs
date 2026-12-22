@@ -20,7 +20,7 @@ const REMOTE_BAD = /["'`$;&|<>^%!()\r\n]/;
 const COLORS = new Set(["gray", "blue", "coral", "yellow", "green", "pink", "purple", "teal", "orange"]);
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const MAX_PROJECTS = 100;
-const CREATE_FIELDS = new Set(["name", "host", "folder", "color"]);
+const CREATE_FIELDS = new Set(["name", "host", "folder", "color", "topic"]);
 const FIELDS = new Set(["id", "name", "folder", "folders", "color", "pinned", "archived", "deleted", "logo"]);
 const LOGO_TYPES = { png: "image/png", jpg: "image/jpeg", webp: "image/webp" };
 
@@ -52,6 +52,18 @@ export function sniffImage(b) {
   if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpg";
   if (b.length >= 12 && b.subarray(0, 4).toString("latin1") === "RIFF" && b.subarray(8, 12).toString("latin1") === "WEBP") return "webp";
   return null;
+}
+
+/** A topic's default keywords: the words of the project name. */
+const nameWords = (name) => [...new Set(name.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3))];
+
+/** The keywords a topic project matches chats on: trimmed, de-duplicated, never empty (the name's words fill in). */
+function cleanTopic(topic, name) {
+  if (topic === undefined || topic === null) return null;
+  const list = topic.keywords;
+  if (typeof topic !== "object" || Array.isArray(topic) || !Array.isArray(list) || list.length > 20 || list.some((w) => typeof w !== "string" || w.trim().length > 40 || /[\u0000-\u001f]/.test(w))) throw fail(400, "topic keywords must be a list of up to 20 words.");
+  const keywords = list.map((w) => w.trim()).filter((w, i, all) => w && all.findIndex((x) => x.toLowerCase() === w.toLowerCase()) === i);
+  return { keywords: keywords.length ? keywords : nameWords(name) };
 }
 
 const absolute = (p) => /^[A-Za-z]:[\\/]/.test(p) || p.startsWith("/");
@@ -230,7 +242,9 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
 
   const machines = () => setup.get().machines;
   const localHost = () => machines().find((m) => m.local).name;
+  let version = 0;
   const save = () => {
+    version++;
     if (unreadable) throw fail(409, `${file} could not be read (${unreadable}). Fix or remove it, then restart Canopy.`);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     writeAtomic(file, JSON.stringify(state, null, 2) + "\n");
@@ -353,12 +367,15 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
     if (typeof body.host !== "string" || !machines().some((m) => m.name === body.host)) throw fail(400, "host must be a configured machine.");
     if (live() >= MAX_PROJECTS) throw fail(409, `At most ${MAX_PROJECTS} projects.`);
     if (typeof body.name !== "string" || !body.name.trim() || body.name.trim().length > 60 || /[\u0000-\u001f]/.test(body.name)) throw fail(400, "name must be 1 to 60 characters.");
-    if (typeof body.folder !== "string") throw fail(400, "folder must be a path.");
+    const hasFolder = body.folder !== undefined && body.folder !== null && body.folder !== "";
+    if (hasFolder && typeof body.folder !== "string") throw fail(400, "folder must be a path.");
     const color = body.color ?? null;
     if (color !== null && !(typeof color === "string" && (COLORS.has(color) || HEX.test(color)))) throw fail(400, "color must be a swatch name, a #rrggbb value or null.");
-    const folder = cleanFolder(body.folder, body.host === localHost());
+    const folder = hasFolder ? cleanFolder(body.folder, body.host === localHost()) : null;
+    const topic = cleanTopic(body.topic, body.name.trim()) ?? (folder ? null : { keywords: nameWords(body.name.trim()) });
+    if (topic && !topic.keywords.length) throw fail(400, "topic keywords need at least one word of 3 or more letters.");
     const id = `p-${randomBytes(4).toString("hex")}`;
-    state.projects.push({ id, host: body.host, name: body.name.trim(), folder, color, logo: null, logoRev: 0, pinned: false, archived: false, deleted: false });
+    state.projects.push({ id, host: body.host, name: body.name.trim(), folder, ...(topic && { topic }), color, logo: null, logoRev: 0, pinned: false, archived: false, deleted: false });
     try { save(); } catch (err) { state.projects.pop(); throw err; }
     return view();
   }
@@ -476,5 +493,5 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
     return true;
   }
 
-  return { route, view, file };
+  return { route, view, file, version: () => version };
 }

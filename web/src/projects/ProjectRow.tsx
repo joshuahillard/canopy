@@ -196,7 +196,7 @@ export function ProjectRow(p: {
         <ProjectIcon project={x} busy={p.busy > 0} />
         <span className="min-w-0 flex-1">
           <span className="block truncate">{p.busy > 0 ? <Shimmer text={x.name}>{x.name}</Shimmer> : x.name}</span>
-          <span className="aw-proj-folder">{baseName(x.folder)}</span>
+          <span className="aw-proj-folder">{x.topic && !x.folder ? 'Topic' : baseName(x.folder)}</span>
         </span>
         <span className="aw-proj-meta flex shrink-0 items-center gap-2">
           {!x.isLocal && (

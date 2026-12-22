@@ -283,14 +283,14 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     const keyOf = () => { const ids = automations.hiddenSessions().claudeIds; return `${own.join(",")}|${ids.length}|${ids.at(-1)}`; };
     const ownKey = keyOf();
     const projVersion = usageMod?.usageVersion?.() ?? 0;
-    if (stateMemo?.state !== state || stateMemo.usage !== agentUsage.version || stateMemo.own !== ownKey || stateMemo.proj !== projVersion || stateMemo.ov !== ovStore.version() || stateMemo.tc !== topicClassifier.version?.()) {
+    if (stateMemo?.state !== state || stateMemo.usage !== agentUsage.version || stateMemo.own !== ownKey || stateMemo.proj !== projVersion || stateMemo.ov !== ovStore.version() || stateMemo.pv !== projects.version() || stateMemo.tc !== topicClassifier.version?.()) {
       let next = agentUsage.apply(state);
       // Touched folders walk every transcript; read them again only when a usage scan or the names change. Detection is cached per chat.
       const names = setup.get().contentNames;
       if (projMemo?.version !== projVersion || projMemo.names !== names) projMemo = { version: projVersion, names, facts: usageMod?.sessionFacts?.(names) ?? {}, det: new Map() };
       const vaultView = vault?.view?.();
       const vaultRoot = vaultView?.ok ? vaultView.path : null;
-      const known = knownProjects({ projects: projects.view().projects.map((p) => ({ name: p.name, folder: p.folder, host: p.host })), vaultRoot, names });
+      const known = knownProjects({ projects: projects.view().projects.map((p) => ({ name: p.name, folder: p.folder, host: p.host, topic: p.topic })), vaultRoot, names });
       const titles = titler?.titles() ?? {};
       const ctx = projCtx = { names, known, vaultRoot, overrides: overrides(), cached: (k, t, a) => topicClassifier.get(k, t, a) };
       const proj = {};
@@ -299,7 +299,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
         if (!s.session_id) continue;
         const f = projMemo.facts[s.session_id];
         const title = titles[s.key] ?? "";
-        const sig = `${title}|${(s.ask ?? "").slice(0, 300)}|${(s.iterations ?? 0) > 1}|${ovStore.version()}|${topicClassifier.version?.()}|${vaultRoot}`;
+        const sig = `${title}|${(s.ask ?? "").slice(0, 300)}|${(s.iterations ?? 0) > 1}|${ovStore.version()}|${topicClassifier.version?.()}|${vaultRoot}|${projects.version()}`;
         let hit = projMemo.det.get(s.session_id);
         if (hit?.sig !== sig) projMemo.det.set(s.session_id, hit = { sig, r: detectProject({ key: s.key, cwd: f?.cwd ?? s.cwd, git_branch: s.git_branch, ask: s.ask, iterations: s.iterations, title, touch: f?.touch ?? {} }, ctx) });
         proj[s.session_id] = hit.r;
@@ -310,14 +310,14 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
           const r = proj[s.session_id];
           if (!r) return [k, s];
           if (typeof r === "string") return [k, { ...s, content_project: r }];
-          if (!r.drop && !/^(moved|title mentions|model)/.test(r.why ?? "") && (r.name === "Unsorted" || r.why?.startsWith("ran in") || !r.root || (vaultRoot && r.root.replace(/\\/g, "/").toLowerCase() === vaultRoot.replace(/\\/g, "/").toLowerCase())) && !ctx.cached(s.key, titles[s.key] ?? "", s.ask ?? "")) toQueue.push({ key: s.key, title: titles[s.key] ?? "", ask: s.ask ?? "" });
+          if (!r.drop && !/^(moved|about|title mentions|model)/.test(r.why ?? "") && (r.name === "Unsorted" || r.why?.startsWith("ran in") || !r.root || (vaultRoot && r.root.replace(/\\/g, "/").toLowerCase() === vaultRoot.replace(/\\/g, "/").toLowerCase())) && !ctx.cached(s.key, titles[s.key] ?? "", s.ask ?? "")) toQueue.push({ key: s.key, title: titles[s.key] ?? "", ask: s.ask ?? "" });
           return [k, { ...s, content_project: r.name, content_root: r.root, project_why: r.why, topic_drop: r.drop, topic_feature: r.feature }];
         })) };
         if (toQueue.length) topicClassifier.queue(toQueue, known.map((x) => x.name));
       }
       const legacy = Object.values(next.sessions);
       if (!automations.backfilled() && legacy.length) automations.backfill(legacy);
-      stateMemo = { state, usage: agentUsage.version, own: keyOf(), proj: projVersion, ov: ovStore.version(), tc: topicClassifier.version?.(), next, body: pack(headless.apply(withAccounts(slimState(next)), own, [...automations.hiddenSessions().claudeIds, ...runIds])), version: ++queryVersion };
+      stateMemo = { state, usage: agentUsage.version, own: keyOf(), proj: projVersion, ov: ovStore.version(), pv: projects.version(), tc: topicClassifier.version?.(), next, body: pack(headless.apply(withAccounts(slimState(next)), own, [...automations.hiddenSessions().claudeIds, ...runIds])), version: ++queryVersion };
     }
     return stateMemo;
   };
@@ -628,7 +628,14 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       return;
     }
 
-    if (pathname.startsWith("/api/projects") && await projects.route(req, res, url)) return;
+    if (pathname.startsWith("/api/projects")) {
+      const before = projects.version();
+      if (await projects.route(req, res, url)) {
+        // A new or edited project can change which project each chat is in.
+        if (projects.version() !== before) for (const c of clients) send(c, "state", settle());
+        return;
+      }
+    }
     if (pathname.startsWith("/api/themes") && await themes.route(req, res, url)) return;
 
     // Folder browser for the new-chat composer. Non-loopback callers already passed the access check above.

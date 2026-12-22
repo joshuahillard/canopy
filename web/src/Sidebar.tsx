@@ -38,7 +38,7 @@ import { seasonsNeedLook, useAttention } from './attention';
 import { useFold } from './canopies/CanopiesSection';
 import { hostColor, hostLabel, hostNames, localHost } from './machines';
 import { useMachines } from './useMachines';
-import { useProjects } from './projects/projects';
+import { topicKey, useProjects } from './projects/projects';
 import { ProjectRow } from './projects/ProjectRow';
 import { NewProject } from './projects/NewProject';
 import { MarkBadges, TagEditor } from './qol/MarkUI';
@@ -49,7 +49,7 @@ import { WindowedRows } from './WindowedRows';
 import { byLast } from './chatOrder';
 import { ChatFilterMenu, filterByLogin, fromHere, loginChoices, NO_FILTER, type ChatFilter } from './ChatFilterMenu';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
-import { baseName, CHAT_FILTER_KEY, FILTER_KEY, inProject, isListed, machineReachLabel, mergeLive, projectChoices, projectTip, type Project, type Row, statusColor, statusLabel, useWorkspaceFolders, workingChats } from './sidebarRows';
+import { baseName, CHAT_FILTER_KEY, FILTER_KEY, inOwnProject, isListed, machineReachLabel, mergeLive, projectChoices, projectTip, type Project, type Row, statusColor, statusLabel, useWorkspaceFolders, workingChats } from './sidebarRows';
 import { navCls, DeleteConfirm, HandoffConfirm, Menu, arrowNav } from './sidebarMenus';
 
 const NO_AUTOMATIONS: Automation[] = [];
@@ -245,6 +245,8 @@ export function Sidebar(p: {
     return sps.filter((sp) => !sp.archived).map((sp) => ({ id: sp.id, name: sp.name, host: h, sp }));
   }).sort((a, b) => Number(!!b.sp?.pinned) - Number(!!a.sp?.pinned)) : [];
   const localFolder = (x: Project) => x.sp?.folders?.[localHost()] ?? (x.sp?.isLocal ? x.sp.folder : null) ?? null;
+  // A topic project has no folder; its page is keyed by its id.
+  const pageKey = (x: Project) => localFolder(x) ?? (x.sp?.topic ? topicKey(x.id) : null);
   // A project whose folder is a registered Foreman workspace is covered by Customers.
   const isWorkspace = useWorkspaceFolders(machineProjects.flatMap((x) => localFolder(x) ?? []));
   const navProjects = machineProjects.filter((x) => !isWorkspace(localFolder(x)));
@@ -275,13 +277,13 @@ export function Sidebar(p: {
   // One item is current at a time, and only when no Settings sheet covers the page.
   const cur = p.settingsOpen ? null : p.page;
   const pageFolder = useProjectRoute();
-  const pageOwner = pageFolder ? machineProjects.find((x) => localFolder(x) === pageFolder) : undefined;
+  const pageOwner = pageFolder ? machineProjects.find((x) => pageKey(x) === pageFolder) : undefined;
   const slash = (f: string) => f.split(String.fromCharCode(92)).join('/').replace(/\/+$/, '');
   // Automations run on this machine, so each sits under the project with the deepest local folder holding its cwd.
   const autosOf = (x: Project) => automations.filter((a) =>
     machineProjects.filter((q) => localFolder(q) && inFolder(a.cwd, localFolder(q))).sort((q, r) => localFolder(r)!.length - localFolder(q)!.length)[0] === x);
   useEffect(() => {
-    publishProjectPage(pageOwner ? { folder: pageFolder!, name: pageOwner.name, rows: projectRows.filter((r) => inProject(r, pageOwner)), automations: autosOf(pageOwner),
+    publishProjectPage(pageOwner ? { folder: pageFolder!, name: pageOwner.name, rows: projectRows.filter((r) => inOwnProject(r, pageOwner, machineProjects)), automations: autosOf(pageOwner),
       nested: machineProjects.flatMap((y) => { const f = localFolder(y); return f && y !== pageOwner && inFolder(f, pageFolder!) ? [slash(f).slice(slash(pageFolder!).length + 1)].filter(Boolean) : []; }) } : null);
   });
 
@@ -569,8 +571,8 @@ export function Sidebar(p: {
                 {projectsOpen && ready && (
                   <div className="aw-nav-nest" data-nav-group="projects">
                     {navProjects.map((x) => {
-                      const mine = projectRows.filter((r) => inProject(r, x));
-                      const f = localFolder(x);
+                      const mine = projectRows.filter((r) => inOwnProject(r, x, machineProjects));
+                      const f = pageKey(x);
                       return x.sp && <ProjectRow key={x.id} project={x.sp} selected={cur === 'project' && !!f && f === pageFolder} folded={p.navOpen === false} online={online(x.host!)} editor={serverProjects.editor}
                         fallbackColor={hostColor(x.host!)} count={mine.length} busy={mine.filter((r) => workingKeys.has(r.key)).length} className={navCls} onSelect={() => { if (f) openProjectPage(f); }} />;
                     })}
@@ -578,7 +580,7 @@ export function Sidebar(p: {
                       <button type="button" data-nav data-nav-id="new-project" aria-haspopup="dialog" aria-expanded={newProject} onClick={() => setNewProject((o) => !o)} className="aw-nav-row">
                         <Plus size={16} aria-hidden /><span className="aw-nav-label">New project</span>
                       </button>
-                      {newProject && <NewProject onClose={() => setNewProject(false)} onCreated={(sp) => { const f = sp.folders?.[localHost()] ?? sp.folder; if (f) openProjectPage(f); }} />}
+                      {newProject && <NewProject onClose={() => setNewProject(false)} onCreated={(sp) => { const f = sp.folders?.[localHost()] ?? sp.folder ?? (sp.topic ? topicKey(sp.id) : null); if (f) openProjectPage(f); }} />}
                     </>}
                   </div>
                 )}
