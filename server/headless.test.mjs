@@ -30,10 +30,10 @@ test("reducer: automations stay hidden until someone types in them", () => {
   assert.equal(run(canopyHabit, { hook_event_name: "UserPromptSubmit", prompt: "why is that one late?" }), false);
   assert.equal(run({ hook_event_name: "UserPromptSubmit", prompt: "---\nnode_id: jhv-1\ntitle: Work memory sweep prompt\n---\nSweep." }), true);
   assert.equal(run({ hook_event_name: "UserPromptSubmit", prompt: "Scheduled unattended lake refresh for 2026-11-03." }), true);
-  assert.equal(run({ hook_event_name: "UserPromptSubmit", prompt: "You review a staged git diff", cwd: "/private/tmp/agent-scratch/gate" }), true);
+  assert.equal(run({ hook_event_name: "SessionStart", source: "startup" }, { hook_event_name: "UserPromptSubmit", prompt: "You review a staged git diff", cwd: "/private/tmp/agent-scratch/gate" }), true);
   assert.equal(run({ hook_event_name: "UserPromptSubmit", prompt: "<task-notification>done</task-notification>" }), false);
   assert.equal(run({ hook_event_name: "UserPromptSubmit", prompt: "Scheduled unattended lake refresh." }, { hook_event_name: "UserPromptSubmit", prompt: "This session is being continued from a previous conversation that ran out of context." }), true);
-  assert.equal(run({ hook_event_name: "UserPromptSubmit", prompt: "Review this diff", cwd: "/private/tmp" }), true);
+  assert.equal(run({ hook_event_name: "UserPromptSubmit", prompt: "Review this diff", cwd: "/private/tmp" }), false);
 });
 
 test("reducer: empty until an ask, text or tool arrives", () => {

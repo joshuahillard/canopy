@@ -15,9 +15,9 @@ const push = (arr, item, max = MAX_TRAIL) => {
 /** A run is a session a script started, known by the prompt the script sends. Every chat app here (MonoCode, Canopy,
  *  Claude Code) writes the same transcript entrypoint, so the prompts are the only reliable mark. A Mono habit carries
  *  <habit_run>; a Canopy habit (and any wakeup it schedules) ends with the NOTHING_TO_REPORT line from automations.mjs;
- *  a script that pipes a note in starts with its frontmatter; Codex writes its memories in a "Memory Writing Agent" session. */
-export const RUN_PROMPTS = [/^You are fresh night session \d+/, /^\/loop\b/, /^Scheduled (unattended|daily|weekly|monthly|logon)\b/i, /<habit_run>/, /NOTHING_TO_REPORT\.?$/, /^---\r?\n/, /^## Memory Writing Agent: Phase \d/];
-// Scripts and evals work in temp folders; nobody chats there.
+ *  a script that pipes a note in starts with frontmatter whose first key is node_id; Codex writes its memories in a "Memory Writing Agent" session. */
+export const RUN_PROMPTS = [/^You are fresh night session \d+/, /^\/loop\b/, /^Scheduled (unattended|daily|weekly|monthly|logon)\b/i, /<habit_run>/, /NOTHING_TO_REPORT\.?$/, /^---\r?\nnode_id:/, /^## Memory Writing Agent: Phase \d/];
+// Scripts and evals work in temp folders. A temp folder only backs up other evidence: a chat someone typed in stays a chat.
 const TEMP_DIR = /^(\/private)?\/tmp(\/|$)|^(\/private)?\/var\/folders\/|[\\/]AppData[\\/]Local[\\/]Temp([\\/]|$)/i;
 export const isRunPrompt = (text) => typeof text === "string" && RUN_PROMPTS.some((r) => r.test(text.trim()));
 // Tags Claude Code wraps around prompts it sends itself. A person's prompt can still start with "<".
@@ -30,7 +30,7 @@ const REMOTE = /[\\/]remote-control[\\/]/;
 // A background run that failed, stalled, waits on you, or ended on a NEEDS JOSH or HARNESS PROBLEM line stays in Recents.
 const MARK = /^(NEEDS JOSH|HARNESS PROBLEM):.*$/m;
 const needsYou = (ses) => !!ses.flag || ses.status === "waiting" || ses.status === "stale";
-const headlessOf = (ses) => TEMP_DIR.test(ses.cwd ?? "") || (ses.ran && !ses.typed) || (ses.print && !REMOTE.test(ses.transcript_path ?? "") && !needsYou(ses));
+const headlessOf = (ses) => (!ses.typed && (TEMP_DIR.test(ses.cwd ?? "") || ses.ran)) || (ses.print && !REMOTE.test(ses.transcript_path ?? "") && !needsYou(ses));
 const PERMISSION = "permission_prompt";
 
 export const emptyState = () => ({ sessions: {}, updated: new Date(0).toISOString() });
@@ -183,7 +183,8 @@ function applyEvent(s, ev, maxTrail) {
   target.tokensByModel ??= { [target.model ?? "unknown"]: { ...target.tokens } };
   target.usageMessageIds ??= [];
   const duplicateUsage = type === "AssistantText" && ev.message_id && target.usageMessageIds.includes(ev.message_id);
-  if (ev.model && !duplicateUsage) target.model = ev.model;
+  // A late, older event never overwrites the model a newer one set.
+  if (ev.model && !duplicateUsage && !(Date.parse(ts) < Date.parse(target.model_at))) { target.model = ev.model; target.model_at = ts; }
   if (!sub && ev.git_branch) ses.git_branch = ev.git_branch;
   const input = ev.tool_input;
 
@@ -386,6 +387,8 @@ function applyEvent(s, ev, maxTrail) {
   }
   // Listed only once someone typed in it. Set only when this event changes the evidence, so a value the server
   // corrected (server/headless.mjs) survives the live events the browser folds in.
+  // Claude Code stamps entrypoint "cli" on an interactive terminal; a model-less startup that later shows it was resumed, not scripted.
+  if (ses.print && ses.typed && ses.entrypoint === "cli") ses.print = false;
   const isHeadless = headlessOf(ses);
   if (isHeadless !== wasHeadless) ses.headless = isHeadless;
   ses.empty = !ses.ask && !ses.last_message && !ses.tool_count && !Object.keys(ses.subagents).length
