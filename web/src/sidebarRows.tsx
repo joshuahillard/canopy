@@ -6,7 +6,7 @@ import { liveKey } from './api';
 import { chatAliases } from './chatKeys';
 import type { LiveSessionInfo } from './api';
 import { dashboardActivity, isWorking } from './numbers';
-import { modelInfo } from './models';
+import { modelInfo, noteModel } from './models';
 import { BrandLogo, logoFor } from './logos';
 import type { ServerProject } from './projects/projects';
 
@@ -56,6 +56,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
   const rows = new Map<string, Row>();
   const byClaudeId = new Map<string, string>();
   for (const s of Object.values(state.sessions)) {
+    noteModel(s.model);
     const last = Date.parse(s.last_seen);
     rows.set(s.key, {
       key: s.key, title: plainChatTitle(titles[s.key] ?? sessionTitle({ ...s, ask: firstAsk(s) ?? s.ask })), host: s.host, project: s.content_project ?? s.project ?? 'Unknown project', cwd: s.cwd ?? '',
@@ -71,6 +72,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
     if (s.session_id) byClaudeId.set(`${s.host}:${s.session_id}`, s.key);
   }
   for (const live of lives) {
+    noteModel(live.ranModel);
     if (live.canopy || (live as { unattended?: boolean }).unattended) continue; // a habit run shows under its Canopy, never as a chat row or in the counts
     const hookKey = live.claudeSessionId ? byClaudeId.get(`${live.host}:${live.claudeSessionId}`) : undefined;
     const hook = hookKey ? rows.get(hookKey) : undefined;

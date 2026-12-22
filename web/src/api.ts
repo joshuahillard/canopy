@@ -16,6 +16,8 @@ export interface LiveSessionInfo {
   cwd: string;
   host: string;            // defaults to the local machine when the server omits it
   model: string | null;
+  /** The model that actually answered last; can differ from `model` (an alias, a switch or a fallback). */
+  ranModel?: string | null;
   mode: PermissionMode | null;
   effort?: Effort | null;
   fast?: boolean;

@@ -28,12 +28,13 @@ test('a passed hook session still resolves when the tab is an alias', () => {
   assert.equal(resolveStatusSession(state, lives, hook, 'live:a1')?.key, 'MAIN-PC:s-9');
 });
 
-test('status model falls back from the live session to the hook session to nothing', () => {
+test('status model prefers the model that answered, then the hook model, then the requested one', () => {
   const hook = { session_id: 's-9', host: 'MAIN-PC', model: 'claude-sonnet' };
-  const withModel = [{ id: 'a1', host: 'MAIN-PC', claudeSessionId: 's-9', model: 'claude-opus-5-5' }];
-  const noModel = [{ id: 'a1', host: 'MAIN-PC', claudeSessionId: 's-9', model: null }];
-  assert.equal(resolveStatusModel(withModel, 'live:a1', hook), 'claude-opus-5-5');
-  assert.equal(resolveStatusModel(withModel, 'MAIN-PC:s-9', hook), 'claude-opus-5-5');
-  assert.equal(resolveStatusModel(noModel, 'live:a1', hook), 'claude-sonnet');
-  assert.equal(resolveStatusModel(noModel, 'live:a1', null), null);
+  const ran = [{ id: 'a1', host: 'MAIN-PC', claudeSessionId: 's-9', model: 'opus', ranModel: 'claude-opus-5-6' }];
+  const asked = [{ id: 'a1', host: 'MAIN-PC', claudeSessionId: 's-9', model: 'opus' }];
+  assert.equal(resolveStatusModel(ran, 'live:a1', hook), 'claude-opus-5-6');
+  assert.equal(resolveStatusModel(ran, 'MAIN-PC:s-9', hook), 'claude-opus-5-6');
+  assert.equal(resolveStatusModel(asked, 'live:a1', hook), 'claude-sonnet');
+  assert.equal(resolveStatusModel(asked, 'live:a1', null), 'opus');
+  assert.equal(resolveStatusModel([{ ...asked[0], model: null }], 'live:a1', null), null);
 });

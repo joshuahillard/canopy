@@ -13,10 +13,11 @@ export const ENGINES: { id: Engine; label: string; color: string }[] = [
 export interface ModelInfo { id: string; label: string; engine: Engine; family: string; blurb: string }
 
 export const MODELS: ModelInfo[] = [
-  { id: 'claude-opus-5-5', label: 'Opus 5.5', engine: 'claude', family: 'opus', blurb: 'Plans, routes and handles hard builds' },
-  { id: 'claude-fable-5-1', label: 'Fable 5.1', engine: 'claude', family: 'fable', blurb: 'Most capable; long, careful work' },
-  { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5', engine: 'claude', family: 'sonnet', blurb: 'Fast everyday coding and edits' },
-  { id: 'claude-haiku-5-5', label: 'Haiku 5.5', engine: 'claude', family: 'haiku', blurb: 'Quick lookups and small checks' },
+  // Family aliases: the CLI runs that family's newest model, so the list never goes stale.
+  { id: 'opus', label: 'Opus', engine: 'claude', family: 'opus', blurb: 'Plans, routes and handles hard builds' },
+  { id: 'fable', label: 'Fable', engine: 'claude', family: 'fable', blurb: 'Most capable; long, careful work' },
+  { id: 'sonnet', label: 'Sonnet', engine: 'claude', family: 'sonnet', blurb: 'Fast everyday coding and edits' },
+  { id: 'haiku', label: 'Haiku', engine: 'claude', family: 'haiku', blurb: 'Quick lookups and small checks' },
   { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol', engine: 'codex', family: 'sol', blurb: 'First pick for writing and fixing code' },
   { id: 'gpt-6-astra', label: 'GPT-6 Astra', engine: 'codex', family: 'astra', blurb: 'Top tier for long, hard builds' },
   { id: 'gpt-6-luna', label: 'GPT-6 Luna', engine: 'codex', family: 'luna', blurb: 'Cheapest; lookups and small edits' },
@@ -35,8 +36,26 @@ export const PERMISSION_MODES: ModeInfo[] = [
   { id: 'plan', label: 'Plan', blurb: 'Reads and plans, changes nothing' },
 ];
 
-export const modelInfo = (id: string | null | undefined): ModelInfo | undefined =>
-  MODELS.find((m) => id && id.replace(/\[.*\]$/, '') === m.id);
+const CLAUDE_ID = /^claude-(opus|fable|sonnet|haiku)-(\d+)(?:-(\d+))?/;
+const versionOf = (id: string) => { const m = CLAUDE_ID.exec(id); return m ? +m[2] * 1000 + +(m[3] ?? 0) : -1; };
+// Newest Claude id seen per family, so an alias shows the version it actually runs.
+const newest: Record<string, string> = {};
+export function noteModel(id: string | null | undefined) {
+  const family = id ? CLAUDE_ID.exec(id)?.[1] : undefined;
+  if (family && versionOf(id!) > versionOf(newest[family] ?? '')) newest[family] = id!.replace(/\[.*\]$/, '');
+}
+
+/** A Claude alias shows the newest version seen; a full Claude id is labeled from its own version. */
+export const modelInfo = (id: string | null | undefined): ModelInfo | undefined => {
+  if (!id) return undefined;
+  const bare = id.replace(/\[.*\]$/, '');
+  const known = MODELS.find((m) => m.id === bare);
+  const full = known?.engine === 'claude' ? newest[known.family] : bare;
+  const m = full ? CLAUDE_ID.exec(full) : null;
+  if (!m) return known;
+  const alias = MODELS.find((x) => x.id === m[1])!;
+  return { ...alias, id: bare, label: `${alias.label} ${m[2]}${m[3] ? `.${m[3]}` : ''}` };
+};
 
 export const engineOf = (id: string | null | undefined): Engine =>
   modelInfo(id)?.engine ?? (/^(gpt|o\d|codex)/i.test(id ?? '') ? 'codex' : /^(composer|grok|cursor)/i.test(id ?? '') ? 'cursor' : 'claude');

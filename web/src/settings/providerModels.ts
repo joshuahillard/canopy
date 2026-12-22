@@ -9,7 +9,7 @@ const unixOnly = (cmd: string) => (WINDOWS ? undefined : cmd);
 const one = (id: string, name: string): CliModel[] => [{ id, name }];
 
 export const CLIS: CliInfo[] = [
-  { id: 'claude', name: 'Claude Code', logo: 'claude', models: one('claude-opus-5-5', 'Opus 5.5') },
+  { id: 'claude', name: 'Claude Code', logo: 'claude', models: one('opus', 'Opus') },
   { id: 'codex', name: 'Codex', logo: 'codex', models: one('gpt-6.1-sol', 'GPT-6.1 Sol') },
   { id: 'cursor', name: 'Cursor', logo: 'cursor', models: one('composer-2.5', 'Composer 2.5') },
   { id: 'grok', name: 'Grok Build', logo: 'grok', models: one('grok-4.6', 'Grok 4.6'), install: unixOnly('curl -fsSL https://x.ai/cli/install.sh | bash') },

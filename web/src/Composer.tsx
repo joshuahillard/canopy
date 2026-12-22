@@ -87,7 +87,7 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
     if (!liveId || saving) return;
     setSaving(true); setError('');
     try {
-      const { id } = await transferSession(liveId, { model: next.model || 'claude-opus-5-5', ...(next.account ? { account: next.account } : {}) });
+      const { id } = await transferSession(liveId, { model: next.model || 'opus', ...(next.account ? { account: next.account } : {}) });
       if (openLiveId.current !== liveId) return;
       window.dispatchEvent(new CustomEvent('canopy:open-chat', { detail: { key: liveKey(id), justCreated: true } }));
     } catch (e) { setError(`Could not hand off: ${errorText(e)}`); }

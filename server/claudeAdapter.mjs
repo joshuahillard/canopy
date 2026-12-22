@@ -1,15 +1,17 @@
 export const MODELS = [
-  "claude-opus-5-5", "claude-fable-5-1", "claude-sonnet-5-5", "claude-haiku-5-5",
+  "opus", "fable", "sonnet", "haiku",
   "gpt-6.1-sol", "gpt-6-astra", "gpt-6-luna",
   "composer-2.5", "grok-4.7-high", "grok-4.7-xhigh",
 ];
 
 const MODEL_ID = /^[A-Za-z0-9._\-\[\]]+$/;
+// The CLI resolves a family alias to that family's newest model, so the list never goes stale.
+const CLAUDE_ALIAS = /^(opus|fable|sonnet|haiku)(\[\w+\])?$/;
 
 // Routes by prefix; returns null for an unknown prefix.
 export function engineOf(model) {
   if (!model) return "claude";
-  if (model.startsWith("claude-")) return "claude";
+  if (model.startsWith("claude-") || CLAUDE_ALIAS.test(model)) return "claude";
   if (/^(gpt-|o\d|codex-)/.test(model)) return "codex";
   if (/^(composer|grok|cursor-grok)/.test(model)) return "cursor";
   return null;
@@ -94,6 +96,8 @@ function convert(rec) {
       const messageId = rec.message?.id;
       const content = Array.isArray(rec.message?.content) ? rec.message.content : [];
       const out = [];
+      const model = rec.message?.model;
+      if (model && model !== "<synthetic>" && !rec.parent_tool_use_id) out.push({ type: "model", model });
       for (const b of content) {
         if (!isObj(b)) continue;
         if (b.type === "text") out.push({ type: "assistant_text", messageId, text: b.text });

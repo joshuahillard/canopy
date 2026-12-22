@@ -15,7 +15,12 @@ export const PRICES: Record<string, Tokens> = {
 export const FALLBACK_PRICE: Tokens = PRICES['claude-sonnet-5-5'];
 
 /** True when the model has a quoted price; others report a cost of 0 from the server. */
-const priceKey = (model: string | null | undefined) => { const id = model?.replace(/\[[^\]]*\]$/, ''); return Object.keys(PRICES).find(key => id === key || id?.startsWith(key + '-')); };
+// unverified: a newer Claude version with no quoted price uses its family's listed price as an estimate.
+const priceKey = (model: string | null | undefined) => {
+  const id = model?.replace(/\[[^\]]*\]$/, '');
+  const keys = Object.keys(PRICES);
+  return keys.find(key => id === key || id?.startsWith(key + '-')) ?? keys.find(key => key.split('-')[1] === /^claude-(\w+)-/.exec(id ?? '')?.[1]);
+};
 export const isPriced = (model: string) => !!priceKey(model);
 
 export function costOf(model: string | null | undefined, tokens?: Partial<Tokens> | null, tokensByModel?: Record<string, Tokens>): number {
