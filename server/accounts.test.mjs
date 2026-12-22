@@ -69,7 +69,15 @@ test("the handoff brief carries the conversation and edited files, newest kept",
   assert.match(cut, /29 x/);
 });
 
-test("transfer starts a new chat on the target account seeded with the old one, and stops the old one", async () => {
+test("the handoff brief stays inside the 60k budget and keeps the newest turns", () => {
+  const long = Array.from({ length: 40 }, (_, i) => ({ type: "user", text: `turn${i} ${"y".repeat(5000)}` }));
+  const b = handoffBrief({ cwd: "/w", title: "Long" }, long, "m");
+  assert.ok(b.length < 61_000);
+  assert.match(b, /turn39 /);
+  assert.doesNotMatch(b, /turn0 /);
+});
+
+test("transfer hands the same chat to another account in place and sends the brief with the next message", async () => {
   const t = scratch();
   const cwd = path.join(t.root, "work");
   fs.mkdirSync(cwd);
@@ -81,17 +89,34 @@ test("transfer starts a new chat on the target account seeded with the old one, 
     spawnFn: (file, args, opts) => { envs.push(opts.env.CLAUDE_CONFIG_DIR); return spawn(file, args, opts); },
   });
   try {
-    const { id } = m.create({ cwd, prompt: "Build the report" });
-    const until = async (fn) => { for (let i = 0; i < 200; i++) { if (fn()) return; await new Promise((r) => setTimeout(r, 25)); } throw new Error("timeout"); };
+    const { id } = m.create({ cwd, prompt: "Build the report slow" });
+    const until = async (fn) => { for (let i = 0; i < 400; i++) { if (fn()) return; await new Promise((r) => setTimeout(r, 25)); } throw new Error("timeout"); };
+    await until(() => m.get(id).session.busy);
+    assert.throws(() => m.transfer(id, { model: "claude-sonnet-5-5", account: acct.id }), (e) => e.status === 409);
     await until(() => m.get(id).session.status === "idle");
     assert.throws(() => m.transfer(id, { model: "gpt-6-astra", account: acct.id }), /another engine/);
-    const next = m.transfer(id, { model: "claude-sonnet-5-5", account: acct.id });
-    assert.equal(next.account, acct.id);
-    assert.equal(next.handoffFrom, id);
-    assert.equal(m.get(id).session.handoffTo, next.id);
-    const first = m.get(next.id).transcript.find((e) => e.type === "user");
-    assert.match(first.text, /Build the report/);
+    const view = m.transfer(id, { model: "claude-sonnet-5-5", account: acct.id });
+    assert.equal(view.id, id);
+    assert.equal(view.account, acct.id);
+    assert.equal(view.claudeSessionId, null);
+    const log = m.get(id).transcript;
+    const hand = log.filter((e) => e.type === "handoff");
+    assert.equal(hand.length, 1);
+    assert.equal(hand[0].to.model, "claude-sonnet-5-5");
+    assert.match(hand[0].brief, /Build the report/);
+    assert.ok(!log.some((e) => e.type === "user" && e.text.includes("You are taking over")));
+    m.send(id, "Now add a chart");
+    await until(() => m.get(id).transcript.filter((e) => e.type === "assistant_text").length >= 2);
+    const after = m.get(id).transcript;
+    const users = after.filter((e) => e.type === "user");
+    assert.equal(users.at(-1).text, "Now add a chart");
+    assert.match(after.filter((e) => e.type === "assistant_text").at(-1).text, /^Echo: You are taking over[\s\S]*Now add a chart$/);
     assert.equal(envs.at(-1), a.env(acct.id).CLAUDE_CONFIG_DIR);
+    assert.equal(m.get(id).session.pendingBrief, undefined);
+    m.stop(id);
+    await until(() => !m.get(id).session.busy);
+    assert.ok(m.transfer(id, { model: "claude-opus-5-5" }));
+    assert.equal(m.get(id).transcript.filter((e) => e.type === "handoff").length, 2);
   } finally { await m.shutdown(); t.done(); }
 });
 

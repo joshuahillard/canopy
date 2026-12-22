@@ -37,6 +37,7 @@ import { localHost } from './machines';
 import { conversationRows, placeRuns, stepLabel, type Row, type ToolRow } from './chatRows';
 import { liftLiveRuns, type Block } from './liveRun';
 import { workingWorkerIds } from './FlowPanel';
+import { HandoffRow } from './HandoffRow';
 import { Grow, PendingAsks, Settle, ToolRun, WorkingLeaves } from './ChatSteps';
 import { useAccountOf } from './customers/accounts';
 import { AccountStrip } from './customers/AccountStrip';
@@ -66,7 +67,7 @@ const MessageRow = memo(function MessageRow({ id, ts, text, mine, streaming, cap
   && a.onSend === b.onSend && a.onOpenTree === b.onOpenTree && a.sessionId === b.sessionId
   && JSON.stringify(a.attachments) === JSON.stringify(b.attachments));
 
-type ExportRowOf = Exclude<Row, { kind: 'stopped' }>;
+type ExportRowOf = Exclude<Row, { kind: 'stopped' | 'handoff' }>;
 const POD: Partial<Record<LiveStatus, string>> = { starting: 'Pod starting', ended: 'Pod ended', error: 'Pod failed' };
 /** Team chats: agent, repo, pod state and start time under the title. */
 const teamMeta = (info: LiveSessionInfo) => [
@@ -294,7 +295,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
     <Header cwd={info?.cwd ?? session?.cwd} title={title} loading={loading} liveId={liveId} chatKey={chatKey} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} onUpdated={refresh}
       onFiles={!TEAM && showFiles ? () => setFilesOpen(true) : undefined}
       meta={TEAM && info ? teamMeta(info) : undefined}
-      exportData={() => ({ rows: rows.filter((row): row is ExportRowOf => row.kind !== 'stopped'), meta: { title, host: info?.host ?? session?.host ?? localHost(), cwd: info?.cwd ?? session?.cwd, branch: session?.git_branch, model: info?.model ?? session?.model,
+      exportData={() => ({ rows: rows.filter((row): row is ExportRowOf => row.kind !== 'stopped' && row.kind !== 'handoff'), meta: { title, host: info?.host ?? session?.host ?? localHost(), cwd: info?.cwd ?? session?.cwd, branch: session?.git_branch, model: info?.model ?? session?.model,
         started: session?.started ?? info?.created, updated: session?.last_seen ?? info?.updated, tokens, cost, estimated, status: busy ? 'working' : session?.status ?? info?.status, partial: !!liveId && handle.hasEarlier } })}
       extra={!TEAM && <>{/* board lane */}<ChatVaultButtons session={session} sessionKey={chatKey ?? ''} title={title} messages={rows.filter((row): row is Extract<Row, { kind: 'message' }> => row.kind === 'message' && !row.streaming).map((row) => ({ mine: row.mine, text: row.text }))} /><ChatBoardButton sessionKey={chatKey ?? ''} title={title} /><ChatLinearButton sessionKey={chatKey ?? ''} liveId={liveId} branch={session?.git_branch ?? undefined} title={title} messages={rows.filter((row): row is Extract<Row, { kind: 'message' }> => row.kind === 'message' && !row.streaming).map((row) => ({ mine: row.mine, text: row.text }))} /></>} />
     <div className="sr-only" aria-live="polite" aria-relevant="additions" aria-label="Assistant messages">
@@ -322,6 +323,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
         {!loading && visibleBlocks.map((row, index) => {
           if (row.kind === 'run') return <ToolRun key={row.key} rows={row.rows} busy={!!busy && row.rows.some(r => r.kind === 'tools' && r.steps.some(step => step.output === null))} enter={index >= visibleBlocks.length - 6} />;
           if (row.kind === 'error') return <p key={row.key} role="alert" className="my-3 text-[length:var(--fs-body)] text-stale">{row.text}</p>;
+          if (row.kind === 'handoff') return <HandoffRow key={row.key} row={row} />;
           if (row.kind === 'stopped') return <p key={row.key} className="my-3 text-[length:var(--fs-meta)] text-text-2">Stopped</p>;
           if (row.kind === 'continuation') return <p key={row.key} className="my-3 text-center text-[length:var(--fs-meta)] text-text-3">Continued automatically</p>;
           return <MessageRow key={row.key} id={row.key} ts={row.ts} text={row.text} mine={row.mine} streaming={row.streaming} captureLimited={row.captureLimited} first={row.key === rows[0]?.key}

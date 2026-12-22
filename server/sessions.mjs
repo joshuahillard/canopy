@@ -60,6 +60,8 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     return { text: packed.text, resolved, ids, pub };
   }
 
+  const withBrief = (s, text) => (s.meta.pendingBrief ? `${s.meta.pendingBrief}\n\n--- New message from the user ---\n\n${text}` : text);
+
   function prepareTurn(s, turn) {
     const t = turn.packed ? normTurn(turn) : acceptTurn(s.meta.id, turn);
     const hadFiles = (t.attachments?.length ?? 0) > 0 || (t.packed?.resolved?.length ?? 0) > 0;
@@ -244,13 +246,13 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       emit(s, { type: "end", code, signal });
       // Messages sent while a stopped or input-closed process was still exiting run on a fresh one.
       const carried = (child.stopped || child.inputClosed) && !s.removed ? s.queue : [];
-      const after = s.meta.claudeSessionId ? carried : [];
+      const after = s.meta.claudeSessionId || s.meta.pendingBrief ? carried : [];
       if (carried.length > after.length) emit(s, { type: "error", message: "The chat ended before your queued message could be sent." });
       s.queue = [];
       setStatus(s, child.stopped || code === 0 ? "stopped" : "error", false);
       done();
       if (after.length) {
-        spawnChild(s, s.meta.claudeSessionId);
+        spawnChild(s, s.meta.claudeSessionId || undefined);
         s.queue = after.slice(1);
         if (alive(s)) sendTurn(s, normTurn(after[0]));
       }
@@ -289,7 +291,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     const ready = prepareTurn(s, t);
     if (!ready) { continueQueue(s); return false; }
     const { packed } = ready;
-    const msg = buildClaudeUserMessage(ready.text, packed.resolved);
+    const msg = buildClaudeUserMessage(withBrief(s, ready.text), packed.resolved);
     if (!write(s, msg)) {
       s.child.inputClosed = true;
       s.queue.unshift(t);
@@ -298,6 +300,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       return true;
     }
     if (packed.ids.length && attachments) attachments.markUsed(s.meta.id, packed.ids);
+    delete s.meta.pendingBrief;
     emit(s, { type: "user", text: packed.text, attachments: packed.pub });
     setStatus(s, s.meta.status === "starting" ? "starting" : "running", true);
   }
@@ -314,7 +317,8 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     const { model, mode, cwd } = s.meta;
     const resume = s.meta.claudeSessionId || undefined;
     const base = engineCommands[engine] ?? (engine === "codex" ? codexCommand() : cursorCommand());
-    const prompt = engine === "codex" ? codexStdinPrompt(t.text, packed.resolved) : cursorStdinPrompt(t.text, packed.resolved);
+    const sent = withBrief(s, t.text);
+    const prompt = engine === "codex" ? codexStdinPrompt(sent, packed.resolved) : cursorStdinPrompt(sent, packed.resolved);
     const acctEnv = accountEnv(s);
     if (!acctEnv) return;
     const childEnv = { ...process.env, ...env, ...connectorEnvFor(s), ...acctEnv };
@@ -328,6 +332,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     s.stopping = false;
     s.stderrTail = "";
     if (packed.ids.length && attachments) attachments.markUsed(s.meta.id, packed.ids);
+    delete s.meta.pendingBrief;
     emit(s, { type: "user", text: packed.text, attachments: packed.pub });
     setStatus(s, "running", true);
     const t0 = Date.now();
@@ -536,10 +541,14 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     }
   });
 
+  function checkAccount(account, model) {
+    if (account != null && (typeof account !== "string" || accounts.connectorOf(account) !== engineOf(model))) throw fail(400, "account belongs to another engine");
+  }
+
   const api = {
     create({ cwd, model, mode = "default", effort, fast, prompt, attachments: attachmentIds, title, host, account, device = "local", unattended = false } = {}) {
       const remote = host !== undefined && host !== localHost();
-      if (account != null && (typeof account !== "string" || accounts.connectorOf(account) !== engineOf(model))) throw fail(400, "account belongs to another engine");
+      checkAccount(account, model);
       if (remote && account != null && account !== engineOf(model)) throw fail(409, "Other accounts only run on this machine yet.");
       if (host !== undefined && !machines().some((m) => m.name === host)) throw fail(400, "host must be a configured machine");
       if (remote && engineOf(model) !== "claude") throw fail(409, "Only Claude chats can run on another machine yet.");
@@ -575,30 +584,20 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       return view(s);
     },
 
-    /** Moves a chat to another model or account: stops it and starts a new chat seeded with the conversation so far. */
+    /** Hands a chat to another model or account in place: same chat, a handoff row in the log, the brief rides on the next message. */
     transfer(id, { model, account } = {}) {
       const s = need(id);
       if (hostOf(s) !== localHost()) throw fail(409, "Only chats on this machine can move to another model yet.");
-      if (s.meta.handoffTo) throw fail(409, "This chat was already handed off.");
-      const from = s.meta.model || "Claude";
-      const next = this.create({
-        cwd: s.meta.cwd, model, account, mode: s.meta.mode, title: s.meta.title, device: s.meta.device,
-        prompt: handoffBrief(s.meta, loadLog(dir, s), from),
-      });
-      if (attachments) {
-        try { attachments.copyChatFolder(id, next.id); } catch (err) {
-          this.remove(next.id);
-          throw err;
-        }
-      }
+      if (s.busy || s.restarting) throw fail(409, "Finish or stop the current turn before handing this chat off.");
+      if (model !== undefined && !validModel(model)) throw fail(400, "invalid model");
+      checkAccount(account, model);
+      const was = { model: s.meta.model || "Claude", account: s.meta.account };
+      const brief = handoffBrief(s.meta, loadLog(dir, s), was.model);
       this.stop(id);
-      const t = sessions.get(next.id);
-      t.meta.handoffFrom = id;
-      save(dir, t);
-      s.meta.handoffTo = next.id;
-      s.meta.note = `Handed off to ${model || "Claude"}.`;
+      Object.assign(s.meta, { model: model || null, account: account || undefined, claudeSessionId: null, pendingBrief: brief, note: null });
+      emit(s, { type: "handoff", from: was, to: { model: s.meta.model || "Claude", account: s.meta.account }, brief });
       save(dir, s);
-      return this.get(next.id, 0).session;
+      return view(s);
     },
 
     send(id, text, { steer, attachments: attachmentIds } = {}) {
@@ -638,10 +637,10 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         return { queued: false };
       }
       if (!alive(s)) {
-        if (!s.meta.claudeSessionId) throw fail(409, "session has ended and cannot be resumed");
+        if (!s.meta.claudeSessionId && !s.meta.pendingBrief) throw fail(409, "session has ended and cannot be resumed");
         s.meta.note = null;
         setStatus(s, "starting", false);
-        spawnChild(s, s.meta.claudeSessionId);
+        spawnChild(s, s.meta.claudeSessionId || undefined);
         if (!alive(s)) throw fail(409, "session could not be restarted");
         if (s.queue.length) {
           s.queue.push(turn);

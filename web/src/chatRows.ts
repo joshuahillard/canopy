@@ -1,6 +1,6 @@
 import type { Session, Subagent } from './shared';
 import type { SessionHistory, ChatItem, ToolPermission } from './useSession';
-import type { AttachmentMeta } from './api';
+import type { AttachmentMeta, HandoffSide } from './api';
 import { completeTrail, dispatchTask } from './trailText';
 import { toolOutputText } from './toolOutput';
 import { isAutomaticContinuation } from './chatActions';
@@ -70,7 +70,8 @@ export type Row =
   | { kind: 'tools'; key: string; steps: Step[] }
   | { kind: 'dispatch'; key: string; agentId?: string; agentType: string; task: string; reason: string; steps: Step[]; result?: string; permission?: ToolPermission }
   | { kind: 'error'; key: string; text: string }
-  | { kind: 'stopped'; key: string };
+  | { kind: 'stopped'; key: string }
+  | { kind: 'handoff'; key: string; ts: string; from: HandoffSide; to: HandoffSide; brief?: string };
 
 function appendTool(rows: Row[], key: string, step: Step) {
   if (step.name === 'ToolSearch') return;
@@ -128,7 +129,8 @@ export function conversationRows(items: ChatItem[] | null, session: Session | nu
           const agent = matchAgent(agents, prompt);
           rows.push({ kind: 'dispatch', key: item.key, agentId: agent?.agent_id, agentType: agent?.agent_type || String(input.subagent_type ?? input.agent_type ?? 'agent'), task: dispatchTask([agent?.description, input.description, input.task_name], prompt), reason: agent?.reason || reasonOf(prompt) || 'No Reason provided', ...agentWork(agent, all), permission: item.permission });
         } else appendTool(rows, item.key, { name: item.name, input: item.input, output: item.result ? toolOutputText(item.result.content) : null, isError: item.result?.isError, permission: item.permission, ts: item.ts });
-      } else if (item.kind === 'error') rows.push({ kind: 'error', key: item.key, text: item.message });
+      } else if (item.kind === 'handoff') rows.push({ kind: 'handoff', key: item.key, ts: item.ts, from: item.from, to: item.to, brief: item.brief });
+      else if (item.kind === 'error') rows.push({ kind: 'error', key: item.key, text: item.message });
       else if (item.kind === 'result' && item.isError) rows.push(item.text ? { kind: 'error', key: item.key, text: item.text } : { kind: 'stopped', key: item.key });
     }
     return rows;

@@ -11,7 +11,7 @@ import { SessionPickers } from './NewSession';
 import { useSlashPrompts } from './qol/SlashPrompts';
 import { useFileMentions } from './qol/FileMentions';
 import { ComposerDuck, useDuckColor } from './mascot/Duck';
-import { liveKey, transferSession, updateSession, type Effort, type LiveSessionInfo, type PermissionMode } from './api';
+import { transferSession, updateSession, type Effort, type LiveSessionInfo, type PermissionMode } from './api';
 import { contextWindowOf, engineOf } from './models';
 import { ContextMeter } from './ContextMeter';
 import { SendButton } from './SendButton';
@@ -78,7 +78,7 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
     window.addEventListener(COMMAND_EVENT, onCommand);
     return () => window.removeEventListener(COMMAND_EVENT, onCommand);
   }, [active]);
-  // A model from the same engine switches in place. Another engine or account hands the chat off: this chat stops and a new one picks up the conversation.
+  // A model from the same engine switches in place. Another engine or account hands the chat off: the same chat continues, and the new model gets a summary with your next message.
   const [askEnd, setAskEnd] = useState(false);
   const [askHandOff, setAskHandOff] = useState<{ model: string; account?: string } | null>(null);
   const openLiveId = useRef(liveId);
@@ -87,9 +87,9 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
     if (!liveId || saving) return;
     setSaving(true); setError('');
     try {
-      const { id } = await transferSession(liveId, { model: next.model || 'claude-opus-5-5', ...(next.account ? { account: next.account } : {}) });
+      await transferSession(liveId, { model: next.model || 'claude-opus-5-5', ...(next.account ? { account: next.account } : {}) });
       if (openLiveId.current !== liveId) return;
-      window.dispatchEvent(new CustomEvent('canopy:open-chat', { detail: { key: liveKey(id), justCreated: true } }));
+      refresh();
     } catch (e) { setError(`Could not hand off: ${errorText(e)}`); }
     finally { setSaving(false); }
   };
@@ -169,8 +169,8 @@ export function Composer({ liveId, cwd, host, info, handle, active, refresh, tex
         </div>
       </GlassOverlay>
       <GlassOverlay open={!!askHandOff} onClose={() => setAskHandOff(null)} labelledBy="handoff-title" className="p-4">
-        <h2 id="handoff-title" className="mb-2 text-[length:var(--fs-title)] font-medium">Switch and continue in a new chat?</h2>
-        <p className="mb-4 text-[length:var(--fs-body)] text-text">This chat stops{handle.busy ? ' mid-turn, because it is working right now' : ''}, and a new chat continues it with your choice.</p>
+        <h2 id="handoff-title" className="mb-2 text-[length:var(--fs-title)] font-medium">Switch and continue in this chat?</h2>
+        <p className="mb-4 text-[length:var(--fs-body)] text-text">This chat stays where it is. Your next message goes to the new model with a summary of the conversation so far.</p>
         <div className="flex justify-end gap-2">
           <Button onClick={() => setAskHandOff(null)}>Cancel</Button>
           <Button variant="primary" onClick={() => { const next = askHandOff; setAskHandOff(null); if (next) void handOff(next); }}>Switch</Button>

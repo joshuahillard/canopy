@@ -75,6 +75,7 @@ function seed() {
     { type: 'assistant_text', ts: t(5), messageId: 'seed_m2', text: 'It starts an HTTP server and wires the hook routes.' },
     { type: 'result', ts: t(6), subtype: 'success', isError: false, text: 'It starts an HTTP server and wires the hook routes.', costUsd: 0.02, durationMs: 4200, numTurns: 2, claudeSessionId: 'claude-demo' },
     { type: 'status', ts: t(6), status: 'idle', busy: false },
+    { type: 'handoff', ts: t(7), from: { model: 'claude-opus-5-5' }, to: { model: 'gpt-6.1-sol' }, brief: 'You are taking over a chat that Opus 5.5 was working on.\n\n--- Conversation ---\nUser:\nWhat does the server entry point do?' },
   ];
   s.events = evs.map((e, i) => ({ seq: i + 1, ...e }));
   s.evSeq = s.events.length;

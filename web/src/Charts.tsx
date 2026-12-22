@@ -12,7 +12,7 @@ const TOOLTIP = {
   padding: '4px 8px',
 };
 
-const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+export const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
 export function Sparkline({ values, color, width = 80, height = 24 }: { values: number[]; color: string; width?: number; height?: number }) {
   if (values.length < 2) return <svg width={width} height={height} aria-hidden />;
