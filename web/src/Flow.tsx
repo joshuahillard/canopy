@@ -6,7 +6,7 @@ import type { Session } from './shared';
 import { FIT_EDGE, centerOffset, clampCamera, cameraFor, fitLandscape, fitScale, flowEvents, followBox, layoutSession, type LayoutNode, type Worker } from './flowLayout';
 import { pageZoom } from './layout';
 import { leafSpring, leafFade, leafEase, edgeDraw, useReducedMotionLive } from './ui/motion';
-import { modelInfo } from './models';
+import { modelInfo, type Engine } from './models';
 import { BrandLogo, logoFor, type LogoKind } from './logos';
 import { sessionDuration } from './numbers';
 import { usePageVisible } from './LeafDrift';
@@ -31,7 +31,8 @@ function shortModel(model: string | null, done = false) {
   if (!model) return done ? 'Model unknown' : 'Starting';
   return modelInfo(model)?.label ?? model.replace(/^claude-/, '').replace(/-\d{8}$/, '').replace(/(\d)-(\d)/, '$1.$2').replace(/-/g, ' ').replace(/\b(opus|sonnet|haiku|gpt|astra)\b/gi, s => s.toLowerCase() === 'gpt' ? 'GPT' : s[0].toUpperCase() + s.slice(1));
 }
-const WRAPPERS: Record<string, string> = { codex: 'Codex', cursor: 'Cursor', grok: 'Grok Build' };
+const WRAPPERS: Record<string, string> = { codex: 'Codex', cursor: 'Cursor', grok: 'Grok Build', gemini: 'Antigravity', antigravity: 'Antigravity' };
+const WRAPPER_LOGO: Record<string, Engine | 'grok'> = { grok: 'grok', codex: 'codex', cursor: 'cursor', gemini: 'antigravity', antigravity: 'antigravity' };
 /** CLI wrappers report the launcher model in worker.model. Their prompt names the model doing the work. */
 export function runsOn(worker: Worker): { label: string; title: string; logo: LogoKind } {
   const type = 'agent_type' in worker ? worker.agent_type : null;
@@ -39,7 +40,7 @@ export function runsOn(worker: Worker): { label: string; title: string; logo: Lo
   if (!cli) return { label: shortModel(worker.model, isDone(worker)), title: worker.model ?? '', logo: logoFor(worker.model) };
   const id = ('prompt' in worker ? worker.prompt : null)?.match(/^Model:\s*([\w.\-\[\]]+)/m)?.[1]?.replace(/\.+$/, '');
   const model = id ? modelInfo(id)?.label ?? id : cli;
-  return { label: model, title: `${cli} CLI${id ? ` on ${id}` : ''}, launched by a ${shortModel(worker.model, true)} wrapper`, logo: logoFor(id ?? null, type === 'grok' ? 'grok' : type === 'codex' ? 'codex' : 'cursor') };
+  return { label: model, title: `${cli} CLI${id ? ` on ${id}` : ''}, launched by a ${shortModel(worker.model, true)} wrapper`, logo: logoFor(id ?? null, WRAPPER_LOGO[type!]) };
 }
 
 const edgeDomId = (id: string) => `canopy-edge-${id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;

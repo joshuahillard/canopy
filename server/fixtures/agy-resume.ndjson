@@ -1,0 +1,6 @@
+{"event":"init","conversation_id":"bae5e765-5caf-42b4-9453-32a1ae492156","init":{"model":"gemini-4-neon-low","cwd":"/work/demo"}}
+{"event":"step_update","step_update":{"conversation_id":"bae5e765-5caf-42b4-9453-32a1ae492156","step_index":4,"state":"DONE","step_type":"user_input"}}
+{"event":"step_update","step_update":{"conversation_id":"bae5e765-5caf-42b4-9453-32a1ae492156","step_index":5,"state":"DONE","step_type":"system_message","duration_seconds":0.0114515}}
+{"event":"step_update","step_update":{"conversation_id":"bae5e765-5caf-42b4-9453-32a1ae492156","step_index":6,"state":"ACTIVE","step_type":"agent_response","text_delta":"a.txt"}}
+{"event":"step_update","step_update":{"conversation_id":"bae5e765-5caf-42b4-9453-32a1ae492156","step_index":6,"state":"DONE","step_type":"agent_response","text_delta":"\n","duration_seconds":4.7940535,"usage":{"input_tokens":2675,"output_tokens":262,"thinking_tokens":258,"cache_read_tokens":18699,"total_tokens":2937}}}
+{"event":"result","result":{"conversation_id":"bae5e765-5caf-42b4-9453-32a1ae492156","status":"SUCCESS","response":"a.txt\n","duration_seconds":43.7769763,"num_turns":2,"usage":{"input_tokens":23433,"output_tokens":3231,"thinking_tokens":3179,"cache_read_tokens":34800,"total_tokens":26664}}}

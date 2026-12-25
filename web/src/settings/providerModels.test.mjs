@@ -13,3 +13,10 @@ test('macOS still gets the shell install lines', async () => {
   const { CLIS } = await import('./providerModels.ts?mac');
   assert.equal(CLIS.find((c) => c.id === 'grok').install, 'curl -fsSL https://x.ai/cli/install.sh | bash');
 });
+
+test('antigravity has its own logo and a Gemini Neon fallback model', async () => {
+  const { CLIS } = await import('./providerModels.ts?mac');
+  const a = CLIS.find((c) => c.id === 'antigravity');
+  assert.equal(a.logo, 'antigravity');
+  assert.deepEqual(a.models, [{ id: 'gemini-4-neon-high', name: 'Gemini Neon (High)' }]);
+});

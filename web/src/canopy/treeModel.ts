@@ -3,7 +3,7 @@ import { modelInfo, engineOf } from '../models.ts';
 import { countTokens, failed, lastActivity, QUIET_AFTER_MS, shortAge, toolPhraseNow, fullWorkerName, plainText, cleanType } from './live.ts';
 
 /** Colour family for a branch. Grok is its own family even though it runs inside Cursor. */
-export type TreeEngine = 'claude' | 'codex' | 'cursor' | 'grok';
+export type TreeEngine = 'claude' | 'codex' | 'cursor' | 'grok' | 'antigravity';
 export type BranchStatus = 'running' | 'quiet' | 'waiting' | 'done' | 'failed';
 export type LeafKind = 'read' | 'edit' | 'search' | 'run' | 'web' | 'browser' | 'agent' | 'other';
 
@@ -57,8 +57,8 @@ export interface CanopyTree {
   maxTokens: number;
 }
 
-const WRAPPERS: Record<string, TreeEngine> = { codex: 'codex', cursor: 'cursor', grok: 'grok' };
-const WRAPPER_LABEL: Record<TreeEngine, string> = { claude: 'Claude', codex: 'Codex GPT', cursor: 'Cursor', grok: 'Grok Build' };
+const WRAPPERS: Record<string, TreeEngine> = { codex: 'codex', cursor: 'cursor', grok: 'grok', gemini: 'antigravity', antigravity: 'antigravity' };
+const WRAPPER_LABEL: Record<TreeEngine, string> = { claude: 'Claude', codex: 'Codex GPT', cursor: 'Cursor', grok: 'Grok Build', antigravity: 'Antigravity' };
 
 export function leafKind(tool: string | undefined): LeafKind {
   if (!tool) return 'other';
@@ -83,12 +83,13 @@ export function workerModel(worker: Session | Subagent): { id: string | null; la
   const label = id ? modelInfo(id)?.label ?? prettyModel(id) : wrapper ? WRAPPER_LABEL[wrapper] : 'Model unknown';
   let engine: TreeEngine = wrapper ?? engineOf(id);
   if (/grok/i.test(id ?? '')) engine = 'grok';
+  else if (/gemini/i.test(id ?? '')) engine = 'antigravity';
   return { id, label, engine };
 }
 
 function prettyModel(id: string) {
   return id.replace(/^claude-/, '').replace(/-\d{8}$/, '').replace(/\[.*\]$/, '').replace(/(\d)-(\d)/, '$1.$2').replace(/-/g, ' ')
-    .replace(/\b(opus|sonnet|haiku|fable|gpt|astra|sol|luna|composer|grok|fast|high)\b/gi, s => s.toLowerCase() === 'gpt' ? 'GPT' : s[0].toUpperCase() + s.slice(1));
+    .replace(/\b(opus|sonnet|haiku|fable|gpt|astra|sol|luna|composer|grok|gemini|fast|high)\b/gi, s => s.toLowerCase() === 'gpt' ? 'GPT' : s[0].toUpperCase() + s.slice(1));
 }
 
 const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : NaN);

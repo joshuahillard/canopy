@@ -59,7 +59,7 @@ test("validate rejects bad shapes", () => {
 test("the shipped connectors all load", async () => {
   const c = createConnectors({ secrets });
   await c.loaded;
-  assert.deepEqual([...c.connectors.keys()].sort(), ["claude", "codex", "cursor", "github", "google", "granola", "grok", "linear", "vault", "zendesk"]);
+  assert.deepEqual([...c.connectors.keys()].sort(), ["antigravity", "claude", "codex", "cursor", "github", "google", "granola", "grok", "linear", "vault", "zendesk"]);
   assert.deepEqual(c.errors, []);
 });
 

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { buildSpawnArgs, userMessage, parseLine } from "../claudeAdapter.mjs";
 import { buildCodexArgs, createCodexParser } from "../codexAdapter.mjs";
 import { buildCursorArgs, createCursorParser } from "../cursorAdapter.mjs";
+import { buildAntigravityArgs, createAntigravityParser } from "../antigravityAdapter.mjs";
 
 const MAX_EVENTS = 5000;
 const MAX_INPUT = 4000;
@@ -98,8 +99,10 @@ export function createRunner({ env = process.env } = {}) {
   }
 
   function runTurn(text) {
-    const parse = agent === "codex" ? createCodexParser({ model }) : createCursorParser({ model });
-    const args = agent === "codex" ? buildCodexArgs({ model, mode, cwd, resume: threadId }) : buildCursorArgs({ model, mode, cwd, resume: threadId });
+    const parse = { codex: createCodexParser, antigravity: createAntigravityParser }[agent]?.({ model }) ?? createCursorParser({ model });
+    const args = agent === "codex" ? buildCodexArgs({ model, mode, cwd, resume: threadId })
+      : agent === "antigravity" ? buildAntigravityArgs({ model, mode, resume: threadId })
+        : buildCursorArgs({ model, mode, cwd, resume: threadId });
     return new Promise((resolve) => {
       const child = spawn(base[0], [...base.slice(1), ...args], { cwd, stdio: ["pipe", "pipe", "pipe"] });
       child.stderr.resume();

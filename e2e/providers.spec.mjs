@@ -41,7 +41,7 @@ const claudeConnector = cn('claude', 'Claude Code', 'Models', true, true, { mult
 claudeConnector.accounts.push(second);
 const CONNECTORS = [
   claudeConnector, cn('codex', 'Codex', 'Models', true, true, { multiAccount: true }),
-  cn('cursor', 'Cursor', 'Models', false, false), cn('grok', 'Grok', 'Models', false, false),
+  cn('cursor', 'Cursor', 'Models', false, false), cn('antigravity', 'Antigravity', 'Models', false, false), cn('grok', 'Grok', 'Models', false, false),
   cn('github', 'GitHub', 'Tools', true, true), cn('linear', 'Linear', 'Tools', true, false),
 ];
 const stubConnectors = (page) => page.route((u) => u.pathname === '/api/connectors', (r) => r.fulfill({ json: CONNECTORS }));
@@ -136,7 +136,7 @@ test('Agent CLIs lists every provider, installed or not, and switches default an
   await page.goto(`${base}/?view=settings&section=providers`);
   const claude = page.getByTestId('provider-claude');
   const codex = page.getByTestId('provider-codex');
-  for (const id of ['claude', 'codex', 'cursor', 'grok', 'opencode', 'pi', 'devin']) await expect(page.getByTestId(`provider-${id}`)).toHaveCount(1);
+  for (const id of ['claude', 'codex', 'cursor', 'antigravity', 'grok', 'opencode', 'pi', 'devin']) await expect(page.getByTestId(`provider-${id}`)).toHaveCount(1);
   await expect(claude).toContainText('2 models available.');
   await expect(claude.locator('.pv-badge')).toHaveText('Default');
   await expect(claude.getByRole('button', { name: 'Default', exact: true })).toBeDisabled();
@@ -200,4 +200,45 @@ test('New chats can start on another account, and New chat sends it', async ({ p
   await page.keyboard.press('Enter');
   await expect.poll(() => posts.length).toBe(1);
   expect(posts[0]).toMatchObject({ account: 'claude-ab12', prompt: 'hello' });
+});
+
+test('Antigravity installed: its row lists its models and shows no CLI-not-found hint', async ({ page }) => {
+  const host = found.hosts['TEST-PC'].engines;
+  host.antigravity = { version: '1.0.0', path: 'C:/synthetic/antigravity', models: [{ id: 'gemini-4-neon-high', label: 'Gemini Neon (High)' }, { id: 'gemini-4-carbon-medium', label: 'Gemini Carbon (Medium)' }] };
+  const installed = cn('antigravity', 'Antigravity', 'Models', true, true);
+  installed.accounts[0].status.detail = 'Signed in as you@example.com';
+  installed.status.detail = 'Signed in as you@example.com';
+  try {
+    await page.route((u) => u.pathname === '/api/connectors', (r) => r.fulfill({ json: CONNECTORS.map((c) => (c.id === 'antigravity' ? installed : c)) }));
+    await page.goto(`${base}/?view=settings&section=providers`);
+    const row = page.getByTestId('provider-antigravity');
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText('2 models available.');
+    await expect(row).not.toContainText('not found');
+  } finally {
+    delete host.antigravity;
+  }
+});
+
+test('the model picker has a Gemini tab and picking Gemini Neon (High) sets the composer model', async ({ page }) => {
+  // The composer starts chats on this machine, so the model must be found on it.
+  const { machines } = await (await page.request.get(`${base}/api/setup`)).json();
+  const local = machines.find((m) => m.local).name;
+  found.hosts[local] = { ok: true, engines: { antigravity: { version: '1.0.0', path: 'C:/synthetic/antigravity', models: [{ id: 'gemini-4-neon-high', label: 'Gemini Neon (High)' }] } } };
+  try {
+    await page.goto(base);
+    await page.getByRole('button', { name: /^Model: / }).click();
+    const picker = page.getByRole('dialog', { name: 'Choose a model' });
+    await picker.getByRole('tab', { name: /^Gemini/ }).click();
+    await picker.getByRole('option', { name: /^Gemini Neon \(High\)/ }).click();
+    await expect(page.getByRole('button', { name: 'Model: Gemini Neon (High)' })).toBeVisible();
+  } finally {
+    delete found.hosts[local];
+  }
+});
+
+test('Antigravity missing: the row still shows the CLI-not-found hint', async ({ page }) => {
+  await stubConnectors(page);
+  await page.goto(`${base}/?view=settings&section=providers`);
+  await expect(page.getByTestId('provider-antigravity')).toContainText('Antigravity CLI not found. Install it, or restart Canopy if it is already installed.');
 });

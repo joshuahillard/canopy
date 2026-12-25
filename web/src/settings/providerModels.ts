@@ -24,7 +24,7 @@ export const CLIS: CliInfo[] = [
   { id: 'omp', name: 'omp', models: one('default', 'Default'), install: unixOnly('curl -fsSL https://omp.sh/install | sh') },
   { id: 'fx', name: 'fx', models: one('zai/glm-5.2-fast', 'GLM 5.2 Fast'), install: unixOnly('curl -fsSL https://fx.sh/setup.sh | bash') },
   { id: 'hermes', name: 'Hermes Agent', models: one('default', 'Your configured model'), install: 'Install it from hermes-agent.nousresearch.com, then run hermes model.' },
-  { id: 'antigravity', name: 'Antigravity', models: one('gemini-3.8-flash-high', 'Gemini 3.8 Flash (High)') },
+  { id: 'antigravity', name: 'Antigravity', logo: 'antigravity', models: one('gemini-4-neon-high', 'Gemini Neon (High)') },
   {
     id: 'devin', name: 'Devin', models: one('adaptive', 'Adaptive'),
     install: WINDOWS ? 'irm https://static.devin.ai/cli/setup.ps1 | iex' : 'curl -fsSL https://cli.devin.ai/install.sh | bash',

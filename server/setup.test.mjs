@@ -123,6 +123,7 @@ test("detect reports engines from the local probe and Obsidian vaults", () => {
     const d = detect({ engines, local: "BOX", claudeSettings: path.join(dir, "none.json"), obsidian });
     assert.deepEqual(d.engines.find((e) => e.id === "claude"), { id: "claude", installed: true, version: "2.1", path: "C:/c.exe" });
     assert.deepEqual(d.engines.find((e) => e.id === "grok"), { id: "grok", installed: false, version: null, path: null });
+    assert.deepEqual(d.engines.find((e) => e.id === "antigravity"), { id: "antigravity", installed: false, version: null, path: null });
     assert.deepEqual(d.vaults, [{ name: "Notes", path: path.join(dir, "Notes") }]);
     assert.equal(d.hooks.installed, false);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -159,7 +160,7 @@ test("setup and health routes: read, write, refuse cross-site, map ip to machine
     assert.deepEqual(h.unknownHosts.map((u) => u.name), ["GHOST"]);
 
     const d = await (await fetch(url("/api/setup/detect"))).json();
-    assert.equal(d.engines.length, 4);
+    assert.equal(d.engines.length, 5);
     assert.equal(d.probing, false);
   } finally {
     await close(server);

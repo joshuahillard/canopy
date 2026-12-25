@@ -37,4 +37,7 @@ export function urlRanges(text: string): { start: number; end: number; url: stri
 }
 
 /** The shell command that reopens a terminal chat where it left off. */
-export const resumeCommand = (r: { id: string; model: string | null }) => engineOf(r.model) === 'codex' ? `codex resume ${r.id}` : `claude --resume ${r.id}`;
+export const resumeCommand = (r: { id: string; model: string | null }) => {
+  const engine = engineOf(r.model);
+  return engine === 'codex' ? `codex resume ${r.id}` : engine === 'antigravity' ? `agy --conversation ${r.id}` : `claude --resume ${r.id}`;
+};

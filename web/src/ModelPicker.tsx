@@ -23,9 +23,10 @@ const META: Record<PickerEngine, { label: string; color: string; runnable: boole
   claude: { label: 'Claude', color: engineColor('claude'), runnable: true },
   codex: { label: 'Codex', color: engineColor('codex'), runnable: true },
   cursor: { label: 'Cursor', color: engineColor('cursor'), runnable: true },
+  antigravity: { label: 'Gemini', color: engineColor('antigravity'), runnable: true },
   grok: { label: 'Grok', color: 'var(--model-grok, #8b8bf5)', runnable: false },
 };
-const ORDER: PickerEngine[] = ['claude', 'codex', 'cursor', 'grok'];
+const ORDER: PickerEngine[] = ['claude', 'codex', 'cursor', 'antigravity', 'grok'];
 
 export function mergeEngines(data: EnginesResponse | null): FoundEngine[] {
   const byEngine = new Map<PickerEngine, FoundEngine>();

@@ -91,3 +91,32 @@ test("multi-byte characters split across /prompt body chunks survive", async (t)
   const evs = await readEvents(base, 0, 3);
   assert.equal(evs[0].text, "héllo €");
 });
+
+test("an Antigravity runner sends the prompt on stdin and resumes by the reported conversation", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "runner-agy-"));
+  const script = path.join(dir, "agy.mjs");
+  fs.writeFileSync(script, `
+let t = ""; process.stdin.on("data", (d) => { t += d; }); process.stdin.on("end", () => {
+  const out = (o) => console.log(JSON.stringify(o));
+  out({ event: "init", conversation_id: "conv-1", init: {} });
+  out({ event: "step_update", step_update: { step_index: 1, state: "DONE", step_type: "agent_response", text_delta: JSON.stringify(process.argv.slice(2)) + " " + t } });
+  out({ event: "result", result: { conversation_id: "conv-1", status: "SUCCESS", response: "ok" } });
+});
+`);
+  fs.writeFileSync(path.join(dir, "token"), "secret\n");
+  const runner = createRunner({ env: {
+    CANOPY_AGENT: "antigravity", CANOPY_MODEL: "gemini-4-neon-low", CANOPY_AGENT_COMMAND: JSON.stringify([process.execPath, script]),
+    CANOPY_RUNNER_TOKEN_FILE: path.join(dir, "token"), CANOPY_WORKSPACE: dir,
+  } });
+  await new Promise((r) => runner.server.listen(0, "127.0.0.1", r));
+  t.after(async () => { await runner.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
+  const base = `http://127.0.0.1:${runner.server.address().port}`;
+  const post = (text) => fetch(`${base}/prompt`, { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ text }) });
+  assert.equal((await post("first")).status, 202);
+  const first = await readEvents(base, 0, 6);
+  assert.ok(first.some((e) => e.kind === "text" && e.text.endsWith(" first")));
+  assert.ok(first.some((e) => e.kind === "text" && e.text.includes("--dangerously-skip-permissions")));
+  await post("second");
+  const second = await readEvents(base, first.at(-1).seq, 6);
+  assert.ok(second.some((e) => e.kind === "text" && e.text.includes('"--conversation","conv-1"')));
+});

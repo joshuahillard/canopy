@@ -13,6 +13,7 @@ test('every LogoKind has an SVG entry', () => {
 test('logoFor mappings unchanged', () => {
   for (const line of [
     "if (/grok/.test(id) || engine === 'grok') return 'grok';",
+    "if (/^gemini-/.test(id) || engine === 'antigravity') return 'antigravity';",
     String.raw`if (/^(gpt|o\d|codex)/.test(id)) return 'openai';`,
     "if (/composer|cursor/.test(id) || engine === 'cursor') return 'cursor';",
     "if (engine === 'codex') return 'codex';",
@@ -22,4 +23,10 @@ test('logoFor mappings unchanged', () => {
 
 test('BrandLogo carries the brand-logo class', () => {
   assert.match(src, /brand-logo shrink-0/);
+});
+
+test('logoFor maps Gemini ids to the antigravity mark', () => {
+  assert.match(src, /if \(\/\^gemini-\/\.test\(id\) \|\| engine === 'antigravity'\) return 'antigravity';/);
+  assert.ok(src.indexOf("'antigravity';") < src.indexOf("return 'cursor';"));
+  assert.match(src, /antigravity: '<path fill="#3186FF" d="M11\.04 19\.32Q12/);
 });

@@ -20,7 +20,7 @@ export interface ScaffoldResult {
   vault: { path: string; boardsFolder: string; notesFolder: string; defaultBoard: string };
 }
 
-export type EngineId = 'claude' | 'codex' | 'cursor' | 'grok';
+export type EngineId = 'claude' | 'codex' | 'cursor' | 'antigravity' | 'grok';
 export interface Detect {
   hostname: string;
   user: string;

@@ -90,6 +90,10 @@ export async function resolveCli(ctx, bin) {
     const hit = p.cliDirs(cmd[0]).find((f) => ctx.exists(f));
     return hit ? [hit] : null;
   }
+  if (bin === "agy") {
+    const hit = p.agyPath();
+    if (hit || p.win) return hit ? [hit] : null; // `where` on Windows would offer its bash shim
+  }
   const [file, args] = p.whichCommand(bin);
   const r = await ctx.run(file, args, { timeout: 10_000 });
   if (closes !== seen) return null;

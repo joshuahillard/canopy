@@ -2,12 +2,13 @@
 // Server copy of the ids: server/claudeAdapter.mjs MODELS.
 import type { Effort, PermissionMode } from './api';
 
-export type Engine = 'claude' | 'codex' | 'cursor';
+export type Engine = 'claude' | 'codex' | 'cursor' | 'antigravity';
 
 export const ENGINES: { id: Engine; label: string; color: string }[] = [
   { id: 'claude', label: 'Claude', color: '#d97757' },
   { id: 'codex', label: 'Codex', color: '#10a37f' },
   { id: 'cursor', label: 'Cursor', color: '#c8c8d0' },
+  { id: 'antigravity', label: 'Antigravity', color: 'var(--model-antigravity, #5a9bff)' },
 ];
 
 export interface ModelInfo { id: string; label: string; engine: Engine; family: string; blurb: string }
@@ -24,6 +25,9 @@ export const MODELS: ModelInfo[] = [
   { id: 'composer-2.5', label: 'Composer 2.5', engine: 'cursor', family: 'composer', blurb: 'Fast multi-file edits' },
   { id: 'grok-4.7-high', label: 'Grok 4.7 High', engine: 'cursor', family: 'grok', blurb: 'Reviews, scorecards and long reads' },
   { id: 'grok-4.7-xhigh', label: 'Grok 4.7 Extra High', engine: 'cursor', family: 'grok', blurb: 'Hard reviews' },
+  { id: 'gemini-4-neon-high', label: 'Gemini Neon (High)', engine: 'antigravity', family: 'neon', blurb: "Antigravity's default model" },
+  { id: 'gemini-4-neon-low', label: 'Gemini Neon (Low)', engine: 'antigravity', family: 'neon', blurb: 'Neon at low effort' },
+  { id: 'gemini-4-carbon-high', label: 'Gemini Carbon (High)', engine: 'antigravity', family: 'carbon', blurb: 'Carbon at high effort' },
 ];
 
 export interface ModeInfo { id: PermissionMode; label: string; blurb: string }
@@ -58,9 +62,9 @@ export const modelInfo = (id: string | null | undefined): ModelInfo | undefined 
 };
 
 export const engineOf = (id: string | null | undefined): Engine =>
-  modelInfo(id)?.engine ?? (/^(gpt|o\d|codex)/i.test(id ?? '') ? 'codex' : /^(composer|grok|cursor)/i.test(id ?? '') ? 'cursor' : 'claude');
+  modelInfo(id)?.engine ?? (/^(gpt|o\d|codex)/i.test(id ?? '') ? 'codex' : /^(composer|grok|cursor)/i.test(id ?? '') ? 'cursor' : /^gemini-/i.test(id ?? '') ? 'antigravity' : 'claude');
 
-/** A model a chat can start on: a built-in one, or a Codex or Cursor model that only the live CLI list names. */
+/** A model a chat can start on: a built-in one, or a Codex, Cursor or Antigravity model that only the live CLI list names. */
 export const choosableModel = (id: unknown): id is string =>
   typeof id === 'string' && !!id && (MODELS.some((m) => m.id === id) || engineOf(id) !== 'claude');
 

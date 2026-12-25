@@ -3,12 +3,13 @@ import { platform } from "./platform.mjs";
 
 const RANK = { high: 0, medium: 1, low: 2 };
 const SILENT_MS = 6 * 3_600_000;
-const AGENTS = { claude: "Claude", codex: "Codex", cursor: "Cursor", grok: "Grok" };
+const AGENTS = { claude: "Claude", codex: "Codex", cursor: "Cursor", grok: "Grok", antigravity: "Antigravity" };
 const REPAIR = { label: "Repair hooks", method: "POST", url: "/api/setup/hooks/repair" };
 const RECHECK = { label: "Check again", method: "POST", url: "/api/engines/refresh" };
 const INSTALL = {
   claude: "npm install -g @anthropic-ai/claude-code",
   codex: "npm install -g @openai/codex",
+  antigravity: platform.win ? "winget install Google.AntigravityCLI" : undefined,
   cursor: platform.win ? "irm 'https://cursor.com/install?win32=true' | iex" : "curl https://cursor.com/install -fsS | bash",
 };
 

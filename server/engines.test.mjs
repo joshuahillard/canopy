@@ -61,6 +61,19 @@ test("CANOPY_STANDALONE=1 limits hosts to the local machine", () => {
   }
 });
 
+test("antigravity keeps Gemini models and drops orchestrator and Claude ids; signed out stays installed", () => {
+  const n = normalize({ antigravity: { version: "1.6.4", models: [{ id: "gemini-4-neon-low", label: "G" }, { id: "gemini-pro-orchestrator-x", label: "O" }, { id: "claude-x", label: "C" }] }, grok: { version: "1" } });
+  assert.deepEqual(n.antigravity.models.map((m) => m.id), ["gemini-4-neon-low"]);
+  assert.deepEqual(normalize({ antigravity: { version: "1.6.4", models: [] } }).antigravity.models, []);
+});
+
+test("the Windows probe looks in PATH exes, Packages and Links for agy", () => {
+  const script = Buffer.from(probeArgs({ name: "A", local: true }, "A").at(-1), "base64").toString("utf16le");
+  assert.match(script, /Where-Object \{ \$_\.Source -like '\*\.exe' \}/);
+  assert.match(script, /Google\.AntigravityCLI_\*\\agy\.exe/);
+  assert.match(script, /WinGet\\Links\\agy\.exe/);
+});
+
 test("POSIX probe finds CLIs and parses models with an injected runner", async () => {
   const { probePosix } = await import("./engines.mjs");
   const { makePlatform } = await import("./platform.mjs");
@@ -73,8 +86,10 @@ test("POSIX probe finds CLIs and parses models with an injected runner", async (
     "cursor-agent models": "composer-2.5 - Composer 2.5 (default)\nnot a model line\n",
     "grok --version": "grok 1\n",
     "grok models": "* grok-4.7-high\n- grok-4.7-xhigh\n",
+    "agy --version": "1.6.4\n",
+    "agy models": "Fetching available models...\ngemini-4-neon-low\tGemini 4 Neon (Low)\nclaude-x\tClaude X\n",
   };
-  const found = new Set(["claude", "codex", "cursor-agent", "grok"]);
+  const found = new Set(["claude", "codex", "cursor-agent", "grok", "agy"]);
   const exec = async (cmd, args) => {
     if (cmd === "/bin/sh") { const name = args[1].replace("command -v ", ""); return found.has(name) ? `/usr/bin/${name}\n` : null; }
     return out[`${cmd.split("/").pop()} ${args.join(" ")}`] ?? null;
@@ -84,6 +99,10 @@ test("POSIX probe finds CLIs and parses models with an injected runner", async (
   assert.deepEqual(r.codex.models, [{ id: "m1", label: "M One", blurb: "d" }]);
   assert.deepEqual(r.cursor.models, [{ id: "composer-2.5", label: "Composer 2.5" }]);
   assert.deepEqual(r.grok.models.map((m) => m.id), ["grok-4.7-high", "grok-4.7-xhigh"]);
+  assert.equal(r.antigravity.version, "1.6.4");
+  assert.deepEqual(r.antigravity.models.map((m) => m.id), ["gemini-4-neon-low", "claude-x"]);
+  found.delete("agy");
+  assert.equal(JSON.parse(await probePosix({ exec, plat })).antigravity, undefined);
   found.delete("grok");
   assert.equal(JSON.parse(await probePosix({ exec, plat })).grok, undefined);
 });
@@ -135,7 +154,7 @@ test("a remote Mac is probed with POSIX commands over ssh, a remote Windows PC w
 test("the Windows probe resolves CLIs as applications, so an npm install gives its .cmd, not its .ps1", () => {
   const ps = probeArgs({ name: "A", local: true }, "A");
   const script = Buffer.from(ps.at(-1), "base64").toString("utf16le");
-  for (const cli of ["claude", "codex", "grok"]) assert.match(script, new RegExp(`Get-Command ${cli} -CommandType Application`));
+  for (const cli of ["claude", "codex", "grok", "agy"]) assert.match(script, new RegExp(`Get-Command ${cli} -CommandType Application`));
 });
 
 test("a refresh asked for during a probe runs its own probe after it", async () => {

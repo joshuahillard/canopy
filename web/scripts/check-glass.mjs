@@ -14,7 +14,7 @@ const read = (p) => fs.readFileSync(p, 'utf8');
 // Static half: the spec, DESIGN.md and the CSS selector lists agree.
 const specText = read(path.join(here, 'glass-spec.json'));
 const spec = JSON.parse(specText);
-const block = /```glass-spec\n([\s\S]*?)\n```/.exec(read(path.join(root, 'DESIGN.md')));
+const block = /```glass-spec\r?\n([\s\S]*?)\r?\n```/.exec(read(path.join(root, 'DESIGN.md')));
 if (!block) fail('DESIGN.md has no glass-spec block');
 else if (JSON.stringify(JSON.parse(block[1])) !== JSON.stringify(spec)) fail('DESIGN.md glass-spec block differs from web/scripts/glass-spec.json');
 

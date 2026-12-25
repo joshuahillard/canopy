@@ -9,7 +9,7 @@ const healthy = () => ({
   hooks: { installed: true, url: "http://localhost:8790" },
   machines: [{ name: "main", label: "Main", local: true, lastEvent: ago(0.1), lastEventName: "Stop", events24h: 40 }],
   unknownHosts: [],
-  engines: { local: { claude: {}, codex: {}, cursor: {}, grok: {} }, hosts: { main: { ok: true } } },
+  engines: { local: { claude: {}, codex: {}, cursor: {}, grok: {}, antigravity: {} }, hosts: { main: { ok: true } } },
   connectors: [{ id: "claude", name: "Claude", status: { installed: true, signedIn: true, detail: "Signed in" } }, { id: "github", name: "GitHub", status: { installed: true, signedIn: true } }],
   vault: { path: "/v", ok: true },
 });
@@ -123,6 +123,12 @@ test("hooks that send to another configured machine on the same port are flagged
 test("the ssh test command uses the machine's ssh target", () => {
   const f = healthy(); f.engines.hosts.pc2 = { ok: false, error: "timeout", ssh: "sam@laptop-2" };
   assert.equal(findProblems(f, NOW).problems[0].fix.command, "ssh sam@laptop-2 echo ok");
+});
+
+test("a missing Antigravity CLI is a low problem with a winget install on Windows", () => {
+  const f = healthy(); delete f.engines.local.antigravity;
+  const r = findProblems(f, NOW).problems;
+  assert.deepEqual(r.map((p) => [p.id, p.severity]), [["cli:antigravity", "low"]]);
 });
 
 test("missing Cursor and Grok never offer a version check as the install command", () => {
