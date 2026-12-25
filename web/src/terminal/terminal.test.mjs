@@ -76,5 +76,6 @@ test('a terminal chat resumes in Canopy\'s terminal with its own engine', () => 
   assert.equal(resumeCommand({ id: 'abc', model: 'claude-opus-5-6' }), 'claude --resume abc');
   assert.equal(resumeCommand({ id: 'abc', model: null }), 'claude --resume abc');
   assert.equal(resumeCommand({ id: 'r1', model: 'gpt-6.1-sol' }), 'codex resume r1');
+  assert.equal(resumeCommand({ id: 'g1', model: 'gemini-4-neon-high' }), 'agy --conversation g1');
   assert.match(src('../Composer.tsx'), /openTerminal\(\{ cwd, command: resumeCommand\(resume\) \}\)/);
 });

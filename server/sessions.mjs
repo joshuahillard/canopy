@@ -388,6 +388,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       if (s.child !== child) { done(); return; }
       if (buf.trim()) handle(buf);
       buf = "";
+      for (const ev of parse.flush?.() ?? []) emit(s, ev);
       s.child = null;
       delete s.meta.pid;
       if (child.stopped || s.removed) {

@@ -41,7 +41,7 @@ export function createAntigravityParser({ model } = {}) {
     return text ? [{ type: "assistant_text", messageId: `${convo}:${idx}`, text }] : [];
   };
 
-  return function parse(line) {
+  function parse(line) {
     const t = typeof line === "string" ? line.trim() : "";
     if (!t.startsWith("{")) return [];
     let rec;
@@ -78,7 +78,7 @@ export function createAntigravityParser({ model } = {}) {
     }
     if (rec.event === "result" && isObj(rec.result)) {
       const r = rec.result;
-      const out = [...[...texts.keys()].flatMap(flush)];
+      const out = parse.flush();
       if (blocked || r.denied_actions?.length) out.push({ type: "assistant_text", messageId: `${convo}:denied`, text: "This chat's permission mode blocked an action, and Gemini cannot stop to ask. Accept edits allows file edits. Full access allows edits and commands." });
       const isError = r.status === "ERROR";
       out.push({
@@ -93,5 +93,8 @@ export function createAntigravityParser({ model } = {}) {
       return out;
     }
     return [];
-  };
+  }
+  // Text still buffered when a run is stopped or dies before its step ends.
+  parse.flush = () => [...texts.keys()].flatMap(flush);
+  return parse;
 }

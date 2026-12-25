@@ -1244,3 +1244,18 @@ test("an Antigravity turn gets its prompt on stdin, resumes by conversation, and
     rmBestEffort(root);
   }
 });
+
+test("an Antigravity run that dies mid-reply keeps the text it had written", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-agy-"));
+  const line = JSON.stringify({ event: "step_update", step_update: { conversation_id: "c", step_index: 1, state: "ACTIVE", step_type: "agent_response", text_delta: "half a rep" } });
+  fs.writeFileSync(path.join(root, "agy.cjs"), `process.stdin.resume(); process.stdin.on("end", () => { process.stdout.write(${JSON.stringify(line + "\n")}); process.exitCode = 3; });`);
+  const m = createSessionManager({ dir: path.join(root, "s"), engineCommands: { antigravity: [process.execPath, path.join(root, "agy.cjs")] } });
+  try {
+    const { id } = m.create({ cwd: root, model: "gemini-4-neon-low", mode: "plan", prompt: "hi" });
+    await until(() => m.get(id).session.status === "error", 8000);
+    assert.ok(JSON.stringify(m.get(id).transcript).includes("half a rep"));
+  } finally {
+    await m.shutdown();
+    rmBestEffort(root);
+  }
+});
