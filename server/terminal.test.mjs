@@ -217,9 +217,17 @@ test("a shell nobody comes back to is ended after the idle time", async () => {
 });
 
 test("shell env drops the app's data overrides and sets terminal basics", () => {
-  const env = shellEnv({ PATH: "/bin", CANOPY_DATA: "/x", CANOPY_SESSIONS: "/y", CANOPY_CONFIG: "/z", CANOPY_STANDALONE: "1", KEEP: "1", TERM: "dumb" }, false);
+  const env = shellEnv({ PATH: "/bin", CANOPY_DATA: "/x", CANOPY_SESSIONS: "/y", CANOPY_CONFIG: "/z", CANOPY_STANDALONE: "1", KEEP: "1", TERM: "dumb" }, false, null);
   assert.deepEqual([env.CANOPY_DATA, env.CANOPY_SESSIONS, env.CANOPY_CONFIG, env.CANOPY_STANDALONE], [undefined, undefined, undefined, undefined]);
   assert.deepEqual([env.PATH, env.KEEP, env.TERM, env.COLORTERM, env.LANG], ["/bin", "1", "xterm-256color", "truecolor", "en_US.UTF-8"]);
-  assert.equal(shellEnv({ LANG: "de_DE.UTF-8" }, false).LANG, "de_DE.UTF-8");
-  assert.equal(shellEnv({}, true).LANG, undefined);
+  assert.equal(shellEnv({ LANG: "de_DE.UTF-8" }, false, null).LANG, "de_DE.UTF-8");
+  assert.equal(shellEnv({}, true, null).LANG, undefined);
+});
+
+test("shellEnv adds the found agy folder to PATH once, under the key the system uses", () => {
+  const agy = "C:\\pk\\agy.exe";
+  assert.equal(shellEnv({ Path: "C:\\a" }, true, agy).Path, "C:\\a;C:\\pk");
+  assert.equal(shellEnv({ Path: "C:\\a;C:\\pk" }, true, agy).Path, "C:\\a;C:\\pk");
+  assert.equal(shellEnv({ PATH: "/a" }, false, "/h/.local/bin/agy").PATH, "/a:/h/.local/bin");
+  assert.equal(shellEnv({ PATH: "/a" }, false, null).PATH, "/a");
 });

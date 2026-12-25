@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import os from "node:os";
+import path from "node:path";
 import { acceptWebSocket } from "./ws.mjs";
 import { platform } from "./platform.mjs";
 
@@ -24,9 +25,15 @@ const ID = /^[\w-]{1,64}$/;
 export const EXITED = 4001;
 
 /** The app's data-folder overrides stay out of a shell: a Canopy started from it would open the installed app's real folders. */
-export function shellEnv(env = process.env, win = platform.win) {
+export function shellEnv(env = process.env, win = platform.win, agy = platform.agyPath()) {
   const out = { ...env, TERM: "xterm-256color", COLORTERM: "truecolor", TERM_PROGRAM: "Canopy" };
   for (const k of ["CANOPY_DATA", "CANOPY_SESSIONS", "CANOPY_CONFIG", "CANOPY_STANDALONE"]) delete out[k];
+  // Resume in terminal types `agy`; an install newer than this server is not on its PATH yet.
+  if (agy) {
+    const p = win ? path.win32 : path.posix, key = Object.keys(out).find((k) => /^path$/i.test(k)) ?? "PATH", dir = p.dirname(agy);
+    const dirs = (out[key] ?? "").split(p.delimiter).filter(Boolean);
+    if (!dirs.includes(dir)) out[key] = [...dirs, dir].join(p.delimiter);
+  }
   // An app started from the Dock has no locale, which breaks accents and emoji in the shell.
   if (!win && !out.LC_ALL && !/UTF-?8/i.test(out.LANG ?? "")) out.LANG = "en_US.UTF-8";
   return out;

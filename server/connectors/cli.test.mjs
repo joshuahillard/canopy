@@ -185,11 +185,15 @@ test("cmd shim arguments with shell metacharacters are refused, not run", { skip
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("agy resolves through platform.agyPath, not where", async () => {
+test("agy resolves through platform.agyPath, then the login shell off Windows", async () => {
   const hit = makePlatform({ platform: "darwin", home: "/Users/x", env: { PATH: "/a" }, exists: (f) => f === "/a/agy" });
   const none = makePlatform({ platform: "darwin", home: "/Users/x", env: { PATH: "/a" }, exists: () => false });
   assert.deepEqual(await resolveCli(defaultCtx({ platform: hit }), "agy"), ["/a/agy"]);
-  assert.equal(await resolveCli(defaultCtx({ platform: none }), "agy"), null);
+  const shell = (stdout) => async () => ({ code: stdout ? 0 : 1, stdout, stderr: "" });
+  assert.deepEqual(await resolveCli(defaultCtx({ platform: none, exists: () => false, run: shell("/opt/x/agy\n") }), "agy"), ["/opt/x/agy"]);
+  assert.equal(await resolveCli(defaultCtx({ platform: none, exists: () => false, run: shell("") }), "agy"), null);
+  const win = makePlatform({ platform: "win32", home: "C:\\Users\\x", env: {}, exists: () => false });
+  assert.equal(await resolveCli(defaultCtx({ platform: win, run: shell("C:\\x\\agy\n") }), "agy"), null);
 });
 
 test("antigravity status parses login --status", async () => {
