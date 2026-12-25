@@ -193,14 +193,14 @@ export interface SessionLike { status: string; model: string | null; git_branch?
 export type RowStatus = 'working' | 'waiting' | 'done' | 'idle' | 'stale' | 'ended';
 export interface ChatRow { key: string; label: string; ask: string | null; status: RowStatus; modelName: string | null; modelVar: string | null; branch: string | null; lastSeen: string | null }
 
-const FAMILIES = ['opus', 'sonnet', 'haiku', 'fable', 'codex', 'grok'];
+const FAMILIES = ['opus', 'sonnet', 'haiku', 'fable', 'codex', 'grok', 'gemini'];
 
 /** "claude-opus-5-5[1m]" becomes "Opus"; "gpt-6.1-sol" becomes "Sol"; "gpt-5" becomes "GPT". Null for no model. */
 export function modelShort(id: string | null | undefined): { name: string; modelVar: string | null } | null {
   if (!id) return null;
   const base = id.replace(/\[.*\]$/, '').toLowerCase();
-  const word = base.match(/opus|sonnet|haiku|fable|codex|grok|composer|astra|sol|luna/)?.[0];
-  if (word) return { name: word[0].toUpperCase() + word.slice(1), modelVar: FAMILIES.includes(word) ? `var(--model-${word})` : null };
+  const word = base.match(/opus|sonnet|haiku|fable|codex|grok|gemini|composer|astra|sol|luna/)?.[0];
+  if (word) return { name: word[0].toUpperCase() + word.slice(1), modelVar: FAMILIES.includes(word) ? `var(--model-${word === 'gemini' ? 'antigravity' : word})` : null };
   if (/^(gpt|o\d)/.test(base)) return { name: 'GPT', modelVar: 'var(--model-codex)' };
   return { name: base.replace(/^claude-/, ''), modelVar: null };
 }

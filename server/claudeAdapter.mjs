@@ -14,6 +14,7 @@ export function engineOf(model) {
   if (model.startsWith("claude-") || CLAUDE_ALIAS.test(model)) return "claude";
   if (/^(gpt-|o\d|codex-)/.test(model)) return "codex";
   if (/^(composer|grok|cursor-grok)/.test(model)) return "cursor";
+  if (/^gemini-/.test(model)) return "antigravity";
   return null;
 }
 

@@ -8,7 +8,7 @@ import { maskEmail } from '../connectors/accounts';
 import { readSettings } from '../Settings';
 import { getDetect, getHealth, getSetup, putSetup, type Detect, type EngineId, type Health, type HealthProblem, type Machine, type SetupConfig } from './api';
 
-const ENGINE_LABEL: Record<EngineId, string> = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', grok: 'Grok' };
+const ENGINE_LABEL: Record<EngineId, string> = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity', grok: 'Grok' };
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Could not reach the Canopy server.');
 
 function rel(iso: string | null, now: number): string {

@@ -18,6 +18,7 @@ test("engineOf routes by prefix", () => {
   assert.equal(engineOf("claude-future-9[1m]"), "claude");
   for (const m of ["gpt-6-luna", "o4-mini", "codex-mini"]) assert.equal(engineOf(m), "codex", m);
   for (const m of ["composer-2.5", "grok-4.7-high", "cursor-grok-5"]) assert.equal(engineOf(m), "cursor", m);
+  for (const m of ["gemini-4-neon-low", "gemini-4-carbon-high"]) assert.equal(engineOf(m), "antigravity", m);
   assert.equal(engineOf("llama-3"), null);
 });
 

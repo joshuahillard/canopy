@@ -31,6 +31,12 @@ test('wrapper workers report the model on their Model line', () => {
   assert.equal(workerModel(worker('b', { agent_type: 'cursor', prompt: 'Model: grok-4.7-high' })).engine, 'grok');
 });
 
+test('a gemini wrapper and gemini model ids read as antigravity', () => {
+  assert.equal(workerModel(worker('g', { agent_type: 'gemini', prompt: 'x' })).engine, 'antigravity');
+  assert.equal(workerModel(worker('h', { agent_type: 'gemini', prompt: 'Model: gemini-4-neon-high' })).engine, 'antigravity');
+  assert.equal(workerModel(worker('i', { agent_type: 'cursor', prompt: 'Model: gemini-4-neon-high' })).engine, 'antigravity');
+});
+
 test('a codex wrapper with no Model line shows the model from its transcript, else Codex GPT', () => {
   assert.equal(workerModel(worker('a', { agent_type: 'codex', prompt: 'Review this', engine_model: 'gpt-6.1-sol' })).label, 'GPT-6.1 Sol');
   const bare = workerModel(worker('b', { agent_type: 'codex', prompt: 'Review this' }));

@@ -6,6 +6,7 @@ import claude from "./claude/index.mjs";
 import codex from "./codex/index.mjs";
 import cursor from "./cursor/index.mjs";
 import grok from "./grok/index.mjs";
+import antigravity from "./antigravity/index.mjs";
 import github from "./github/index.mjs";
 
 const mac = makePlatform({ platform: "darwin", home: "/Users/x", env: {} });
@@ -182,4 +183,20 @@ test("cmd shim arguments with shell metacharacters are refused, not run", { skip
     const good = await runCommand(shim, ["pr", "list", "--json", "number,title,url", "--repo", "a/b-c.d"]);
     assert.equal(good.code, 0);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("agy resolves through platform.agyPath, not where", async () => {
+  const hit = makePlatform({ platform: "darwin", home: "/Users/x", env: { PATH: "/a" }, exists: (f) => f === "/a/agy" });
+  const none = makePlatform({ platform: "darwin", home: "/Users/x", env: { PATH: "/a" }, exists: () => false });
+  assert.deepEqual(await resolveCli(defaultCtx({ platform: hit }), "agy"), ["/a/agy"]);
+  assert.equal(await resolveCli(defaultCtx({ platform: none }), "agy"), null);
+});
+
+test("antigravity status parses login --status", async () => {
+  const p = makePlatform({ platform: "darwin", home: "/Users/x", env: { PATH: "/a" }, exists: (f) => f === "/a/agy" });
+  const mkCtx = (r) => defaultCtx({ platform: p, run: async () => r });
+  assert.deepEqual(await antigravity.status(mkCtx({ code: 0, stdout: "Signed in as a@b.c (Google OAuth).\n", stderr: "" })), { installed: true, signedIn: true, detail: "Signed in as a@b.c (Google OAuth)." });
+  assert.deepEqual(await antigravity.status(mkCtx({ code: 1, stdout: "", stderr: "Not signed in" })), { installed: true, signedIn: false, detail: "Not signed in" });
+  const missing = defaultCtx({ platform: makePlatform({ platform: "darwin", home: "/Users/x", env: {}, exists: () => false }) });
+  assert.equal((await antigravity.status(missing)).installed, false);
 });

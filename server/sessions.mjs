@@ -8,6 +8,7 @@ import {
 } from "./claudeAdapter.mjs";
 import { buildCodexArgs, codexCommand, codexConfig, createCodexParser, cliCommand } from "./codexAdapter.mjs";
 import { buildCursorArgs, cursorCommand, createCursorParser } from "./cursorAdapter.mjs";
+import { buildAntigravityArgs, antigravityCommand, createAntigravityParser } from "./antigravityAdapter.mjs";
 import { accounts as sharedAccounts } from "./accounts.mjs";
 import { sshCommand, SSH_OPTS } from "./handoff.mjs";
 import { handoffBrief } from "./modelHandoff.mjs";
@@ -314,28 +315,37 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     setStatus(s, s.meta.status === "starting" ? "starting" : "running", true);
   }
 
+  const ENGINES = {
+    codex: { command: codexCommand, parser: createCodexParser },
+    cursor: { command: cursorCommand, parser: createCursorParser },
+    antigravity: { command: antigravityCommand, parser: createAntigravityParser },
+  };
+
   const turnEngine = (s) => engineOf(s.meta.model) !== "claude";
 
-  // Codex and Cursor run one process per turn and resume by the id their first turn reports.
+  // Codex, Cursor and Antigravity run one process per turn and resume by the id their first turn reports.
   function runTurn(s, turn) {
     const t = turn.packed ? normTurn(turn) : acceptTurn(s.meta.id, turn);
     const ready = prepareTurn(s, t);
     if (!ready) { continueQueue(s); return; }
     const { packed } = ready;
     const engine = engineOf(s.meta.model);
+    const eng = ENGINES[engine] ?? ENGINES.cursor;
     const { model, mode, cwd } = s.meta;
     const resume = s.meta.claudeSessionId || undefined;
-    const base = engineCommands[engine] ?? (engine === "codex" ? codexCommand() : cursorCommand());
+    const base = engineCommands[engine] ?? eng.command();
     const sent = withBrief(s, t.text);
-    const prompt = engine === "codex" ? codexStdinPrompt(sent, packed.resolved) : cursorStdinPrompt(sent, packed.resolved);
+    const prompt = (engine === "codex" ? codexStdinPrompt : cursorStdinPrompt)(sent, packed.resolved);
     const acctEnv = accountEnv(s);
     if (!acctEnv) return;
     const childEnv = { ...process.env, ...env, ...connectorEnvFor(s), ...acctEnv };
     // A resumed turn keeps the writable roots of the config.toml the CLI will load, which follows the account's CODEX_HOME.
     const args = engine === "codex"
       ? buildCodexArgs({ model, mode, cwd, resume, images: codexImagePaths(packed.resolved), addDirs: attachDirs(s), config: resume ? codexConfig(childEnv) : {} })
-      : buildCursorArgs({ model, mode, cwd, resume, prompt });
-    const parse = engine === "codex" ? createCodexParser({ model }) : createCursorParser({ model });
+      : engine === "antigravity"
+        ? buildAntigravityArgs({ model, mode, resume, addDirs: attachDirs(s) })
+        : buildCursorArgs({ model, mode, cwd, resume, prompt });
+    const parse = eng.parser({ model });
     delete childEnv.CLAUDECODE;
     if (engine === "cursor") { delete childEnv.MSYSTEM; delete childEnv.SHELL; }
     s.stopping = false;

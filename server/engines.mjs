@@ -1,4 +1,4 @@
-// Finds the agent CLIs (Claude, Codex, Cursor, Grok) on each configured machine and the models each one offers.
+// Finds the agent CLIs (Claude, Codex, Cursor, Grok, Antigravity) on each configured machine and the models each one offers.
 // Runs one PowerShell probe per machine: locally, or over ssh for the others. Results are cached on disk.
 import fs from "node:fs";
 import { spawn, execFile } from "node:child_process";
@@ -37,6 +37,15 @@ if ($c) {
   $models = @((& grok models) | ForEach-Object { if ($_ -match '^\s*[*-]\s+([\w.\-]+)') { [ordered]@{ id = $Matches[1]; label = $Matches[1] } } })
   $r.grok = [ordered]@{ path = $c.Source; version = ((& grok --version) | Select-Object -First 1); models = $models }
 }
+# agy: a real .exe on PATH (never the extensionless bash shim), then WinGet's Packages folder, then WinGet Links.
+$agy = (Get-Command agy -CommandType Application | Where-Object { $_.Source -like '*.exe' } | Select-Object -First 1).Source
+if (-not $agy) { $agy = (Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages\Google.AntigravityCLI_*\agy.exe') | Select-Object -First 1).FullName }
+if (-not $agy) { $l = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\agy.exe'; if (Test-Path $l) { $agy = $l } }
+if ($agy) {
+  $models = @()
+  try { $models = @((& $agy models) | ForEach-Object { if ($_ -match '^([\w.\-]+)\t(.+?)\s*$') { [ordered]@{ id = $Matches[1]; label = $Matches[2] } } }) } catch {}
+  $r.antigravity = [ordered]@{ path = $agy; version = ((& $agy --version) | Select-Object -First 1); models = $models }
+}
 $r | ConvertTo-Json -Depth 6 -Compress
 `;
 
@@ -60,7 +69,7 @@ export async function probeHost(h, { exec = execText, runProbe = run, local = lo
   const os = firstLine(await exec("ssh", [...SSH, "--", h.ssh, "uname -s"]));
   if (os !== "Darwin" && os !== "Linux") return runProbe(probeArgs(h, local));
   const overSsh = (cmd, args) => exec("ssh", [...SSH, "--", h.ssh, [cmd, ...args].map(shQuote).join(" ")]);
-  return probePosix({ exec: overSsh, exists: () => false, plat: makePlatform({ platform: os === "Darwin" ? "darwin" : "linux" }) });
+  return probePosix({ exec: overSsh, exists: () => false, plat: makePlatform({ platform: os === "Darwin" ? "darwin" : "linux", exists: () => false }) });
 }
 
 const firstLine = (t) => String(t ?? "").split(/\r?\n/).find((l) => l.trim())?.trim() ?? "";
@@ -118,6 +127,14 @@ export async function probePosix({ exec = execText, plat = platform, exists = fs
     });
     r.grok = { path: grok, version: firstLine(await exec(grok, ["--version"])), models };
   }
+  const agy = plat.agyPath() ?? await where("agy");
+  if (agy) {
+    const models = String(await exec(agy, ["models"]) ?? "").split(/\r?\n/).flatMap((l) => {
+      const m = /^([\w.\-]+)\t(.+?)\s*$/.exec(l);
+      return m ? [{ id: m[1], label: m[2] }] : [];
+    });
+    r.antigravity = { path: agy, version: firstLine(await exec(agy, ["--version"])), models };
+  }
   return JSON.stringify(r);
 }
 
@@ -156,6 +173,8 @@ export function normalize(raw) {
     if (!v) continue;
     let models = Array.isArray(v.models) ? v.models : v.models ? [v.models] : [];
     if (engine === "cursor") models = models.filter((m) => cursorAllowed(m.id));
+    // Antigravity also lists Claude models; Canopy offers only its Gemini ones, not the orchestrator ids.
+    if (engine === "antigravity") models = models.filter((m) => /^gemini-/.test(m.id) && !/orchestrator/.test(m.id));
     if (engine === "claude" && !models.length) models = CLAUDE_MODELS;
     out[engine] = { version: String(v.version ?? "").trim(), ...(v.path ? { path: String(v.path) } : {}), models: models.map((m) => ({ id: m.id, label: m.label || m.id, ...(m.blurb ? { blurb: m.blurb } : {}) })) };
   }

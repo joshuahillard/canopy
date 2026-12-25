@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, execFile } from "node:child_process";
 
-export function makePlatform({ platform = process.platform, env = process.env, home = os.homedir(), hostname = os.hostname(), exists = fs.existsSync } = {}) {
+export function makePlatform({ platform = process.platform, env = process.env, home = os.homedir(), hostname = os.hostname(), exists = fs.existsSync, readdir = fs.readdirSync } = {}) {
   const win = platform === "win32";
   const mac = platform === "darwin";
   const p = win ? path.win32 : path.posix;
@@ -22,7 +22,7 @@ export function makePlatform({ platform = process.platform, env = process.env, h
   // Windows COMPUTERNAME is upper case and existing installs key events on it; match that everywhere.
   const machineName = (win && env.COMPUTERNAME ? env.COMPUTERNAME : hostname).replace(/\.local$/i, "").toUpperCase();
 
-  return {
+  const api = {
     os: win ? "windows" : mac ? "mac" : "linux",
     win, mac,
     path: p,
@@ -65,7 +65,20 @@ export function makePlatform({ platform = process.platform, env = process.env, h
         p.join(env.ProgramFiles || "C:/Program Files", "GitHub CLI"),
         env.LOCALAPPDATA && p.join(env.LOCALAPPDATA, "Microsoft", "WinGet", "Links"),
       ].filter(Boolean);
+      // Antigravity's WinGet install lives in a versioned Packages folder, and its Links entry may be missing.
+      if (bin === "agy" && env.LOCALAPPDATA) {
+        const pkgs = p.join(env.LOCALAPPDATA, "Microsoft", "WinGet", "Packages");
+        let found = [];
+        try { found = readdir(pkgs).filter((d) => /^Google\.AntigravityCLI_/i.test(d)).sort(); } catch { /* no packages folder */ }
+        return [...found.map((d) => p.join(pkgs, d, "agy.exe")), p.join(env.LOCALAPPDATA, "Microsoft", "WinGet", "Links", "agy.exe")];
+      }
       return dirs.flatMap((d) => [`${bin}.exe`, `${bin}.cmd`].map((f) => p.join(d, f)));
+    },
+    // The Antigravity CLI: PATH first (agy.exe on Windows, never its extensionless bash shim), then the usual install folders.
+    agyPath: () => {
+      const names = win ? ["agy.exe"] : ["agy"];
+      const onPath = String(env.PATH ?? env.Path ?? "").split(win ? ";" : ":").filter(Boolean).flatMap((d) => names.map((n) => p.join(d, n)));
+      return [...onPath, ...api.cliDirs("agy")].find((f) => exists(f)) ?? null;
     },
     // npm's CLI script beside a node binary: next to node.exe on Windows, under <prefix>/lib elsewhere.
     npmCliPath: (execPath) => win ? p.join(p.dirname(execPath), "node_modules", "npm", "bin", "npm-cli.js")
@@ -117,6 +130,7 @@ export function makePlatform({ platform = process.platform, env = process.env, h
     },
     fileManager: win ? "explorer.exe" : mac ? "open" : "xdg-open",
   };
+  return api;
 }
 
 // The AGENT_WATCH_ name is for old installs.

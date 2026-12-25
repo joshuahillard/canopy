@@ -8,7 +8,7 @@ import { writeAtomic } from "./jsonFile.mjs";
 import { platform, envVar } from "./platform.mjs";
 import { execFile } from "node:child_process";
 
-const ENGINE_IDS = ["claude", "codex", "cursor", "grok"];
+const ENGINE_IDS = ["claude", "codex", "cursor", "grok", "antigravity"];
 
 export const configPathFor = (dataDir) => process.env.CANOPY_CONFIG ?? path.join(dataDir, "..", "canopy.json");
 

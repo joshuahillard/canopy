@@ -12,6 +12,7 @@ const FAMILY_COLOR: [RegExp, string][] = [
   [/fable/i, 'var(--model-fable, #d98fb0)'],
   [/^(gpt|o\d|codex)/i, 'var(--model-codex, #e0a46a)'],
   [/grok/i, 'var(--stream, #6fb5bf)'],
+  [/gemini/i, 'var(--model-antigravity, #8e8e96)'],
   [/composer|cursor/i, 'var(--idle, #8e8e96)'],
 ];
 

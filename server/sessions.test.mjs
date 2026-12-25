@@ -1211,3 +1211,36 @@ test("connector env follows the mode on the Codex spawn path too", async () => {
     rmBestEffort(root);
   }
 });
+
+test("an Antigravity turn gets its prompt on stdin, resumes by conversation, and an empty id keeps the saved one", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-agy-"));
+  const logFile = path.join(root, "calls.jsonl");
+  const script = `let t = ""; process.stdin.on("data", (d) => { t += d; }); process.stdin.on("end", () => {
+  require("node:fs").appendFileSync(${JSON.stringify(logFile)}, JSON.stringify({ argv: process.argv.slice(2), stdin: t }) + String.fromCharCode(10));
+  const out = (o) => process.stdout.write(JSON.stringify(o) + String.fromCharCode(10));
+  const bad = t.includes("BAD");
+  if (!bad) out({ event: "init", conversation_id: "conv-1", init: { model: "gemini-4-neon-low" } });
+  out({ event: "result", result: { conversation_id: bad ? "" : "conv-1", status: bad ? "ERROR" : "SUCCESS", response: bad ? "" : "ok", error: bad ? "boom" : undefined } });
+});`;
+  fs.writeFileSync(path.join(root, "agy.cjs"), script);
+  const m = createSessionManager({ dir: path.join(root, "s"), engineCommands: { antigravity: [process.execPath, path.join(root, "agy.cjs")] } });
+  const calls = () => fs.readFileSync(logFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  try {
+    const long = "y".repeat(40_000);
+    const { id } = m.create({ cwd: root, model: "gemini-4-neon-low", mode: "plan", prompt: long });
+    await until(() => m.get(id).session.status === "idle", 8000);
+    assert.equal(calls()[0].stdin, long);
+    assert.ok(!calls()[0].argv.includes(long));
+    assert.ok(!calls()[0].argv.includes("-p"));
+    assert.deepEqual(calls()[0].argv.slice(-2), ["--mode", "plan"]);
+    assert.equal(m.get(id).session.claudeSessionId, "conv-1");
+    m.send(id, "BAD");
+    await until(() => calls().length === 2 && m.get(id).session.status === "idle", 8000);
+    const second = calls()[1].argv;
+    assert.deepEqual(second.slice(second.indexOf("--conversation"), second.indexOf("--conversation") + 2), ["--conversation", "conv-1"]);
+    assert.equal(m.get(id).session.claudeSessionId, "conv-1");
+  } finally {
+    await m.shutdown();
+    rmBestEffort(root);
+  }
+});

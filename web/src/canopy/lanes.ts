@@ -75,6 +75,7 @@ export function laneColor(b: Branch): string {
   const id = (b.modelId ?? '').toLowerCase();
   if (/grok/.test(id) || b.engine === 'grok') return 'var(--model-grok)';
   if (b.engine === 'codex' || /^gpt|codex/.test(id)) return 'var(--model-codex)';
+  if (b.engine === 'antigravity' || /^gemini/.test(id)) return 'var(--model-antigravity)';
   if (b.engine === 'cursor') return 'color-mix(in srgb, var(--text) 70%, var(--text-2))';
   for (const family of ['fable', 'haiku', 'sonnet', 'opus'] as const) if (id.includes(family)) return `var(--model-${family})`;
   return 'var(--model-opus)';

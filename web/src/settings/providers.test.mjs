@@ -7,7 +7,7 @@ import { isInstalled } from './providerAvailability.ts';
 test('the catalog lists every harness once, with install hints that name the CLI', () => {
   const ids = CLIS.map((c) => c.id);
   assert.equal(new Set(ids).size, ids.length);
-  for (const id of ['claude', 'codex', 'cursor', 'grok', 'opencode', 'pi', 'devin']) assert.ok(ids.includes(id), id);
+  for (const id of ['claude', 'codex', 'cursor', 'grok', 'opencode', 'pi', 'antigravity', 'devin']) assert.ok(ids.includes(id), id);
   const pi = CLIS.find((c) => c.id === 'pi');
   assert.match(unavailableHint(pi), /^Pi CLI not found \(`npm i -g @earendil-works\/pi-coding-agent`\)\. Install it, or restart Canopy if it is already installed\.$/);
   assert.equal(unavailableHint(CLIS.find((c) => c.id === 'opencode')), 'OpenCode CLI not found. Install it, or restart Canopy if it is already installed.');

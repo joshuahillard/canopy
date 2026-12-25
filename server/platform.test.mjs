@@ -19,6 +19,25 @@ test("windows uses LOCALAPPDATA/Canopy, upper-case COMPUTERNAME, powershell and 
   assert.match(p.cursorCommand().at(-1), /cursor-agent\\agent\.ps1$/);
 });
 
+test("agyPath finds agy.exe on PATH, ignores the shim, then Packages, then Links, else null", () => {
+  const env = { LOCALAPPDATA: "C:\\L", PATH: "C:\\bin;C:\\other" };
+  const mk = (have, dirs = []) => makePlatform({ platform: "win32", env, home: "C:\\h", hostname: "x", exists: (f) => have.includes(f), readdir: () => dirs });
+  assert.equal(mk(["C:\\other\\agy.exe"]).agyPath(), "C:\\other\\agy.exe");
+  assert.equal(mk(["C:\\bin\\agy"]).agyPath(), null, "the extensionless shim is never returned");
+  const pkg = "C:\\L\\Microsoft\\WinGet\\Packages\\Google.AntigravityCLI_Microsoft.Winget.Source_8wekyb3d8bbwe\\agy.exe";
+  assert.equal(mk([pkg], ["Other.Pkg", "Google.AntigravityCLI_Microsoft.Winget.Source_8wekyb3d8bbwe"]).agyPath(), pkg);
+  const links = "C:\\L\\Microsoft\\WinGet\\Links\\agy.exe";
+  assert.equal(mk([links]).agyPath(), links);
+  assert.equal(mk([]).agyPath(), null);
+});
+
+test("agyPath on mac and linux checks PATH then ~/.local/bin", () => {
+  const mk = (have) => makePlatform({ platform: "darwin", env: { PATH: "/a:/b" }, home: "/Users/x", exists: (f) => have.includes(f) });
+  assert.equal(mk(["/b/agy"]).agyPath(), "/b/agy");
+  assert.equal(mk(["/Users/x/.local/bin/agy"]).agyPath(), "/Users/x/.local/bin/agy");
+  assert.equal(mk([]).agyPath(), null);
+});
+
 test("windows keeps the legacy AgentWatch folder when it exists", () => {
   const p = makePlatform({ platform: "win32", env: { LOCALAPPDATA: "C:\\L" }, home: "C:\\h", hostname: "x", exists: (d) => d === "C:\\L\\AgentWatch" });
   assert.equal(p.dataRoot, "C:\\L\\AgentWatch");
