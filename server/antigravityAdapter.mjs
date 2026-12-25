@@ -33,6 +33,7 @@ export function createAntigravityParser({ model } = {}) {
   let usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
   let sawUsage = false;
   let lastContext = null;
+  let blocked = false;
 
   const flush = (idx) => {
     const text = texts.get(idx)?.trimEnd();
@@ -69,6 +70,7 @@ export function createAntigravityParser({ model } = {}) {
         const info = isObj(s.tool_info) ? s.tool_info : {};
         const id = `${convo}:${s.step_index}`;
         if (s.state === "ACTIVE") return [{ type: "tool_use", messageId: null, id, name: info.name ?? s.tool_name ?? "tool", input: info.parameters ?? {} }];
+        if (s.state === "ERROR" && /permission check failed/i.test(info.error?.message ?? "")) blocked = true;
         if (s.state === "ERROR") return [{ type: "tool_result", toolUseId: id, content: firstLine(info.error?.message) || "Tool failed", isError: true }];
         if (s.state === "DONE") return [{ type: "tool_result", toolUseId: id, content: typeof info.output === "string" ? info.output : "", isError: false }];
       }
@@ -77,8 +79,7 @@ export function createAntigravityParser({ model } = {}) {
     if (rec.event === "result" && isObj(rec.result)) {
       const r = rec.result;
       const out = [...[...texts.keys()].flatMap(flush)];
-      const denied = Array.isArray(r.denied_actions) ? r.denied_actions.map((d) => d?.display_name ?? d?.action).filter(Boolean) : [];
-      if (denied.length) out.push({ type: "assistant_text", messageId: `${convo}:denied`, text: `Antigravity blocked ${[...new Set(denied)].join(", ")} because this chat cannot ask for permission. Switch to Full access to allow it.` });
+      if (blocked || r.denied_actions?.length) out.push({ type: "assistant_text", messageId: `${convo}:denied`, text: "This chat's permission mode blocked an action, and Gemini cannot stop to ask. Accept edits allows file edits. Full access allows edits and commands." });
       const isError = r.status === "ERROR";
       out.push({
         type: "result", subtype: isError ? "error" : "success", isError, model,

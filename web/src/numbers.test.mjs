@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { build } from '../node_modules/esbuild/lib/main.js';
-import { dashboardActivity, WORKING_WINDOW_MS } from './numbers.ts';
+import { chatTotals, dashboardActivity, WORKING_WINDOW_MS } from './numbers.ts';
 
 // Bundle the browser boundary so tests exercise the real API mapper and sidebar merge.
 const bundle = await build({
@@ -104,4 +104,10 @@ test('habit runs of a Canopy never become chat rows', () => {
   const chat = { ...engine('idle', at(1)), id: 'chat', claudeSessionId: null, cwd: 'C:/p', title: 'A chat' };
   const rows = mergeLive({ sessions: {} }, [run, chat]);
   assert.deepEqual(rows.map((r) => r.title), ['A chat']);
+});
+
+test('a Gemini chat counts tokens and shows no cost', () => {
+  const totals = chatTotals(null, [{ model: 'gemini-4-neon-low', tokens: { input: 1000, output: 10 } }]);
+  assert.equal(totals.tokens, 1010);
+  assert.equal(totals.cost, null);
 });

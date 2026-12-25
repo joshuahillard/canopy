@@ -91,7 +91,7 @@ test("denied actions become a plain sentence and the result is not an error", ()
   const evs = run("agy-edits.ndjson");
   const said = evs.filter((e) => e.type === "assistant_text");
   assert.equal(said.length, 1);
-  assert.match(said[0].text, /blocked Bash/);
+  assert.match(said[0].text, /permission mode blocked/);
   assert.match(said[0].text, /Full access/);
   const r = evs.at(-1);
   assert.equal(r.isError, false);
@@ -111,4 +111,16 @@ test("an empty init conversation id is null; non-JSON lines are ignored", () => 
   const parse = createAntigravityParser({ model: "m" });
   assert.equal(parse(JSON.stringify({ event: "init", conversation_id: "", init: {} }))[0].claudeSessionId, null);
   for (const l of ["", "agy: no output produced", "{broken", "[1]", "null"]) assert.deepEqual(parse(l), [], l);
+});
+
+test("a tool our own deny rule refused gets the same sentence, after Gemini's reply", () => {
+  const parse = createAntigravityParser({ model: "m" });
+  const lines = [
+    { event: "step_update", step_update: { conversation_id: "c", step_index: 1, state: "ERROR", step_type: "tool", tool_name: "run_command", tool_info: { name: "run_command", error: { message: "permission check failed for unsandboxed \"node -v\": Matches user-configured deny rule." } } } },
+    { event: "step_update", step_update: { conversation_id: "c", step_index: 2, state: "DONE", step_type: "agent_response", text_delta: "Blocked." } },
+    { event: "result", result: { conversation_id: "c", status: "SUCCESS", response: "Blocked." } },
+  ];
+  const said = lines.flatMap((l) => parse(JSON.stringify(l))).filter((e) => e.type === "assistant_text").map((e) => e.text);
+  assert.equal(said.length, 2);
+  assert.match(said[1], /permission mode blocked/);
 });

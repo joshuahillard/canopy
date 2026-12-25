@@ -101,7 +101,11 @@ export function chatTotals(session: Session | null, results: TranscriptResult[])
   const hasHookUsage = workers.some(worker => tokenCount(worker.tokens) > 0 || worker.tokens?.cacheRead > 0 || worker.usageMessageIds?.length);
   if (hasHookUsage) return { tokens: hookTokens, cost: sessionCost(session!), estimated: true };
   const measured = results.filter(result => result.tokens);
-  const costs = results.map(result => result.costUsd ?? (result.tokens && (result.model || session?.model) ? costOf(result.model || session?.model, result.tokens) : null));
+  const costs = results.map(result => {
+    const model = result.model || session?.model;
+    // Gemini runs on a Google plan and reports no cost, so it shows none.
+    return result.costUsd ?? (result.tokens && model && !model.startsWith('gemini-') ? costOf(model, result.tokens) : null);
+  });
   return {
     tokens: measured.length ? measured.reduce((sum, result) => sum + tokenCount(result.tokens), 0) : undefined,
     cost: costs.length && costs.every(cost => cost !== null) ? costs.reduce<number>((sum, cost) => sum + cost!, 0) : null,
