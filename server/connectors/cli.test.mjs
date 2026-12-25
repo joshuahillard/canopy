@@ -201,6 +201,6 @@ test("antigravity status parses login --status", async () => {
   const mkCtx = (r) => defaultCtx({ platform: p, run: async () => r });
   assert.deepEqual(await antigravity.status(mkCtx({ code: 0, stdout: "Signed in as a@b.c (Google OAuth).\n", stderr: "" })), { installed: true, signedIn: true, detail: "Signed in as a@b.c (Google OAuth)." });
   assert.deepEqual(await antigravity.status(mkCtx({ code: 1, stdout: "", stderr: "Not signed in" })), { installed: true, signedIn: false, detail: "Not signed in" });
-  const missing = defaultCtx({ platform: makePlatform({ platform: "darwin", home: "/Users/x", env: {}, exists: () => false }) });
+  const missing = defaultCtx({ platform: makePlatform({ platform: "darwin", home: "/Users/x", env: {}, exists: () => false }), exists: () => false, run: async () => ({ code: 1, stdout: "", stderr: "" }) });
   assert.equal((await antigravity.status(missing)).installed, false);
 });
