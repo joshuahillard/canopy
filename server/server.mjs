@@ -978,7 +978,8 @@ export function main() {
   const projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup, importer: importMonocode });
   const themes = createThemes({ dir: path.join(dataDir, "..", "themes"), run: (p) => runClaude(p, { timeoutMs: 60_000 }) });
   const phone = createPhone({ dir: envVar("SECRETS_DIR") ?? platform.dataRoot });
-  const lookupTailscale = () => tailscaleName((cb) => execFile(platform.tailscale, ["status", "--json"], { timeout: 5000, windowsHide: true }, cb));
+  // The Mac app's binary is both the GUI and the CLI. Without TERM or SHLVL (Canopy opened at login) it starts as the GUI and prints an error, so say which one is wanted.
+  const lookupTailscale = () => tailscaleName((cb) => execFile(platform.tailscale, ["status", "--json"], { timeout: 5000, windowsHide: true, env: { ...process.env, TAILSCALE_BE_CLI: "1" } }, cb));
   const server = createServer({ dataDir, sessionsDir, setup, projects, themes, titler, engines, auth, phone, lookupTailscale, topicClassifier: createTopicClassifier({ file: path.join(dataDir, "..", "topic-cache.json") }), claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
   // The first probe starts once startup has finished; during the event replay its timeout fired before its output was read.
   installProcessHandlers(server);
