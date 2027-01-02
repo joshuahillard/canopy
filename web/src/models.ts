@@ -74,8 +74,8 @@ export const EFFORTS: { id: Effort; label: string }[] = [
   { id: 'low', label: 'Low' }, { id: 'medium', label: 'Medium' }, { id: 'high', label: 'High' }, { id: 'xhigh', label: 'Extra high' }, { id: 'max', label: 'Max' },
 ];
 
-/** Context window when a result reports none: one million for a [1m] model id, else 200k. */
+/** Context window when a result reports none: one million for a [1m] model id, Antigravity's 512K for Gemini (antigravity.google/docs/models), else 200k. */
 export const contextWindowOf = (model: string | null | undefined) =>
-  /\[1m\]/i.test(model ?? '') ? 1_000_000 : 200_000;
+  /\[1m\]/i.test(model ?? '') ? 1_000_000 : engineOf(model) === 'antigravity' ? 512_000 : 200_000;
 
 export const contextPercent = (used: number, window: number) => window > 0 ? Math.min(100, Math.round((used / window) * 100)) : 0;
