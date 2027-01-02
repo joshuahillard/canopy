@@ -59,7 +59,8 @@ Wait for the IdP
   w(path.join(root, "Acme Health", "task.md"), "# Acme\n\n## acme:one\n\n**Status:** Open\n");
   w(path.join(root, "NoTask", "readme.md"), "x");
   w(path.join(tmp, "outside.md"), "outside");
-  fs.symlinkSync(path.join(tmp, "outside.md"), path.join(root, "Northwind", "link.md"));
+  // Windows without Developer Mode refuses file links; link.md is then missing, which foremanFile also refuses.
+  try { fs.symlinkSync(path.join(tmp, "outside.md"), path.join(root, "Northwind", "link.md")); } catch (e) { if (e.code !== "EPERM") throw e; }
 });
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
