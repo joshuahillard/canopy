@@ -375,9 +375,12 @@ test('steer while busy posts steer:true at once; context percent rounds and caps
   s.frame({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] });
   s.render().steer('now');
   assert.equal(posts[posts.length - 1].body.steer, true);
-  const { contextPercent } = await import('./models.ts');
+  const { contextPercent, contextWindowOf } = await import('./models.ts');
   assert.equal(contextPercent(84000, 200000), 42);
   assert.equal(contextPercent(300000, 200000), 100);
+  for (const m of ['gemini-4-neon-high', 'gemini-4-carbon-medium', 'gemini-helium-low']) assert.equal(contextWindowOf(m), 512000, m);
+  assert.equal(contextWindowOf('opus'), 200000);
+  assert.equal(contextWindowOf('claude-opus-5-6[1m]'), 1000000);
 });
 
 test('a steer the server refuses goes back to the front of the queue', async () => {
