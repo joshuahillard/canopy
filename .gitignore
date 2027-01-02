@@ -9,6 +9,7 @@ __pycache__/
 *.pyc
 web/screenshots/
 mockups/
+.impeccable/
 /PRODUCT.md
 /APP-SPEC.md
 /CANOPY-NIGHT.md
