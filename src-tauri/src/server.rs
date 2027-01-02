@@ -267,9 +267,8 @@ pub(crate) fn restart_local_server(app: &AppHandle, url: &str) {
     #[cfg(windows)]
     {
         stop_task_server(Some(url));
-        if TASKS.iter().any(|t| quiet(Command::new("schtasks").args(["/Run", "/TN", t])).status().map(|s| s.success()).unwrap_or(false))
-            && wait_version(url, &version, 20)
-        {
+        if TASKS.iter().any(|t| quiet(Command::new("schtasks").args(["/Run", "/TN", t])).status().map(|s| s.success()).unwrap_or(false)) {
+            wait_version(url, &version, OWNED_START_SECS);
             return;
         }
     }
@@ -277,7 +276,8 @@ pub(crate) fn restart_local_server(app: &AppHandle, url: &str) {
     {
         let uid = String::from_utf8_lossy(&Command::new("id").arg("-u").output().map(|o| o.stdout).unwrap_or_default()).trim().to_string();
         let ok = Command::new("launchctl").args(["kickstart", "-k", &format!("gui/{uid}/com.canopy.server")]).status().map(|s| s.success()).unwrap_or(false);
-        if ok && wait_version(url, &version, 20) {
+        if ok {
+            wait_version(url, &version, OWNED_START_SECS);
             return;
         }
     }
@@ -292,6 +292,14 @@ pub(crate) fn restart_local_server(app: &AppHandle, url: &str) {
     }
 }
 
+/// A server owned by a task or launch agent keeps its own data folder. Right after login it can take minutes to load,
+/// and a bundled server started beside it would take the port with an empty one.
+const OWNED_START_SECS: u64 = 180;
+
+fn wait_owned(url: &str) -> Result<(), String> {
+    if wait_healthy(url, OWNED_START_SECS) { Ok(()) } else { Err(format!("Canopy server at {url} is not answering.")) }
+}
+
 pub(crate) fn ensure_server(app: &AppHandle, url: &str) -> Result<(), String> {
     if healthy(url) {
         return Ok(());
@@ -301,9 +309,8 @@ pub(crate) fn ensure_server(app: &AppHandle, url: &str) -> Result<(), String> {
     }
     #[cfg(windows)]
     {
-        let _ = TASKS.iter().any(|t| quiet(Command::new("schtasks").args(["/Run", "/TN", t])).status().map(|s| s.success()).unwrap_or(false));
-        if wait_healthy(url, 15) {
-            return Ok(());
+        if TASKS.iter().any(|t| quiet(Command::new("schtasks").args(["/Run", "/TN", t])).status().map(|s| s.success()).unwrap_or(false)) {
+            return wait_owned(url);
         }
     }
     #[cfg(target_os = "macos")]
@@ -311,9 +318,8 @@ pub(crate) fn ensure_server(app: &AppHandle, url: &str) -> Result<(), String> {
         let plist = std::env::var("HOME").map(|h| PathBuf::from(h).join("Library/LaunchAgents/com.canopy.server.plist"));
         if plist.map(|p| p.exists()).unwrap_or(false) {
             let uid = String::from_utf8_lossy(&Command::new("id").arg("-u").output().map(|o| o.stdout).unwrap_or_default()).trim().to_string();
-            let _ = Command::new("launchctl").args(["kickstart", &format!("gui/{uid}/com.canopy.server")]).output();
-            if wait_healthy(url, 15) {
-                return Ok(());
+            if Command::new("launchctl").args(["kickstart", &format!("gui/{uid}/com.canopy.server")]).status().map(|s| s.success()).unwrap_or(false) {
+                return wait_owned(url);
             }
         }
     }
